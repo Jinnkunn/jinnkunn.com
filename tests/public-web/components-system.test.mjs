@@ -8,6 +8,8 @@ import {
 import {
   findComponentUsagesInSources,
 } from "../../lib/components/usage.ts";
+import { parseTeachingComponentDraft, serializeTeachingComponentDraft } from "../../app/site-admin/site-admin-structured-collection-model.ts";
+import { renderMdxPreviewHtml } from "../../lib/site-admin/mdx-preview-render.ts";
 import {
   parseNewsEntries,
   parseNewsFeedItems,
@@ -86,6 +88,23 @@ Older
   );
   assert.equal(items[0].entry.dateIso, "2026-01-02");
   assert.equal(items[2].entry.dateIso, "2025-12-31");
+});
+
+test("teaching notes stay with their course across an editor save and preview", () => {
+  const source = [
+    '<TeachingEntry entryId="ta" term="Fall" courseCode="NLP">',
+    "", "**Lab**: compare both outputs.", "", "</TeachingEntry>",
+    "", '<TeachingEntry entryId="marker" term="Winter" courseCode="DB" />',
+    "", '<TeachingEntry entryId="instructor" term="Fall" courseCode="DS">',
+    "", "Course evaluation: 23 responses.", "", "</TeachingEntry>",
+  ].join("\n");
+  const draft = parseTeachingComponentDraft(source);
+  const reordered = serializeTeachingComponentDraft({ ...draft, items: [...draft.items].reverse() });
+  assert.deepEqual(parseTeachingEntries(reordered).map(({ entryId, body }) => [entryId, body]), [
+    ["instructor", "Course evaluation: 23 responses."], ["marker", undefined], ["ta", "**Lab**: compare both outputs."],
+  ]);
+  const preview = renderMdxPreviewHtml(source);
+  assert.match(preview, /NLP[\s\S]*?<strong>Lab<\/strong>[\s\S]*?<\/section>[\s\S]*?DB[\s\S]*?DS[\s\S]*?23 responses\.[\s\S]*?<\/section>/);
 });
 
 test("components-system: usage graph maps embed tags to routes", () => {

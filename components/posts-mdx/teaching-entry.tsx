@@ -1,8 +1,9 @@
 import "server-only";
 
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { ClassicLink } from "@/components/classic/classic-link";
+import { renderPostMarkdown } from "@/components/classic/markdown";
 
 interface TeachingEntryProps {
   /** Stable editor identity. It is intentionally not rendered. */
@@ -18,20 +19,15 @@ interface TeachingEntryProps {
    * `target="_blank"` affordance. */
   courseUrl?: string;
   instructor?: string;
+  body?: string;
+  children?: ReactNode;
   /** Grouped TeachingBlock entries put their shared term above the list. */
   showTerm?: boolean;
   linkCourseName?: boolean;
 }
 
-/** One row on the teaching page. Lives as a self-closing
- * `<TeachingEntry term="..." period="..." role="..." courseCode="..."
- * courseName="..." courseUrl="..." instructor="..." />` in
- * `content/pages/teaching.mdx`, wrapped by an `<ul
- * className="notion-bulleted-list teaching-list">` the page MDX
- * provides. Markup mirrors one `<li>` of the legacy TeachingBlock so
- * the existing CSS in `app/(classic)/teaching.css` keeps applying
- * without changes. */
-export function TeachingEntry({
+/** A course and its optional notes share a list item in the term timeline. */
+export async function TeachingEntry({
   term = "",
   period = "",
   role = "",
@@ -39,9 +35,12 @@ export function TeachingEntry({
   courseName = "",
   courseUrl,
   instructor,
+  body,
+  children,
   showTerm = true,
   linkCourseName = false,
-}: TeachingEntryProps): ReactElement {
+}: TeachingEntryProps): Promise<ReactElement> {
+  const notes = children ?? await renderPostMarkdown(body);
   const nameIsLinked = Boolean(courseUrl && linkCourseName && courseName);
   const label = nameIsLinked ? [courseCode, courseName].filter(Boolean).join(" - ") : courseCode || courseName;
   const courseLabel =
@@ -82,6 +81,7 @@ export function TeachingEntry({
         </span>
       )}
       {(nameIsLinked || !courseCode) && instructor ? <span className="highlighted-color color-gray"> ({instructor})</span> : null}
+      {notes ? <div className="teaching-item__notes">{notes}</div> : null}
     </li>
   );
 }

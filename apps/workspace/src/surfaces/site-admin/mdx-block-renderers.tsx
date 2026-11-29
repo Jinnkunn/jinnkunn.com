@@ -1231,9 +1231,6 @@ function BasePublicationsEntryEditableBlock({
 
 // ---------- Teaching entry ----------
 
-// One row on the teaching page. Atomic (no body content) — every field
-// is a JSX attribute on the self-closing `<TeachingEntry />` tag, so
-// the editor card is a flat form, no nested EditableBlocksList.
 export interface TeachingEntryEditableBlockProps {
   block: MdxBlock;
   onPatch: (patcher: (block: MdxBlock) => MdxBlock) => void;
@@ -1333,6 +1330,13 @@ function BaseTeachingEntryEditableBlock({
           />
         </label>
       </div>
+      <label className="mdx-document-data-entry-block__field">
+        <span>Course notes (Markdown)</span>
+        <textarea rows={4} value={block.text} onChange={(event) => {
+          const text = event.target.value;
+          onPatch((current) => ({ ...current, text }));
+        }} />
+      </label>
     </div>
   );
 }

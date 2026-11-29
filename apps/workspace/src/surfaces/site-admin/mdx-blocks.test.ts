@@ -339,6 +339,14 @@ describe("works-entry blocks", () => {
 });
 
 describe("teaching-entry blocks", () => {
+  it("keeps course notes and their stable ID together on save", () => {
+    const source = '<TeachingEntry entryId="course-1" term="Fall" role="TA" courseCode="CSCI4152">\n\n**Lab one.** Compare model outputs.\n\n**Lab two.** Check the mask.\n\n</TeachingEntry>\n';
+    const blocks = parseMdxBlocks(source);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].text).toContain("**Lab two.**");
+    expect(serializeMdxBlocks(blocks)).toBe(source);
+  });
+
   it("round-trips the required attributes (term/period/role/code/name)", () => {
     const source =
       '<TeachingEntry term="Fall 2024" period="Sep 2024 - Dec 2024" role="Instructor" courseCode="CSCI3141" courseName="Data Science" />\n';
