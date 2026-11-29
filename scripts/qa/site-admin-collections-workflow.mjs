@@ -350,14 +350,16 @@ async function main() {
     await page.getByRole("button", { name: "Add update", exact: true }).click();
     const body = () => panel().locator('[contenteditable="true"][aria-label="Body"]');
     await body().fill("Paper");
-    await body().press("Meta+a");
+    await body().press("ControlOrMeta+a");
+    assert.equal(await body().evaluate(() => getSelection().toString()), "Paper");
     await panel().getByRole("button", { name: "Insert link", exact: true }).click();
     const linkInput = page.locator(".link-edit input").filter({ visible: true });
     await linkInput.fill("https://example.test/paper");
     await linkInput.press("Enter");
     await body().locator('a[href="https://example.test/paper"]').waitFor();
-    await body().press("Meta+a");
+    await body().press("ControlOrMeta+a");
     await body().press("Backspace");
+    assert.equal((await body().innerText()).trim(), "", "Clear the body before checking recovery");
     assert.equal(await saveButton().isDisabled(), false, "Incomplete entries may be saved as drafts; publication validates them separately");
     await eventually(async () => {
       const snapshot = await page.evaluate(() => {

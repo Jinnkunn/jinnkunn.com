@@ -156,7 +156,7 @@ async function main() {
     );
 
     await body.fill("Interaction smoke update. This value is never saved.");
-    await body.press("Meta+Enter");
+    await body.press("ControlOrMeta+Enter");
     await page.waitForTimeout(50);
     assert.equal(await form.isVisible(), true, "A failed save must leave the entry editor open");
     assert.equal(await page.getByRole("region", { name: /^Edit / }).count(), 1, "Only one side editor should be open");

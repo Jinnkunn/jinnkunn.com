@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { chooseEditorMode } from "./site-admin-editor-options.mjs";
 
+const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+
 export async function checkWriteBlockStability(page, { waitForLiveCheck = false } = {}) {
   const editor = page.locator('[data-document-field="body"] .ProseMirror[contenteditable="true"]');
   const status = page.locator('#site-admin-editor-panel [role="status"]').filter({ hasText: /matches the published site/ });
@@ -73,7 +75,7 @@ export async function checkDocumentAuthoring({ page, writes, docs, eventually })
   await page.getByRole("button", { name: "Resume new draft" }).click();
   assert.equal(await composer.getByRole("textbox", { name: "Title" }).inputValue(), "编辑体验");
   await body.locator("p").last().click();
-  await body.press("Meta+ArrowRight");
+  await body.press(lineEnd);
   await page.keyboard.insertText("。");
   await composer.getByRole("button", { name: "Close dialog" }).click();
   await composer.waitFor({ state: "detached" });
@@ -100,7 +102,7 @@ export async function checkDocumentAuthoring({ page, writes, docs, eventually })
   const bio = page.getByRole("textbox", { name: /^Bio paragraph / }).filter({ hasText: "Original introduction" });
   await bio.fill("Revised biography");
   const editable = page.getByRole("textbox", { name: /^Bio paragraph / }).filter({ hasText: "Revised biography" });
-  await editable.press("Meta+ArrowRight");
+  await editable.press(lineEnd);
   await page.keyboard.insertText("!");
   await page.getByRole("button", { name: "Preview draft", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Page preview" });
