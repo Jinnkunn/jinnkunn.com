@@ -295,6 +295,8 @@ async function main() {
       assert.equal(await teachingBody.getByRole("link", { name: "CSCI3141", exact: true }).getAttribute("href"), "/teaching/archive/2024-25-fall/csci3141");
       const labs = latest.locator(".teaching-item").filter({ hasText: "CSCI 4152/6509" });
       const evaluation = teachingBody.locator(".teaching-item").filter({ hasText: "CSCI3141" });
+      await labs.getByRole("link", { name: /CSCI 4152\/6509/ }).click({ trial: true });
+      await evaluation.getByRole("link", { name: "CSCI3141", exact: true }).click({ trial: true });
       const labHeading = labs.locator("#evaluating-language-models-in-the-nlp-lab");
       const sleq = evaluation.locator("#csci-3141-course-evaluation");
       assert.equal(await labHeading.isVisible(), false);

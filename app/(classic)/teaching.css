@@ -27,10 +27,18 @@
   cursor: pointer;
 }
 
-.teaching-item__label a,
+.teaching-item__label,
 .teaching-item__notes {
   position: relative;
   z-index: 1;
+}
+
+.teaching-item__label {
+  pointer-events: none;
+}
+
+.teaching-item__label a {
+  pointer-events: auto;
 }
 
 .teaching-item > details > summary:focus-visible {
