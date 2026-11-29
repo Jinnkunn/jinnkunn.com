@@ -36,11 +36,11 @@ async function main() {
     const context = await browser.newContext({ ...devices["iPhone 13"], reducedMotion: "reduce" });
     const fixture = createCollectionsFixture({ includePost: true });
     const browserErrors = [];
-    let slowLiveCheck = false;
+    let pendingLiveReview;
     await context.route("**/*", async (route) => {
       const request = route.request(), url = new URL(request.url());
       if (url.origin !== origin) return route.abort("blockedbyclient");
-      if (slowLiveCheck && url.pathname === "/api/site-admin/publication-review") await sleep(500);
+      if (pendingLiveReview && url.pathname === "/api/site-admin/publication-review") await pendingLiveReview;
       if (url.pathname.startsWith("/api/site-admin/")) return fixture.handle(route);
       if (request.method() !== "GET") {
         browserErrors.push(`Unexpected ${request.method()} outside the local fixture`);
@@ -103,9 +103,13 @@ async function main() {
     const originalPost = fixture.published.get(path);
     await browse().selectOption("posts");
     await button(/^Mobile fixture post/).tap();
-    slowLiveCheck = true;
-    const savedParagraph = await checkWriteBlockStability(page, { waitForLiveCheck: true });
-    slowLiveCheck = false;
+    const savedParagraph = await checkWriteBlockStability(page, {
+      holdLiveReview() {
+        const { promise, resolve } = Promise.withResolvers();
+        pendingLiveReview = promise;
+        return () => { pendingLiveReview = undefined; resolve(); };
+      },
+    });
     assert.ok(fixture.saved.get(path).includes(savedParagraph));
     fixture.failures.set(path, 503);
     const title = page.getByLabel("Title", { exact: true });

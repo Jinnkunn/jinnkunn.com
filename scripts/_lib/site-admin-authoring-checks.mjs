@@ -3,7 +3,7 @@ import { chooseEditorMode } from "./site-admin-editor-options.mjs";
 
 const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
 
-export async function checkWriteBlockStability(page, { waitForLiveCheck = false } = {}) {
+export async function checkWriteBlockStability(page, { holdLiveReview } = {}) {
   const editor = page.locator('[data-document-field="body"] .ProseMirror[contenteditable="true"]');
   const status = page.locator('#site-admin-editor-panel [role="status"]').filter({ hasText: /matches the published site/ });
   await status.first().waitFor();
@@ -31,19 +31,24 @@ export async function checkWriteBlockStability(page, { waitForLiveCheck = false 
       assert.ok(Math.abs(value - before[i][axis]) <= 1, `${step}: block ${i} ${axis ? "y" : "x"} moved from ${before[i][axis]} to ${value}`);
     }));
   };
-  await page.keyboard.press("Shift+ArrowRight");
-  assert.equal(await editor.evaluate(() => getSelection().toString()), original[2]);
-  await assertStable("Selecting a character");
-  await page.keyboard.insertText("\u5b57");
-  await assertStable("Replacing the selection");
-  await page.keyboard.press("Enter");
-  await editor.locator(":scope > p").nth(2).waitFor();
-  await assertStable("Splitting a paragraph");
-  await page.keyboard.press("Backspace");
-  if (waitForLiveCheck) {
-    await page.getByRole("status").filter({ hasText: /^Checking live status$/ }).first().waitFor();
-    assert.ok(await page.getByRole("button", { name: "View live", exact: true }).isDisabled());
-    await assertStable("Refreshing the published version");
+  const resumeLiveReview = holdLiveReview?.();
+  try {
+    await page.keyboard.press("Shift+ArrowRight");
+    assert.equal(await editor.evaluate(() => getSelection().toString()), original[2]);
+    await assertStable("Selecting a character");
+    await page.keyboard.insertText("\u5b57");
+    await assertStable("Replacing the selection");
+    await page.keyboard.press("Enter");
+    await editor.locator(":scope > p").nth(2).waitFor();
+    await assertStable("Splitting a paragraph");
+    await page.keyboard.press("Backspace");
+    if (resumeLiveReview) {
+      await page.getByRole("status").filter({ hasText: /^Checking live status$/ }).first().waitFor();
+      assert.ok(await page.getByRole("button", { name: "View live", exact: true }).isDisabled());
+      await assertStable("Refreshing the published version");
+    }
+  } finally {
+    resumeLiveReview?.();
   }
   await page.getByRole("button", { name: "Review changes", exact: true }).waitFor();
   await page.getByRole("link", { name: "View live", exact: true }).waitFor();
