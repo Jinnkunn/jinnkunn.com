@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { launchBrowser } from "../_lib/playwright.mjs";
+import { chooseEditorMode, editorOptions } from "../_lib/site-admin-editor-options.mjs";
 import { PNG } from "pngjs";
 import { createCollectionsFixture } from "../_lib/site-admin-collections-fixture.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
@@ -143,18 +144,18 @@ async function main() {
     await page.getByRole("heading", { name: qaPosts[0].title, exact: true }).waitFor();
     log("Workspace: deep links, page-shell preview, reload, Back and Forward");
     await eventually(() => assert.equal(new URL(page.url()).searchParams.get("id"), qaPosts[0].slug), "document URL persisted");
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await chooseEditorMode(page, "Fragment preview");
     await page.getByText("Fixture post body.", { exact: true }).waitFor();
-    await page.getByRole("tab", { name: "Source", exact: true }).click();
+    await chooseEditorMode(page, "Source");
     previewFailure = true;
-    await page.getByRole("tab", { name: "Preview", exact: true }).click();
+    await chooseEditorMode(page, "Fragment preview");
     await page.getByText("Fixture preview unavailable", { exact: true }).waitFor();
     assert.equal(await page.getByText("Fixture post body.", { exact: true }).isVisible(), true, "Failed refresh keeps the last successful preview");
     previewFailure = false;
     await page.getByRole("button", { name: "Retry preview", exact: true }).click();
     await page.getByText("Fixture preview unavailable", { exact: true }).waitFor({ state: "detached" });
-    await page.getByRole("tab", { name: "Source", exact: true }).click();
-    await page.getByRole("button", { name: "Page preview", exact: true }).click();
+    await chooseEditorMode(page, "Source");
+    await page.getByRole("button", { name: "Preview draft", exact: true }).click();
     const pagePreview = page.getByRole("dialog", { name: "Page preview", exact: true });
     await pagePreview.locator("iframe").waitFor();
     assert.equal(await pagePreview.locator("iframe").getAttribute("sandbox"), "allow-same-origin", "Preview never enables scripts, forms or top navigation");
@@ -183,7 +184,9 @@ async function main() {
     await page.reload({ waitUntil: "networkidle" });
     await page.locator('main[data-workspace-ready="true"]').waitFor();
     await page.getByRole("heading", { name: qaPosts[0].title, exact: true }).waitFor();
-    await eventually(async () => assert.equal(await page.getByRole("tab", { name: "Source", exact: true }).getAttribute("aria-selected"), "true"), "editor mode restores after reload");
+    const restoredOptions = await editorOptions(page);
+    assert.equal(await restoredOptions.getByRole("tab", { name: "Source", exact: true }).getAttribute("aria-selected"), "true", "editor mode restores after reload");
+    await restoredOptions.locator("summary").click();
     await page.evaluate(() => {
       const state = { ...history.state };
       delete state.workspaceIndex;
@@ -231,14 +234,14 @@ async function main() {
     assert.equal(await liveTeaching.getAttribute("href"), "/teaching");
     assert.equal(await page.getByRole("button", { name: /^Review (entry|collection|changes|all changes)$/ }).count(), 0, "A pending course does not give a different, Live course a publish button");
     await page.screenshot({ path: "/tmp/admin-live-entry.png", animations: "disabled" });
-    await panel().getByRole("button", { name: "Done", exact: true }).click();
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
     await page.getByRole("button", { name: "Add entry to 2026/27 Winter Term" }).click();
     assert.equal(await panel().getByLabel("Season", { exact: true }).inputValue(), "Winter");
     await panel().getByLabel("Course code", { exact: true }).fill("CSCI2001");
     await saved("teaching", (rows) => assert.ok(rows.some((row) => row.courseCode === "CSCI2001" && row.term === "2026/27 Winter Term")));
 
     log("Teaching: term management, safe defaults, continuous creation and navigation context");
-    await panel().getByRole("button", { name: "Done", exact: true }).click();
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
     await page.getByRole("button", { name: "Manage 2026/27 Winter Term" }).click();
     let group = page.getByRole("dialog", { name: "Edit term", exact: true });
     await group.getByLabel("Season", { exact: true }).selectOption("Summer");
@@ -260,7 +263,7 @@ async function main() {
     await page.getByRole("heading", { name: "Collections", exact: true }).waitFor();
     await open("Teaching");
     assert.equal(await panel().getByLabel("Course code", { exact: true }).inputValue(), "CSCI2002");
-    await panel().getByRole("button", { name: "Done", exact: true }).click();
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
     await page.getByRole("button", { name: "New term", exact: true }).click();
     group = page.getByRole("dialog", { name: "New term", exact: true });
     await group.getByLabel("Academic year").selectOption("2027/28");
@@ -307,6 +310,7 @@ async function main() {
     await panel().getByText("Entry actions", { exact: true }).click();
     await panel().getByRole("button", { name: "Duplicate", exact: true }).click();
     assert.equal(await page.locator("article[data-invalid]").count(), 3);
+    if (!await panel().getByRole("button", { name: "Delete", exact: true }).isVisible()) await panel().getByText("Entry actions", { exact: true }).click();
     await panel().getByRole("button", { name: "Delete", exact: true }).click();
     assert.equal(await page.locator("article[data-invalid]").count(), 2);
     await page.getByRole("button", { name: "Undo collection edit" }).click();
@@ -314,7 +318,7 @@ async function main() {
     await page.getByRole("button", { name: "Redo collection edit" }).click();
     await saved("works", (rows) => assert.equal(rows.length, 2));
     await entry("Intern").click();
-    await panel().getByRole("button", { name: "Done", exact: true }).click();
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
     await page.getByRole("button", { name: "Manage Past", exact: true }).click();
     await page.getByRole("dialog", { name: "Move work group" }).getByRole("button", { name: "Apply to group", exact: true }).click();
     await saved("works", (rows) => assert.ok(rows.every((row) => row.category === "recent")));
@@ -331,7 +335,7 @@ async function main() {
       assert.equal(rows[0].authorsRich[0].isSelf, true);
       assert.equal(rows[0].authorsRich[0].url, "https://example.test/author");
     });
-    await panel().getByRole("button", { name: "Done", exact: true }).click();
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
     await page.getByRole("button", { name: "Manage 2026", exact: true }).click();
     await page.getByRole("dialog", { name: "Edit publication year" }).getByLabel("Year", { exact: true }).fill("2027");
     await page.getByRole("dialog", { name: "Edit publication year" }).getByRole("button", { name: "Apply to group" }).click();
@@ -345,7 +349,17 @@ async function main() {
     fixture.failures.set("news", 503);
     await page.getByRole("button", { name: "Add update", exact: true }).click();
     const body = () => panel().locator('[contenteditable="true"][aria-label="Body"]');
-    await body().fill("");
+    await body().fill("Paper");
+    await body().press("ControlOrMeta+a");
+    assert.equal(await body().evaluate(() => getSelection().toString()), "Paper");
+    await panel().getByRole("button", { name: "Insert link", exact: true }).click();
+    const linkInput = page.locator(".link-edit input").filter({ visible: true });
+    await linkInput.fill("https://example.test/paper");
+    await linkInput.press("Enter");
+    await body().locator('a[href="https://example.test/paper"]').waitFor();
+    await body().press("ControlOrMeta+a");
+    await body().press("Backspace");
+    assert.equal((await body().innerText()).trim(), "", "Clear the body before checking recovery");
     assert.equal(await saveButton().isDisabled(), false, "Incomplete entries may be saved as drafts; publication validates them separately");
     await eventually(async () => {
       const snapshot = await page.evaluate(() => {
@@ -353,6 +367,7 @@ async function main() {
         return key ? JSON.parse(localStorage.getItem(key)) : null;
       });
       assert.equal(snapshot?.collection.value.items.length, 2);
+      assert.ok(snapshot.collection.value.items.some(item => item.type !== "divider" && !item.body.trim()), "The recovery copy contains the latest deletion, not the preceding link edit");
     }, "incomplete draft recovery written");
     await page.reload();
     await open("News");
@@ -413,7 +428,7 @@ async function main() {
     const publicationStatus = page.getByRole("region", { name: "Publication status" });
     await publicationStatus.getByText("Live verification failed", { exact: true }).waitFor();
     assert.doesNotMatch(await publicationStatus.innerText(), /Saved draft .*Live snapshot/s, "Versions are not repeated in publication feedback");
-    await panel().getByRole("button", { name: "Done", exact: true }).click();
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
     await page.getByRole("button", { name: "Inspector", exact: true }).click();
     await page.getByText("Saved version", { exact: true }).waitFor();
     await page.getByText("Live snapshot", { exact: true }).waitFor();

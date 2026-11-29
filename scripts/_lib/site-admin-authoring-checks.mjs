@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { chooseEditorMode } from "./site-admin-editor-options.mjs";
+
+const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+
+export async function checkWriteBlockStability(page, { waitForLiveCheck = false } = {}) {
+  const editor = page.locator('[data-document-field="body"] .ProseMirror[contenteditable="true"]');
+  const status = page.locator('#site-admin-editor-panel [role="status"]').filter({ hasText: /matches the published site/ });
+  await status.first().waitFor();
+  await editor.locator(":scope > p").nth(1).waitFor();
+  const original = await editor.evaluate(async root => {
+    await document.fonts.ready;
+    const p = root.querySelectorAll(":scope > p")[1];
+    p.scrollIntoView({ block: "center", behavior: "instant" });
+    root.focus({ preventScroll: true });
+    getSelection().collapse(p.firstChild, 2);
+    return p.textContent;
+  });
+  const points = () => editor.evaluate(async root => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return [...root.querySelectorAll(":scope > p")].slice(0, 2).map(p => {
+      const { x, y } = p.getBoundingClientRect();
+      return [x + scrollX, y + scrollY];
+    });
+  });
+  const before = await points();
+  const assertStable = async step => {
+    const after = await points();
+    assert.equal(after.length, before.length);
+    after.forEach((point, i) => point.forEach((value, axis) => {
+      assert.ok(Math.abs(value - before[i][axis]) <= 1, `${step}: block ${i} ${axis ? "y" : "x"} moved from ${before[i][axis]} to ${value}`);
+    }));
+  };
+  await page.keyboard.press("Shift+ArrowRight");
+  assert.equal(await editor.evaluate(() => getSelection().toString()), original[2]);
+  await assertStable("Selecting a character");
+  await page.keyboard.insertText("\u5b57");
+  await assertStable("Replacing the selection");
+  await page.keyboard.press("Enter");
+  await editor.locator(":scope > p").nth(2).waitFor();
+  await assertStable("Splitting a paragraph");
+  await page.keyboard.press("Backspace");
+  if (waitForLiveCheck) {
+    await page.getByRole("status").filter({ hasText: /^Checking live status$/ }).first().waitFor();
+    assert.ok(await page.getByRole("button", { name: "View live", exact: true }).isDisabled());
+    await assertStable("Refreshing the published version");
+  }
+  await page.getByRole("button", { name: "Review changes", exact: true }).waitFor();
+  await page.getByRole("link", { name: "View live", exact: true }).waitFor();
+  await assertStable("Autosave with a publication action");
+  const expected = original.slice(0, 2) + "\u5b57" + original.slice(3);
+  assert.deepEqual(await editor.evaluate(root => {
+    const p = root.querySelectorAll(":scope > p")[1], selection = getSelection();
+    return [document.activeElement === root, selection.isCollapsed && p.contains(selection.anchorNode), selection.anchorOffset, p.textContent];
+  }), [true, true, 3, expected], "Saving keeps the caret inside the edited paragraph");
+  return expected;
+}
+
+export async function checkDocumentAuthoring({ page, writes, docs, eventually }) {
+  const library = kind => page.getByRole("button", { name: new RegExp("^" + kind + "\\s+\\d+ items?$") }).click();
+  await library("Pages");
+  await page.getByRole("button", { name: "New page", exact: true }).click();
+  const composer = page.getByRole("dialog", { name: /^New (page|post)$/ });
+  const body = composer.locator(".ProseMirror");
+  await composer.getByText("0 words", { exact: true }).waitFor();
+  assert.ok(await composer.getByRole("button", { name: "Create page" }).isDisabled());
+  await composer.getByRole("textbox", { name: "Title" }).fill("编辑体验");
+  await body.fill("第一段");
+  await body.press("Enter");
+  await page.keyboard.insertText("第二段");
+  await composer.getByRole("button", { name: "Posts", exact: true }).click();
+  assert.match(await body.innerText(), /第一段[\s\S]*第二段/);
+  await page.mouse.click(2, 2);
+  await composer.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Resume new draft" }).click();
+  assert.equal(await composer.getByRole("textbox", { name: "Title" }).inputValue(), "编辑体验");
+  await body.locator("p").last().click();
+  await body.press(lineEnd);
+  await page.keyboard.insertText("。");
+  await composer.getByRole("button", { name: "Close dialog" }).click();
+  await composer.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Resume new draft" }).click();
+  await composer.getByRole("textbox", { name: "Title" }).press("Escape");
+  await composer.waitFor({ state: "detached" });
+  await page.reload();
+  await page.getByRole("button", { name: "Resume new draft" }).click();
+  await composer.getByText("第二段。", { exact: true }).waitFor();
+  await composer.getByText("Publication settings", { exact: true }).click();
+  const slug = await composer.getByLabel("Slug").getAttribute("placeholder");
+  assert.match(slug, /^post-[a-z0-9]+$/);
+  assert.equal(writes.length, 0, "Opening, editing, changing type, closing and reloading only write the local recovery copy");
+  await composer.getByRole("button", { name: "Create post" }).click();
+  await eventually(() => assert.match(docs.get("posts/" + slug + ".mdx") || "", /第一段[\s\S]*第二段。/), "Create persists exactly the recovered text");
+  assert.equal(writes.length, 1);
+  assert.equal(await page.getByRole("link", { name: "View live", exact: true }).count(), 0, "A new, unpublished document has no live URL");
+  await page.getByRole("button", { name: "Back to posts", exact: true }).click();
+  await page.getByRole("button", { name: "New post", exact: true }).waitFor();
+  await library("Pages");
+
+  await page.getByRole("button", { name: "BIO", exact: true }).click();
+  const original = docs.get("pages/bio.mdx");
+  const bio = page.getByRole("textbox", { name: /^Bio paragraph / }).filter({ hasText: "Original introduction" });
+  await bio.fill("Revised biography");
+  const editable = page.getByRole("textbox", { name: /^Bio paragraph / }).filter({ hasText: "Revised biography" });
+  await editable.press(lineEnd);
+  await page.keyboard.insertText("!");
+  await page.getByRole("button", { name: "Preview draft", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Page preview" });
+  await preview.frameLocator("iframe").getByText("Revised biography!", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await eventually(async () => assert.ok(await editable.evaluate(el => document.activeElement === el && getSelection().isCollapsed && getSelection().anchorOffset === el.textContent.length)), "Preview returns to the original Bio caret");
+  await page.getByText("Edit link", { exact: true }).click();
+  await page.getByRole("textbox", { name: "URL: Paper" }).fill("/papers");
+  await eventually(() => assert.equal(docs.get("pages/bio.mdx"), original.replace("Original introduction", "Revised biography&#33;").replace('href="/paper"', 'href="/papers"')), "Bio saves only the text and link ranges, preserving unknown JSX");
+  await chooseEditorMode(page, "Source");
+  assert.match(await page.locator(".cm-content").innerText(), /<BioExperienceBlock/);
+  await page.getByRole("button", { name: "Back to pages", exact: true }).click();
+  await page.getByRole("button", { name: "News", exact: true }).click();
+  await page.getByRole("button", { name: "Add update", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Page settings", exact: true }).click();
+  await page.getByLabel("Slug", { exact: true }).waitFor();
+  await page.locator("[data-inspector-close]").click();
+  await page.getByRole("button", { name: /^Entries ·/ }).click();
+  await page.getByRole("button", { name: "Add update", exact: true }).waitFor();
+  await library("Posts");
+}

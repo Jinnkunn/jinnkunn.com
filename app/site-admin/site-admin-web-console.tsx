@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import { EMPTY_CONTENT_FORM, formFromEditablePayload, sourceForEditedContent, frontmatterString, restoreDocumentForm, type EditableContentForm, type EditableKind } from "./site-admin-document-model";
+import { EMPTY_CONTENT_FORM, formFromEditablePayload, sourceForEditedContent, frontmatterString, publishedDocumentHref, restoreDocumentForm, type EditableContentForm, type EditableKind } from "./site-admin-document-model";
 
 import { SiteAdminStatusPanel } from "@/components/site-admin/status/panel";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,9 @@ import { useSiteAdminDraftPersistence } from "./use-site-admin-draft-persistence
 import { useSiteAdminSingletonDraft } from "./use-site-admin-singleton-draft";
 import { useSiteAdminNavigationGuard, type SiteAdminNavigationActions } from "./use-site-admin-navigation-guard";
 import { SiteAdminNavigationDialog } from "./site-admin-navigation-dialog";
+import { SiteAdminActionDialog } from "./site-admin-action-dialog";
+import { useSiteAdminNewDocument } from "./use-site-admin-new-document";
+import { hasNewDocumentEdits, slugFromTitle } from "./site-admin-new-document";
 import { useSiteAdminDocumentSession, type EditableDetail } from "./use-site-admin-document-session";
 import { SiteAdminCollectionEditors } from "./site-admin-collection-editors";
 import { SiteAdminHomeEditor } from "./site-admin-home-editor";
@@ -248,9 +251,9 @@ type ComponentReturnTarget = {
   kind: "posts" | "pages";
   id: string;
   title: string;
+  fromIndex?: boolean;
 };
 
-const DEFAULT_CREATE_BODY = "Write the post here.";
 const COMPONENT_DEFINITIONS =
   SITE_COMPONENT_DEFINITIONS as readonly ComponentDefinition[];
 
@@ -293,17 +296,6 @@ function isUnauthorizedMessage(value: string) {
   return /\b(401|unauthorized)\b/i.test(value);
 }
 
-function slugFromTitle(value: string) {
-  return (
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/['"]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 80) || "untitled"
-  );
-}
 
 
 
@@ -365,7 +357,7 @@ function sourceForNewContent(input: {
 }) {
   const title = input.title.trim() || (input.kind === "posts" ? "Untitled Post" : "Untitled Page");
   const description = input.description.trim();
-  const body = input.body.trim() || (input.kind === "posts" ? "Write the post here." : "Write the page here.");
+  const body = input.body;
   const lines = [
     "---",
     `title: ${frontmatterString(title)}`,
@@ -613,15 +605,10 @@ export function SiteAdminWebConsole({
     selectionGateRef, selectionLoadingRef, selectedSourceDraftRef,
     updateContentField,
   } = useSiteAdminDocumentSession();
-  const [createKind, setCreateKind] = useState<"posts" | "pages">("posts");
-  const [createSlug, setCreateSlug] = useState("");
-  const [createTitle, setCreateTitle] = useState("Untitled Post");
-  const [createDescription, setCreateDescription] = useState("");
-  const [createDate, setCreateDate] = useState(todayInHalifax());
-  const [createBody, setCreateBody] = useState(DEFAULT_CREATE_BODY);
-  // New content starts hidden, but the author can say otherwise up front
-  // instead of hunting for the toggle in the Inspector afterwards.
-  const [createVisible, setCreateVisible] = useState(false);
+  const composer = useSiteAdminNewDocument(actor);
+  const { kind: createKind, slug: createSlug, title: createTitle, description: createDescription, date: createDate, body: createBody, visible: createVisible } = composer.form;
+  const creatingRef = useRef(false);
+  const localDocumentSource = useRef<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   // Separate from `saving`: only mutations that replace the document under the
@@ -732,8 +719,8 @@ export function SiteAdminWebConsole({
   }
 
   function publicationState(path: string) {
-    const changed = publicationReview?.changes.some((item) => item.path === path || item.oldPath === path);
-    return { pending: publicationReview ? Boolean(changed) : liveSync.state === "pending", live: publicationReview ? !changed : liveSync.state === "live" };
+    const changed = verifiedReview?.changes.some((item) => item.path === path || item.oldPath === path);
+    return { pending: Boolean(changed), live: Boolean(verifiedReview?.baselineSha && !changed && !originatingProgress && !unverifiedAttempt) };
   }
 
   useEffect(() => {
@@ -903,13 +890,12 @@ export function SiteAdminWebConsole({
   const homeDirty = Boolean(home && `${homeTitle}\n${homeBody}` !== homeBaseline);
   const nowComparable = `${nowText}\n${nowContext}\n${nowLocation}\n${nowDate}`;
   const nowDirty = Boolean(now && nowComparable !== nowBaseline);
-  const createDirty = contentMode === "create" && Boolean(createSlug || createDescription || createVisible ||
-    createTitle !== (createKind === "posts" ? "Untitled Post" : "Untitled Page") ||
-    createBody !== (createKind === "posts" ? "Write the post here." : "Write the page here.") || createDate !== todayInHalifax());
-  const hasUnsavedChanges =
-    selectedDirty || homeDirty || nowDirty || settingsDirty || announcementDirty || createDirty;
+  const createDirty = contentMode === "create" && hasNewDocumentEdits(composer.form);
+  const editingExisting = selectedDirty || homeDirty || nowDirty || settingsDirty || announcementDirty;
+  const hasUnsavedChanges = editingExisting || createDirty;
+  const needsLeaveGuard = editingExisting || (createDirty && composer.storageFailed);
   const navigation = useSiteAdminNavigationGuard({
-    dirty: hasUnsavedChanges,
+    dirty: needsLeaveGuard,
     saving: saving || settingsSaving || announcementSaving,
     save: () => navigationSaveRef.current(),
     discard: () => discardActiveDraftsRef.current(),
@@ -942,9 +928,13 @@ export function SiteAdminWebConsole({
   const verifiedReview = !publicationReviewLoading && !publicationReviewError ? publicationReview : null;
   // Keep the review trigger mounted while its modal revalidates the snapshot.
   const reviewForControls = verifiedReview ?? (publishReviewOpen ? publicationReview : null);
-  const selectedPublicationChange = reviewForControls?.changes.find(({ path, oldPath }) =>
+  const lastReviewedChange = publicationReview?.changes.find(({ path, oldPath }) =>
     path === selectedPublicationPath || oldPath === selectedPublicationPath,
   );
+  const selectedPublicationChange = reviewForControls ? lastReviewedChange : undefined;
+  const documentLiveHref = useMemo(() => selected && selected.kind !== "components" && publicationReview?.baselineSha && !publicationReviewError
+    ? publishedDocumentHref(selected.href, selected.source, lastReviewedChange) : "",
+    [selected, lastReviewedChange, publicationReview?.baselineSha, publicationReviewError]);
   const relatedPublicationChange = !selectedPublicationChange && verifiedReview?.changes.some(
     ({ details }) => selected?.href && details?.routes?.includes(selected.href),
   );
@@ -955,13 +945,16 @@ export function SiteAdminWebConsole({
   const retryScope = originatingAttempt?.outcome?.state === "failed" || originatingAttempt?.outcome?.state === "canceled"
     ? originatingAttempt.scope : undefined;
   const documentLiveSync = selected && area === "content" ? liveSyncStatus({
-    releaseActionKind: verifiedReview && !selectedPublicationChange ? "noop" : undefined,
+    releaseActionKind: verifiedReview?.baselineSha && !selectedPublicationChange ? "noop" : undefined,
     pendingSaves: selectedPublicationChange ? 1 : 0,
     releaseRunning: Boolean(originatingProgress),
   }) : liveSync;
+  const unverifiedAttempt = originatingAttempt?.outcome?.state === "succeeded" && !originatingAttempt.outcome.verifiedPublicationSha;
+  const localOnly = Boolean(localAutosaveAt && localDocumentSource.current === selectedSourceDraft);
   const documentStatus = editorialStatus({
     saving,
-    blocked: componentSaveBlocked || documentSaveIssues.length > 0,
+    localOnly, hidden: selectedIsStructured && contentForm.draft, queued: originatingProgress?.stage === "queued", unverified: unverifiedAttempt,
+    blocked: componentSaveBlocked || documentSaveIssues.length > 0 || Boolean(conflict),
     dirty: selectedDirty,
     runnerOffline: area === "content" ? originatingProgress?.stage === "queued" && originatingProgress.runnerState === "offline" : releaseRunnerOffline,
     liveSync: documentLiveSync,
@@ -977,19 +970,18 @@ export function SiteAdminWebConsole({
     : releaseIsRunning
       ? "Publishing"
       : liveSync.label;
-  const editorStatusHint = componentSaveBlocked
+  const editorStatusAdvisory = componentSaveBlocked
     ? "Repair the source before saving. Recovery copy kept locally."
     : recoveredDocumentNeedsReview
     ? "Recovered edits are based on another version. Review them before saving the draft."
     : selectedDirty
-    ? localAutosaveAt
-      ? `Recovery copy saved ${formatWhen(localAutosaveAt)}`
-      : "Autosave pending"
+    ? ""
     : originatingProgress
       ? originatingProgress.detail
     : relatedPublicationChange
       ? "A collection on this page has unpublished changes."
-      : contentSavedAt ? `Saved ${formatWhen(contentSavedAt)}` : "";
+      : "";
+  const editorStatusHint = editorStatusAdvisory || (!selectedDirty && contentSavedAt ? `Saved ${formatWhen(contentSavedAt)}` : "");
   const selectedVisibility = visibilityLabel(contentForm.draft);
   async function refreshAll() {
     setLoading(true);
@@ -1113,7 +1105,7 @@ export function SiteAdminWebConsole({
     kind: `${actor}:${selected?.kind || ""}`, id: selected?.id || "", dirty: selectedDirty, snapshot: recoverySnapshot,
     autosaveEnabled: area === "content" && contentMode !== "create" && !navigation.pending && !selected?.raw && !saving && !conflict && !componentSaveBlocked && documentSaveIssues.length === 0 && !recoveredDocumentNeedsReview,
     onSave: () => saveSelectedContentRef.current({ quiet: true }),
-    onRecoverySaved: (at) => { setLocalAutosaveAt(at); setLocalDraftSnapshot(null); },
+    onRecoverySaved: (at, stored) => { localDocumentSource.current = stored; setLocalAutosaveAt(at); setLocalDraftSnapshot(null); },
     onRecoveryFailure: () => setWarning("This browser could not keep a recovery copy. Save the draft before leaving."),
   });
 
@@ -1149,21 +1141,23 @@ export function SiteAdminWebConsole({
   discardActiveDraftsRef.current = discardActiveDrafts;
 
   useEffect(() => {
-    if (!hasUnsavedChanges) return;
+    if (!needsLeaveGuard) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges]);
+  }, [needsLeaveGuard]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
       if (saving || navigation.pending) return;
-      if (area === "home" && homeDirty) {
+      if (contentMode === "create" && createDirty) {
+        void navigationSaveRef.current();
+      } else if (area === "home" && homeDirty) {
         void saveHomeRef.current();
       } else if (area === "now" && nowDirty) {
         void saveNowRef.current();
@@ -1173,7 +1167,7 @@ export function SiteAdminWebConsole({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [area, homeDirty, nowDirty, saving, selectedDirty, navigation.pending]);
+  }, [area, contentMode, createDirty, homeDirty, nowDirty, saving, selectedDirty, navigation.pending]);
 
   function toggleSelectedVisibility() {
     setContentForm((current) => ({ ...current, draft: !current.draft }));
@@ -1239,7 +1233,7 @@ export function SiteAdminWebConsole({
       setNowText(now?.data.current.text || ""); setNowContext(now?.data.current.context || "");
       setNowLocation(now?.data.current.location || ""); setNowDate(dateInputFromIso(now?.data.current.updatedAt));
     }
-    if (createDirty) setContentMode("browse");
+    if (createDirty) { composer.clear(); setContentMode("browse"); }
   }
 
   async function changeArea(nextArea: Area) {
@@ -1627,21 +1621,23 @@ export function SiteAdminWebConsole({
     discardEditorDraftsRef.current();
     const resolvedKind = nextKind ?? documentKind;
     setContentMode("create");
-    setCreateKind(resolvedKind);
-    setCreateSlug("");
-    setCreateTitle(resolvedKind === "posts" ? "Untitled Post" : "Untitled Page");
-    setCreateDescription("");
-    setCreateDate(todayInHalifax());
-    setCreateBody(resolvedKind === "posts" ? "Write the post here." : "Write the page here.");
-    setCreateVisible(false);
+    composer.begin(resolvedKind);
+  }
+
+  async function closeComposer() {
+    if (creatingRef.current) return;
+    if (createDirty && composer.storageFailed && !await navigation.authorize()) return;
+    setContentMode(selected ? "edit" : "browse");
   }
 
   async function createContent(): Promise<boolean> {
-    const slug = createSlug.trim() || slugFromTitle(createTitle);
-    if (!slug) {
-      setError("Slug is required.");
+    if (creatingRef.current) return false;
+    const slug = createSlug.trim() || slugFromTitle(createTitle, createKind);
+    if (!slug || !createTitle.trim()) {
+      setError("Give the draft a title before creating it.");
       return false;
     }
+    creatingRef.current = true;
     setSaving(true);
     setError("");
     setWarning("");
@@ -1658,19 +1654,14 @@ export function SiteAdminWebConsole({
           visible: createVisible,
         }),
       });
-      const listsRefreshed = await refreshLists();
       // The POST is committed. Do not offer to create it again if the detail read fails.
+      composer.clear();
+      const listsRefreshed = await refreshLists();
       setContentMode("browse");
       await selectContent(createKind, slug, true);
       setContentSavedAt(new Date().toISOString());
       recordSavedContent();
       await refreshSummaryOnly();
-      setCreateSlug("");
-      setCreateTitle(createKind === "posts" ? "Untitled Post" : "Untitled Page");
-      setCreateDescription("");
-      setCreateDate(todayInHalifax());
-      setCreateBody(createKind === "posts" ? "Write the post here." : "Write the page here.");
-      setCreateVisible(false);
       setNotice(`${slug} created as a draft. Review publication when ready.`);
       // refreshLists() reports instead of throwing, so say so rather than
       // leaving the sidebar quietly missing the new document.
@@ -1682,6 +1673,7 @@ export function SiteAdminWebConsole({
       setError(err instanceof Error ? err.message : String(err));
       return false;
     } finally {
+      creatingRef.current = false;
       setSaving(false);
     }
   }
@@ -2108,11 +2100,7 @@ export function SiteAdminWebConsole({
     onUndo: undoCollection,
     onRedo: redoCollection,
     onCheckpoint: checkpointCollectionEdit,
-    draftStatus: componentSaveBlocked || conflict ? "Draft needs attention"
-      : saving ? "Saving draft"
-        : selectedDirty ? "Unsaved changes"
-          : originatingProgress ? originatingProgress.label
-            : verifiedReview ? "" : publicationReviewLoading ? "Checking the live snapshot" : "Publish status unavailable",
+    draftStatus: editorStatusLabel,
     onSave: () => void saveSelectedContent(),
     saveDisabled: saving || !selectedDirty || componentSaveBlocked || loading || Boolean(conflict),
     showSave: selectedDirty || saving,
@@ -2160,6 +2148,12 @@ export function SiteAdminWebConsole({
 
   async function selectLibraryContent(nextKind: EditableKind, id: string) {
     if (!selected) documentViewsRef.current.set(showCollectionIndex ? "collections" : documentKind, { search: contentSearch, task: contentTask, scroll: window.scrollY });
+    const page = nextKind === "pages" && pages?.pages.find(item => item.slug === id);
+    const managed = page && findManagedComponentForPage(page, componentDefinitions);
+    if (page && managed) {
+      await selectManagedComponent(managed, { kind: "pages", id, title: page.title, fromIndex: true });
+      return;
+    }
     const opened = await selectContent(nextKind, id);
     if (opened) setComponentReturnTarget(null);
   }
@@ -2531,7 +2525,7 @@ export function SiteAdminWebConsole({
               />
             </label>
             <Button onClick={() => beginCreate(documentKind)} tone="accent" size="sm">
-              New {documentKind === "posts" ? "post" : "page"}
+              {composer.recoverable ? "Resume new draft" : `New ${documentKind === "posts" ? "post" : "page"}`}
             </Button>
           </div>
         </div>
@@ -2612,7 +2606,7 @@ export function SiteAdminWebConsole({
     </Card>;
   }
 
-  const resolvedCreateSlug = createSlug.trim() || slugFromTitle(createTitle);
+  const resolvedCreateSlug = createSlug.trim() || slugFromTitle(createTitle, createKind);
 
   return (
     <main ref={shellRef} className={styles.shell} data-area={area} data-workspace-ready={workspaceRestored ? "true" : "false"}>
@@ -2673,7 +2667,7 @@ export function SiteAdminWebConsole({
 
           {selected ? (
             <Card id="site-admin-editor-panel" className={styles.editorPanel}>
-              <div className={styles.editorChrome}>
+              <div className={styles.editorChrome} data-document={selectedIsStructured || undefined}>
                 <div className={styles.panelHeader}>
                   <div>
                     {selected.kind === "pages" ? (
@@ -2695,13 +2689,21 @@ export function SiteAdminWebConsole({
                     ) : (
                       <p className={styles.cardLabel}>{titleForKind(selected.kind)}</p>
                     )}
-                    <h2 className={styles.panelTitle}>{selected.title}</h2>
-                    <p className={styles.cardText}>{selected.meta}</p>
+                    {selectedIsStructured ? <h2 className={styles.titleEditor} aria-label={contentForm.title || "Untitled"}>
+                      <span aria-hidden="true" className={styles.titleMeasure}>{contentForm.title || "Untitled"}</span>
+                      <textarea rows={1} className={styles.editableTitle} data-document-field="title" aria-label="Title" placeholder="Untitled"
+                        aria-describedby={documentIssues.some(issue => issue.field === "title") ? "document-title-problem" : undefined}
+                        aria-invalid={documentIssues.some(issue => issue.field === "title")} value={contentForm.title} disabled={blockingMutation}
+                        onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); focusDocumentField("body"); } }}
+                        onChange={event => updateContentField("title", event.target.value.replace(/[\r\n]+/g, " "))} />
+                    </h2> : <h2 className={styles.panelTitle}>{selected.title}</h2>}
+                    {selectedIsStructured && documentIssues.some(issue => issue.field === "title") ? <small id="document-title-problem" className={styles.fieldError}>{documentIssues.find(issue => issue.field === "title")?.message}</small> : null}
+                    {selected.meta && selected.meta !== "Not available" ? <p className={styles.cardText}>{selected.meta}</p> : null}
                   </div>
                   <div className={styles.panelActions}>
                     <Button
                       onClick={
-                        componentReturnTarget
+                        componentReturnTarget?.fromIndex ? () => void openDocumentKind("pages") : componentReturnTarget
                           ? () => void returnToComponentOrigin()
                           : closeSelectedContent
                       }
@@ -2709,14 +2711,19 @@ export function SiteAdminWebConsole({
                       variant="subtle"
                       size="sm"
                     >
-                      {componentReturnTarget
+                      {componentReturnTarget?.fromIndex ? "Back to pages" : componentReturnTarget
                         ? `Back to ${componentReturnTarget.title}`
                         : selected.kind === "components"
                           ? "Back to collections"
                           : `Back to ${selected.kind}`}
                     </Button>
                     {collectionDraft ? (
-                      <Button onClick={() => setCollectionPreviewOpen(true)} variant="subtle" size="sm">Page preview</Button>
+                      <Button onClick={() => setCollectionPreviewOpen(true)} variant="subtle" size="sm">Preview draft</Button>
+                    ) : null}
+                    {documentLiveHref ? (
+                      reviewForControls
+                        ? <Button href={documentLiveHref} external variant="subtle" size="sm">View live</Button>
+                        : <Button disabled variant="subtle" size="sm">View live</Button>
                     ) : null}
                     <Button
                       id="site-admin-inspector-trigger"
@@ -2732,32 +2739,22 @@ export function SiteAdminWebConsole({
                       className={styles.editorSaveButton}
                       variant="ghost"
                       size="sm"
+                      aria-busy={saving}
                       disabled={saving || !selectedDirty || componentSaveBlocked || Boolean(conflict)}
                     >
-                      {saving ? "Saving draft" : "Save draft"}
+                      {saving && !selectedIsStructured ? "Saving draft" : "Save draft"}
                     </Button>
                   </div>
                 </div>
-                {selected.kind === "components" && componentReturnTarget ? (
-                  <div className={styles.componentContextBar}>
-                    <div>
-                      <span>Embedded in</span>
-                      <strong>{componentReturnTarget.title}</strong>
-                    </div>
-                    {selectedComponentDefinition?.primaryRoute ? (
-                      <small>{selectedComponentDefinition.primaryRoute}</small>
-                    ) : null}
-                    <Button
-                      onClick={() => void returnToComponentOrigin()}
-                      variant="subtle"
-                      size="sm"
-                    >
-                      Return to page
-                    </Button>
-                  </div>
+                {selectedComponentDefinition && pages?.pages.some(page => findManagedComponentForPage(page, [selectedComponentDefinition])) ? (
+                  <div className={styles.managedSectionNav} aria-label="Collection view"><strong>Entries</strong>
+                    <button type="button" onClick={() => {
+                      const page = pages.pages.find(item => findManagedComponentForPage(item, [selectedComponentDefinition]));
+                      if (page) void selectContent("pages", page.slug).then(opened => { if (opened) { setComponentReturnTarget(null); setInspectorOpen(true); } });
+                    }}>Page settings</button></div>
                 ) : null}
                 <div className={styles.editorStatusBar}>
-                  <span className={styles.statusPill} data-state={documentStatus.tone}>
+                  <span className={styles.statusPill} data-state={documentStatus.tone} role="status">
                     {editorStatusLabel}
                   </span>
                   {selectedIsStructured ? (
@@ -2772,7 +2769,7 @@ export function SiteAdminWebConsole({
                       {selectedVisibility.label}
                     </button>
                   ) : null}
-                  {editorStatusHint ? <span className={styles.editorHint}>{editorStatusHint}</span> : null}
+                  {editorStatusHint ? <span className={styles.editorHint} data-save-time={!editorStatusAdvisory || undefined}>{editorStatusHint}</span> : null}
                   <div className={styles.editorStatusActions}>
                     {localDraftSnapshot ? (
                       <Button
@@ -2796,7 +2793,7 @@ export function SiteAdminWebConsole({
                     {publicationReviewError && !originatingProgress ? (
                       <Button onClick={() => void refreshPublicationReview()} variant="subtle" size="sm">Retry status</Button>
                     ) : null}
-                    {editorPublication ? (
+                    {editorPublication && (editorPublication.kind === "review" || selected.kind === "components") ? (
                       <div className={styles.editorPublicationAction}>
                         {editorPublication.kind === "review" && editorPublication.detail ? (
                           <small>{editorPublication.detail}</small>
@@ -2820,54 +2817,11 @@ export function SiteAdminWebConsole({
                 </section> : selected.raw ? <p className={styles.validationSummary} role="status">This document could not be read as structured content. Repair the source, then save to return to the regular editor.</p> : null}
                 {selectedIsStructured ? (
                   <>
-                    <div className={styles.editorTitleGrid}>
-                      <label className={styles.fieldLabel}>
-                        Title
-                        <input
-                          className={styles.textField}
-                          data-document-field="title"
-                          aria-label="Title"
-                          aria-invalid={documentIssues.some((issue) => issue.field === "title")}
-                          aria-describedby={documentIssues.some((issue) => issue.field === "title") ? "document-title-problem" : undefined}
-                          value={contentForm.title}
-                          onChange={(event) => updateContentField("title", event.target.value)}
-                        />
-                        {documentIssues.find((issue) => issue.field === "title") ? <small id="document-title-problem" className={styles.fieldError}>{documentIssues.find((issue) => issue.field === "title")?.message}</small> : null}
-                      </label>
-                    </div>
                     {selectedManagedComponent ? (
                       <>
-                        <div className={styles.managedPagePanel}>
-                          <div>
-                            <p className={styles.cardLabel}>Managed collection</p>
-                            <h3>{selectedManagedComponent.label} entries</h3>
-                            <p>
-                              This page renders the reusable{" "}
-                              <code>{`<${selectedManagedComponent.embedTag || selectedManagedComponent.name} />`}</code>{" "}
-                              block. Open its structured entries here; this page continues to own
-                              the title, route, metadata, and advanced layout.
-                            </p>
-                          </div>
-                          <div className={styles.managedPageMeta}>
-                            <span>{formatEntryCount(selectedManagedSummary?.count ?? 0)}</span>
-                            <Button
-                              onClick={() => editManagedComponent(selectedManagedComponent)}
-                              tone="accent"
-                              size="sm"
-                            >
-                              Open structured entries
-                            </Button>
-                          </div>
-                          {selectedManagedSummary?.rows?.length ? (
-                            <div className={styles.managedPreviewList}>
-                              {selectedManagedSummary.rows.slice(0, 4).map((row, index) => (
-                                <div key={`${row.title}-${index}`}>
-                                  <strong>{row.title}</strong>
-                                  {row.detail ? <small>{row.detail}</small> : null}
-                                </div>
-                              ))}
-                            </div>
-                          ) : null}
+                        <div className={styles.managedSectionNav} aria-label="Collection view">
+                          <button type="button" onClick={() => editManagedComponent(selectedManagedComponent)}>Entries · {selectedManagedSummary?.count ?? 0}</button>
+                          <strong>Page settings</strong>
                         </div>
                         <details className={styles.editorDetails}>
                           <summary>
@@ -2903,6 +2857,7 @@ export function SiteAdminWebConsole({
                           label={`${selected.title} body`}
                           persistenceKey={`${actor}:${selected.kind}:${selected.id}`}
                           focusRequest={documentFocusRequest}
+                          bioTemplate={selected.kind === "pages" && selected.id.toLowerCase() === "bio"}
                           pagePreview={{ title: contentForm.title, routePath: selected.href, document: { kind: selected.kind === "posts" ? "posts" : "pages", slug: selected.id, source: selectedSourceDraft } }}
                           value={contentForm.body}
                           onChange={(body) =>
@@ -3246,115 +3201,37 @@ export function SiteAdminWebConsole({
       ) : null}
 
       {area === "content" && contentMode === "create" ? (
-        <div
-          className={styles.drawerScrim}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setContentMode(selected ? "edit" : "browse");
-            }
-          }}
-        >
-          <Card className={styles.createDrawer} role="dialog" aria-modal="true" aria-label="New content">
-            <div className={styles.panelHeader}>
-              <div>
-                <p className={styles.cardLabel}>New content</p>
-                <h2 className={styles.panelTitle}>
-                  {createKind === "posts" ? "New post" : "New page"}
-                </h2>
-              </div>
-              <Button
-                onClick={() => setContentMode(selected ? "edit" : "browse")}
-                variant="subtle"
-                size="sm"
-              >
-                Close
-              </Button>
-            </div>
+        <SiteAdminActionDialog title={createKind === "posts" ? "New post" : "New page"} onClose={() => void closeComposer()} closeOnBackdrop busy={saving} wide>
+          <fieldset className={styles.composerFields} disabled={saving}>
             <div className={styles.segmented} role="group" aria-label="New content type">
-              {(["posts", "pages"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  data-active={createKind === value}
-                  onClick={() => {
-                    setCreateKind(value);
-                    setCreateTitle(value === "posts" ? "Untitled Post" : "Untitled Page");
-                    setCreateBody(
-                      value === "posts" ? "Write the post here." : "Write the page here.",
-                    );
-                  }}
-                >
-                  {titleForKind(value)}
-                </button>
-              ))}
+              {(["posts", "pages"] as const).map((value) => <button type="button" key={value}
+                aria-pressed={createKind === value} data-active={createKind === value} onClick={() => composer.update({ kind: value })}>{titleForKind(value)}</button>)}
             </div>
-            <label className={styles.fieldLabel}>
-              Title
-              <input
-                className={styles.textField}
-                value={createTitle}
-                onChange={(event) => setCreateTitle(event.target.value)}
-              />
-            </label>
-            <div className={styles.drawerFieldGrid}>
-              <label className={styles.fieldLabel}>
-                Slug
-                <input
-                  className={styles.textField}
-                  value={createSlug}
-                  onChange={(event) => setCreateSlug(event.target.value)}
-                  placeholder={resolvedCreateSlug}
-                />
-              </label>
-              {createKind === "posts" ? (
-                <label className={styles.fieldLabel}>
-                  Date
-                  <input
-                    className={styles.textField}
-                    type="date"
-                    value={createDate}
-                    onChange={(event) => setCreateDate(event.target.value)}
-                  />
-                </label>
-              ) : null}
+            <input className={styles.editableTitle} aria-label="Title" placeholder="Untitled" value={createTitle}
+              onChange={(event) => composer.update({ title: event.target.value })} />
+            <SiteAdminMarkdownEditor label="New content body" value={createBody} onChange={(body) => composer.update({ body })}
+              minHeight={220} placeholder="Start writing…" blocking={saving} immediate />
+            <details className={styles.editorDetails}>
+              <summary>Publication settings</summary>
+              <div className={styles.editorDetailsBody}>
+                <label className={styles.fieldLabel}>Slug<input className={styles.textField} value={createSlug}
+                  onChange={(event) => composer.update({ slug: event.target.value })} placeholder={resolvedCreateSlug} /></label>
+                {createKind === "posts" ? <label className={styles.fieldLabel}>Date<input type="date" className={styles.textField} value={createDate}
+                  onChange={(event) => composer.update({ date: event.target.value })} /></label> : null}
+                <label className={styles.fieldLabel}>Description<input className={styles.textField} value={createDescription}
+                  onChange={(event) => composer.update({ description: event.target.value })} /></label>
+                <label className={styles.checkField}><input type="checkbox" checked={createVisible}
+                  onChange={(event) => composer.update({ visible: event.target.checked })} />Visible on the public site</label>
+              </div>
+            </details>
+            {error ? <p role="alert">{error}</p> : null}
+            <div className={styles.composerFooter}>
+              <span role="status">{composer.storageFailed ? "Local recovery unavailable. Keep this editor open." : createDirty ? "Saved on this device only" : ""}</span>
+              {createDirty ? <Button size="sm" variant="ghost" onClick={() => { if (window.confirm("Discard this new draft from this device?")) { composer.clear(); setContentMode("browse"); } }}>Discard draft</Button> : null}
+              <Button onClick={() => void createContent()} tone="accent" size="sm" disabled={saving || !resolvedCreateSlug || !createTitle.trim()}>Create {createKind === "posts" ? "post" : "page"}</Button>
             </div>
-            <label className={styles.fieldLabel}>
-              Description
-              <input
-                className={styles.textField}
-                value={createDescription}
-                onChange={(event) => setCreateDescription(event.target.value)}
-                placeholder="Optional"
-              />
-            </label>
-            <label className={styles.checkField}>
-              <input
-                type="checkbox"
-                checked={createVisible}
-                onChange={(event) => setCreateVisible(event.target.checked)}
-              />
-              Visible on the public site
-            </label>
-            <div className={styles.createEditorShell}>
-              <SiteAdminMarkdownEditor
-                label="New content body"
-                value={createBody}
-                onChange={setCreateBody}
-                minHeight={360}
-                size="large"
-                blocking={saving}
-              />
-            </div>
-            <Button
-              onClick={() => void createContent()}
-              tone="accent"
-              disabled={saving || !resolvedCreateSlug}
-            >
-              Create {createKind === "posts" ? "post" : "page"}
-            </Button>
-          </Card>
-        </div>
+          </fieldset>
+        </SiteAdminActionDialog>
       ) : null}
 
       {area === "media" ? (

@@ -9,6 +9,7 @@ import { parseArgs } from "../_lib/cli.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
 import { gotoWithFallback } from "../_lib/playwright.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
+import { chooseEditorMode, editorOptions } from "../_lib/site-admin-editor-options.mjs";
 
 function log(message) {
   console.log(`[site-admin-editor-interaction] ${message}`);
@@ -110,26 +111,20 @@ async function main() {
     const bioBody = String(bioPayload?.data?.body || bioPayload?.body || "");
     assert.ok(bioBody.trim(), "BIO source should include an editable body");
 
+    await page.getByRole("button", { name: /^Pages\s+\d+ items?$/ }).click();
     await page.getByRole("button", { name: /^BIO\b/ }).last().click();
-    const writeTab = page.getByRole("tab", { name: "Write" });
-    const sourceTab = page.getByRole("tab", { name: "Source" });
-    await writeTab.waitFor();
-    assert.equal(await writeTab.isEnabled(), true, "plain MDX should allow Write mode");
-    await page.locator('[contenteditable="true"][aria-label="BIO body"]').waitFor({
-      timeout: 20_000,
-    });
-    await sourceTab.click();
+    const writer = page.locator('[contenteditable="true"][aria-label="BIO body"], [contenteditable="plaintext-only"][aria-label^="Bio "]').first();
+    await writer.waitFor({ timeout: 20_000 });
+    await chooseEditorMode(page, "Source");
     await page.locator(".cm-content").waitFor();
     assert.equal(
       normalizeEditorText(await codeMirrorText(page)),
       normalizeEditorText(bioBody),
       "opening Write mode must not change compatible MDX",
     );
-    await writeTab.click();
-    await page.locator('[contenteditable="true"][aria-label="BIO body"]').waitFor({
-      timeout: 20_000,
-    });
-    await sourceTab.click();
+    await chooseEditorMode(page, "Write");
+    await writer.waitFor({ timeout: 20_000 });
+    await chooseEditorMode(page, "Source");
     await page.locator(".cm-content").waitFor();
     assert.equal(
       normalizeEditorText(await codeMirrorText(page)),
@@ -137,13 +132,14 @@ async function main() {
       "Write → Source → Write → Source must preserve compatible MDX",
     );
 
+    await page.getByRole("button", { name: /^Posts\s+\d+ items?$/ }).click();
     await page
       .getByRole("button", { name: /^Key Challenges in Current LLM Memory Systems\b/ })
       .last()
       .click();
-    await sourceTab.waitFor();
-    assert.equal(await writeTab.isDisabled(), true, "paired MDX should disable Write mode");
-    await page.getByText(/Write mode is unavailable.*Paired <Toggle>/).waitFor();
+    const options = await editorOptions(page);
+    assert.equal(await options.getByRole("tab", { name: "Write" }).isDisabled(), true, "paired MDX should disable Write mode");
+    await page.getByText(/This page uses advanced layout blocks/).waitFor();
 
     await page.getByRole("button", { name: /^News\b/ }).last().click();
     await page.getByRole("heading", { name: "News entries" }).waitFor();
@@ -160,7 +156,7 @@ async function main() {
     );
 
     await body.fill("Interaction smoke update. This value is never saved.");
-    await body.press("Meta+Enter");
+    await body.press("ControlOrMeta+Enter");
     await page.waitForTimeout(50);
     assert.equal(await form.isVisible(), true, "A failed save must leave the entry editor open");
     assert.equal(await page.getByRole("region", { name: /^Edit / }).count(), 1, "Only one side editor should be open");
@@ -177,7 +173,8 @@ async function main() {
     );
 
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("region", { name: /^Edit / }).getByRole("button", { name: "Delete", exact: true }).click();
+    if (!await editor.getByRole("button", { name: "Delete", exact: true }).isVisible()) await editor.getByText("Entry actions", { exact: true }).click();
+    await editor.getByRole("button", { name: "Delete", exact: true }).click();
     assert.equal(
       await page.locator("article[data-invalid]").count(),
       beforeDuplicate,

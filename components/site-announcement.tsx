@@ -19,7 +19,7 @@ export function announcementFrameData({ id, title, scope, routes, layout, initia
 export async function renderAnnouncementPanels(announcement: SiteAnnouncementData) {
   const bodyParts =
     announcement.layout === "columns"
-      ? splitAnnouncementColumns(announcement.bodyMdx)
+      ? splitAnnouncementColumns(announcement.bodyMdx, announcement.columnBreakAt)
       : [announcement.bodyMdx];
   const [compactContent, ...bodyContent] = await Promise.all([
     renderMdx(announcement.compactMdx),

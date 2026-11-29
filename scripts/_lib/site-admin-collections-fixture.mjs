@@ -19,7 +19,7 @@ const POST_PATH = `posts/${POST_SLUG}.mdx`;
 // This transport never forwards admin requests. Saves and releases live only in memory.
 export function createCollectionsFixture({ includePost = false } = {}) {
   const saved = new Map(Object.entries(INITIAL_SOURCES));
-  if (includePost) saved.set(POST_PATH, '---\ntitle: Mobile fixture post\ndate: "2026-10-01"\ndraft: false\n---\n\nInitial mobile post body.\n');
+  if (includePost) saved.set(POST_PATH, '---\ntitle: Mobile fixture post\ndate: "2026-10-01"\ndraft: false\n---\n\nInitial mobile post body.\n\nSecond paragraph.\n');
   const published = new Map(saved);
   const versions = new Map([...saved.keys()].map((name) => [name, 1]));
   const failures = new Map();

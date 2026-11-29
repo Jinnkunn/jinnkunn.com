@@ -130,9 +130,9 @@ test("structured collection schemas expose stable field keys", () => {
     "courseName",
     "role",
     "term",
+    "courseUrl",
     "period",
     "instructor",
-    "courseUrl",
   ]);
   assert.ok(PUBLICATION_ENTRY_FIELDS.some((item) => item.key === "selfAuthor"));
   assert.ok(PUBLICATION_ENTRY_FIELDS.some((item) => item.key === "venueUrl"));

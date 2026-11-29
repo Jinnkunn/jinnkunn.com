@@ -30,7 +30,8 @@ test("site-admin browser gateway renders the unified content workspace", () => {
   assert.ok(source.includes("Now"));
   assert.ok(source.includes("New content"));
   assert.ok(source.includes("Publish live"));
-  assert.ok(source.includes("Publish status unavailable"));
+  assert.ok(source.includes("Checking live status"));
+  assert.ok(source.includes("verifiedReview?.baselineSha"));
   assert.ok(source.includes('<StatusNotice tone="warning">{warning}</StatusNotice>'));
   assert.ok(source.includes("isUnauthorizedMessage"));
   assert.ok(!source.includes("The browser gateway is signed in"));
@@ -82,19 +83,19 @@ test("site-admin browser console uses the visual-first MDX editor", () => {
   assert.ok(source.includes("sourceForNewContent"));
   assert.ok(source.includes("slugFromTitle"));
   assert.ok(source.includes("resolvedCreateSlug"));
-  assert.ok(source.includes("setCreateTitle"));
-  assert.ok(source.includes("setCreateDescription"));
+  assert.ok(source.includes("useSiteAdminNewDocument"));
+  assert.ok(source.includes("Resume new draft"));
   assert.ok(source.includes("sourceForEditedContent"));
   assert.ok(source.includes("frontmatterKeys"));
   assert.ok(source.includes("contentSavedAt"));
-  assert.ok(source.includes("Autosave pending"));
+  assert.ok(source.includes("Saved on this device only"));
   assert.ok(source.includes("Review publication"));
   assert.match(source, /onConfirm=\{\(reviewed\) => void publishSavedContent\(reviewed\)\}/);
-  assert.ok(source.includes("editorTitleGrid"));
+  assert.ok(source.includes("editableTitle"));
   assert.ok(source.includes("editorDetails"));
   assert.ok(source.includes("editorBodyShell"));
   assert.ok(source.includes("inspectorPanel"));
-  assert.ok(source.includes("createDrawer"));
+  assert.ok(source.includes("closeOnBackdrop"));
   assert.ok(source.includes("renderContentLibrary"));
   assert.ok(source.includes("renderDocumentIndex"));
   assert.ok(source.includes("Search posts and pages"));
@@ -231,7 +232,8 @@ test("site-admin browser console treats data pages as managed collections", () =
 
   assert.ok(source.includes("findManagedComponentInBody"));
   assert.ok(source.includes("Managed collection"));
-  assert.ok(source.includes("Open structured entries"));
+  assert.ok(source.includes("findManagedComponentForPage(page, componentDefinitions)"));
+  assert.ok(source.includes("Page settings"));
   assert.ok(source.includes("componentReturnTarget"));
   assert.ok(source.includes("returnToComponentOrigin"));
   assert.ok(source.includes("editComponentByEmbedTag"));

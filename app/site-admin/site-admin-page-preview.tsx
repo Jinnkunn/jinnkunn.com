@@ -4,13 +4,13 @@ import type { PagePreviewOptions } from "@/lib/site-admin/page-preview-context";
 import { SiteAdminActionDialog } from "./site-admin-action-dialog";
 import styles from "./site-admin-dashboard.module.css";
 
-export function SiteAdminPagePreview({ title, source, home, routePath, announcement, component, document: draftDocument, onClose }: PagePreviewOptions & { source: string; onClose: () => void }) {
+export function SiteAdminPagePreview({ title, source, home, routePath, announcement, component, document: draftDocument, initialDisplay = "route", onClose }: PagePreviewOptions & { source: string; initialDisplay?: "route" | "compact" | "expanded"; onClose: () => void }) {
   const [frame, setFrame] = useState({ html: "", css: "", classes: "", revision: 0 });
   const [frameLoading, setFrameLoading] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [theme, setTheme] = useState("light");
   const [includeAnnouncement, setIncludeAnnouncement] = useState(true);
-  const [display, setDisplay] = useState("route");
+  const [display, setDisplay] = useState<string>(initialDisplay);
   const [context, setContext] = useState<{ snapshotSha?: string; routePath?: string; announcement?: boolean; announcementDraft?: boolean; monochrome?: boolean }>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);

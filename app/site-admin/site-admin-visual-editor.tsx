@@ -3,7 +3,10 @@
 import { Crepe } from "@milkdown/crepe";
 import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/classic.css";
-import { commandsCtx, editorViewCtx } from "@milkdown/kit/core";
+import { commandsCtx, editorViewCtx, prosePluginsCtx, serializerCtx } from "@milkdown/kit/core";
+import { Plugin, TextSelection } from "@milkdown/kit/prose/state";
+import type { Node as ProseNode } from "@milkdown/kit/prose/model";
+import { linkTooltipAPI } from "@milkdown/kit/component/link-tooltip";
 import {
   clearTextInCurrentBlockCommand,
   htmlAttr,
@@ -24,6 +27,8 @@ type SiteAdminVisualEditorProps = {
   allowImageUpload?: boolean;
   onVisualError?: (message: string) => void;
   onEditComponent?: (component: string) => void;
+  insertLink?: { current: (() => void) | null };
+  immediate?: boolean;
 };
 
 const componentIcon = `
@@ -47,6 +52,8 @@ export function SiteAdminVisualEditor({
   allowImageUpload = true,
   onVisualError,
   onEditComponent,
+  insertLink,
+  immediate = false,
 }: SiteAdminVisualEditorProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const crepeRef = useRef<Crepe | null>(null);
@@ -55,6 +62,7 @@ export function SiteAdminVisualEditor({
   const onEditComponentRef = useRef(onEditComponent);
   const disabledRef = useRef(disabled);
   const lastMarkdownRef = useRef(value);
+  const replacing = useRef(false);
   // The console derives the label from the document title, so keeping `label`
   // in the create effect meant every keystroke in the title field tore the
   // editor down and lost the caret, the undo stack, and in-flight typing.
@@ -124,6 +132,25 @@ export function SiteAdminVisualEditor({
     });
 
     crepe.editor.config((ctx) => {
+      // Short fields persist on input. Long articles serialize on idle or blur,
+      // so opening the preview immediately after typing includes the last edit.
+      let pending = false;
+      const flush = (doc: ProseNode) => {
+        if (!pending || disposed) return;
+        pending = false;
+        const markdown = ctx.get(serializerCtx)(doc);
+        if (markdown === lastMarkdownRef.current) return;
+        lastMarkdownRef.current = markdown;
+        onChangeRef.current(markdown);
+      };
+      ctx.update(prosePluginsCtx, plugins => [...plugins, new Plugin({
+        props: { handleDOMEvents: { blur(view) { flush(view.state.doc); return false; } } },
+        view: () => ({ update(view, previous) {
+          if (view.state.doc.eq(previous.doc)) return;
+          pending = !replacing.current;
+          if (immediate) flush(view.state.doc);
+        } }),
+      })]);
       ctx.update(htmlAttr.key, (previous) => (node) => {
         const attrs = previous(node);
         const component = mdxComponentName(node.attrs.value);
@@ -167,8 +194,9 @@ export function SiteAdminVisualEditor({
     root.addEventListener("click", handleClick, true);
     root.addEventListener("keydown", handleKeyDown, true);
 
-    crepe.on((listener) => {
+    if (!immediate) crepe.on((listener) => {
       listener.markdownUpdated((_ctx, markdown) => {
+        if (disposed || markdown === lastMarkdownRef.current) return;
         lastMarkdownRef.current = markdown;
         onChangeRef.current(markdown);
       });
@@ -179,6 +207,16 @@ export function SiteAdminVisualEditor({
       .then(() => {
         if (disposed) return;
         crepeRef.current = crepe;
+        if (insertLink) insertLink.current = () => crepe.editor.action(ctx => {
+          const view = ctx.get(editorViewCtx);
+          if (!view.editable) return;
+          view.focus();
+          // Select All can include the document boundaries; the link popover
+          // accepts only positions inside inline text.
+          const { $from, $to } = view.state.selection;
+          const text = TextSelection.between($from, $to);
+          if (text instanceof TextSelection) ctx.get(linkTooltipAPI.key).addLink(text.from, text.to);
+        });
         crepe.setReadonly(disabledRef.current);
         crepe.editor.action((ctx) => {
           const view = ctx.get(editorViewCtx);
@@ -198,15 +236,17 @@ export function SiteAdminVisualEditor({
       root.removeEventListener("click", handleClick, true);
       root.removeEventListener("keydown", handleKeyDown, true);
       crepeRef.current = null;
+      if (insertLink) insertLink.current = null;
       void crepe.destroy();
     };
-  }, [allowImageUpload]);
+  }, [allowImageUpload, insertLink, immediate]);
 
   useEffect(() => {
     const crepe = crepeRef.current;
     if (!crepe || value === lastMarkdownRef.current) return;
     lastMarkdownRef.current = value;
-    crepe.editor.action(replaceAll(value));
+    replacing.current = true;
+    try { crepe.editor.action(replaceAll(value)); } finally { replacing.current = false; }
   }, [value]);
 
   return (
