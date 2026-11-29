@@ -421,6 +421,9 @@ function teachingEntryBlock(attrs: Record<string, string>, text = ""): MdxBlock 
 
 export function duplicateMdxBlock(block: MdxBlock): MdxBlock {
   const copy: MdxBlock = { ...block, id: nextBlockId() };
+  if (block.type === "teaching-entry" && block.teachingEntryId) {
+    copy.teachingEntryId = copy.id;
+  }
   if (block.children) {
     copy.children = block.children.map((child) => duplicateMdxBlock(child));
   }
