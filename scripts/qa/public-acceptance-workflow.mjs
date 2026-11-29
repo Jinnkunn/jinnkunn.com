@@ -293,8 +293,27 @@ async function main() {
       const teachingBody = page.locator(".mdx-post__body");
       assert.equal(await teachingBody.locator('a[href="/teaching/archive"]').count(), 1);
       assert.equal(await teachingBody.getByRole("link", { name: "CSCI3141", exact: true }).getAttribute("href"), "/teaching/archive/2024-25-fall/csci3141");
+      const labs = latest.locator("details").filter({ hasText: "CSCI 4152/6509" });
+      const evaluation = teachingBody.locator("details").filter({ hasText: "CSCI3141" });
+      const labHeading = labs.locator("#evaluating-language-models-in-the-nlp-lab");
+      const sleq = evaluation.locator("#csci-3141-course-evaluation");
+      assert.equal(await labHeading.isVisible(), false);
+      assert.equal(await sleq.isVisible(), false);
+      await labs.locator("summary").press("Enter");
+      await labs.getByText(/November 27 · Can a model predict random tokens/).waitFor();
+      assert.equal(await sleq.isVisible(), false);
+      await labs.locator("summary").press("Space");
+      await labHeading.waitFor({ state: "hidden" });
+      await evaluation.locator("summary").getByText("Instructor", { exact: true }).click();
+      await sleq.waitFor();
+      await evaluation.locator("summary").press("Enter");
+      await sleq.waitFor({ state: "hidden" });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.screenshot({ path: `/tmp/public-acceptance-teaching-${viewport.width}.png`, animations: "disabled" });
+      for (const target of [labHeading, sleq]) {
+        await page.goto(`${origin}/teaching#${await target.getAttribute("id")}`);
+        await target.waitFor();
+      }
       await page.goto(`${origin}/blog`);
       const series = page.getByRole("navigation", { name: "Reasoning Drift", exact: true });
       assert.deepEqual(await series.getByRole("link").allTextContents(), ["Recognizing reasoning drift", "Measuring drift at the token level", "Testing context order"]);

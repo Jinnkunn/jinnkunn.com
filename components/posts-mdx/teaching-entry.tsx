@@ -61,8 +61,8 @@ export async function TeachingEntry({
       <span className="highlighted-color color-gray">{label}</span>
     );
 
-  return (
-    <li className="notion-list-item notion-semantic-string teaching-item">
+  const summary = (
+    <>
       {showTerm && term ? <><strong><u>{term}</u></strong><br /></> : null}
       {period ? <><span className="highlighted-color color-gray">{period}</span><br /></> : null}
       <strong>{role}</strong>
@@ -81,7 +81,17 @@ export async function TeachingEntry({
         </span>
       )}
       {(nameIsLinked || !courseCode) && instructor ? <span className="highlighted-color color-gray"> ({instructor})</span> : null}
-      {notes ? <div className="teaching-item__notes">{notes}</div> : null}
+    </>
+  );
+
+  return (
+    <li className="notion-list-item notion-semantic-string teaching-item">
+      {notes ? (
+        <details>
+          <summary>{summary}</summary>
+          <div className="teaching-item__notes">{notes}</div>
+        </details>
+      ) : summary}
     </li>
   );
 }

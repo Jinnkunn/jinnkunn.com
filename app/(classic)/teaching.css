@@ -14,6 +14,17 @@
   line-height: 24px;
 }
 
+.teaching-item:has(> details) {
+  list-style-type: none;
+}
+
+.teaching-item > details > summary {
+  margin-inline-start: -1.25em;
+  padding-inline-start: 1.25em;
+  text-indent: -1.25em;
+  cursor: pointer;
+}
+
 .teaching-item__notes {
   white-space: normal;
 }
