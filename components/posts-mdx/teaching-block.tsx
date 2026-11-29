@@ -48,7 +48,7 @@ export async function TeachingBlock({
   }
 
   if (cap) return <ul className="notion-bulleted-list teaching-list">
-    {visible.map((entry, index) => <TeachingEntry key={entry.entryId || `${entry.courseCode}-${index}`} {...entry} />)}
+    {visible.map((entry, index) => <TeachingEntry key={entry.entryId || `${entry.courseCode}-${index}`} {...entry} body={undefined} />)}
   </ul>;
 
   const groups = new Map<string, TeachingComponentEntry[]>();

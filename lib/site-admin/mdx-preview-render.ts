@@ -376,6 +376,17 @@ function renderRange(lines: string[], startIndex = 0): RenderRangeResult {
       continue;
     }
 
+    if (/^<TeachingEntry\b/.test(trimmed) && !trimmed.endsWith("/>") && trimmed.endsWith(">")) {
+      const close = findClosingTag(lines, index + 1, "TeachingEntry");
+      if (close !== -1) {
+        const course = renderSelfClosingJsx(trimmed.slice(0, -1) + " />");
+        const notes = renderMdxPreviewHtml(lines.slice(index + 1, close).join("\n"));
+        html.push(`<section class="mdx-preview-entry">${course}${notes}</section>`);
+        index = close + 1;
+        continue;
+      }
+    }
+
     if (/^---+$/.test(trimmed)) {
       html.push('<hr class="notion-hr" />');
       index += 1;

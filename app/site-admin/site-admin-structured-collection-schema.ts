@@ -146,6 +146,7 @@ export const TEACHING_ENTRY_FIELDS: readonly StructuredCollectionFieldSchema<Tea
   }),
   { ...periodField<TeachingDraftEntry>(), section: "Course details" },
   stringField<TeachingDraftEntry, "instructor">("instructor", "Instructor", { section: "Course details" }),
+  stringField<TeachingDraftEntry, "body">("body", "Course notes", { control: "markdown", wide: true }),
 ];
 
 export const WORKS_ENTRY_FIELDS: readonly StructuredCollectionFieldSchema<WorksDraftEntry>[] = [

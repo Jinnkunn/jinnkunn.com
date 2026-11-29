@@ -228,7 +228,8 @@ export function serializeTeachingComponentDraft(draft: TeachingComponentDraft): 
         jsxAttr("courseUrl", entry.courseUrl),
         jsxAttr("instructor", entry.instructor),
       ]);
-      return `<TeachingEntry ${attrs} />`;
+      const notes = entry.body?.trim();
+      return notes ? `<TeachingEntry ${attrs}>\n\n${notes}\n\n</TeachingEntry>` : `<TeachingEntry ${attrs} />`;
     })
     .join("\n\n");
   return [draft.frontmatter.trimEnd(), "", body.trimEnd(), ""].join("\n");

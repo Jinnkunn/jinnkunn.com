@@ -111,13 +111,8 @@ function renderTeachingPreview(source: string, limit?: number): ReactElement {
       {entries.map((entry, index) => (
         <TeachingEntry
           key={`${entry.term}-${entry.courseCode}-${index}`}
-          term={entry.term}
-          period={entry.period}
-          role={entry.role}
-          courseCode={entry.courseCode}
-          courseName={entry.courseName}
-          courseUrl={entry.courseUrl}
-          instructor={entry.instructor}
+          {...entry}
+          body={typeof limit === "number" && limit > 0 ? undefined : entry.body}
         />
       ))}
     </ul>

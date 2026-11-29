@@ -10,7 +10,7 @@ import {
 const ATTR_RE = /(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{([^}]*)\})/g;
 const NEWS_ENTRY_RE = /<NewsEntry\b([\s\S]*?)>\s*([\s\S]*?)\s*<\/NewsEntry>/g;
 const WORKS_ENTRY_RE = /<WorksEntry\b([\s\S]*?)>\s*([\s\S]*?)\s*<\/WorksEntry>/g;
-const TEACHING_ENTRY_RE = /<TeachingEntry\b([\s\S]*?)\/>/g;
+const TEACHING_ENTRY_RE = /<TeachingEntry\b((?:[^>"']|"[^"]*"|'[^']*')*?)(?:\/>|>([\s\S]*?)<\/TeachingEntry>)/g;
 
 export type NewsComponentEntry = {
   entryId?: string;
@@ -31,6 +31,7 @@ export type TeachingComponentEntry = {
   courseName: string;
   courseUrl?: string;
   instructor?: string;
+  body?: string;
 };
 
 export type WorksComponentEntry = {
@@ -136,6 +137,7 @@ export function parseTeachingEntries(source: string): TeachingComponentEntry[] {
       courseName: attrs.courseName ?? "",
       courseUrl: attrs.courseUrl || undefined,
       instructor: attrs.instructor || undefined,
+      body: match[2]?.trim() || undefined,
     });
   }
   return entries;

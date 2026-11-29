@@ -14,9 +14,9 @@
     },
     "teaching": {
       "path": "content/components/teaching.mdx",
-      "sha": "9446ce2eb8fd5a791708f457a4300272a3fc7842",
-      "contentSha": "95655c7f65b625d54be246127b8dddc6c18bb37c",
-      "size": 1467
+      "sha": "317897e40f87862b3785e23a34ef043b4a0e7043",
+      "contentSha": "cf4946e4994ec71fd022092a4279b05defaeaade",
+      "size": 2630
     },
     "works": {
       "path": "content/components/works.mdx",

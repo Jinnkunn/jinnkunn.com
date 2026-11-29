@@ -154,10 +154,9 @@ export interface MdxBlock {
   worksAffiliationUrl?: string;
   worksLocation?: string;
   worksPeriod?: string;
-  // For `teaching-entry` blocks. Each entry is a single line item on
-  // the teaching page — atomic (no body content), serialized as a
-  // self-closing `<TeachingEntry ... />` JSX tag inside an `<ul>`
-  // wrapper that the page MDX provides.
+  // Course notes use the block's Markdown text. The collection ID is
+  // separate from the editor's transient block ID.
+  teachingEntryId?: string;
   teachingTerm?: string;
   teachingPeriod?: string;
   teachingRole?: string;
@@ -361,8 +360,6 @@ export function createMdxBlock(type: MdxBlockType): MdxBlock {
     };
   }
   if (type === "teaching-entry") {
-    // No body — every field lives as a JSX attribute on the
-    // self-closing `<TeachingEntry />` tag.
     return {
       id,
       type,
@@ -408,8 +405,25 @@ function makeBlock(type: MdxBlockType, patch: Partial<MdxBlock> = {}): MdxBlock 
   return { ...createMdxBlock(type), ...patch };
 }
 
+function teachingEntryBlock(attrs: Record<string, string>, text = ""): MdxBlock {
+  return makeBlock("teaching-entry", {
+    text,
+    teachingEntryId: attrs.entryId || undefined,
+    teachingTerm: attrs.term ?? "",
+    teachingPeriod: attrs.period ?? "",
+    teachingRole: attrs.role ?? "",
+    teachingCourseCode: attrs.courseCode ?? "",
+    teachingCourseName: attrs.courseName ?? "",
+    teachingCourseUrl: attrs.courseUrl || undefined,
+    teachingInstructor: attrs.instructor || undefined,
+  });
+}
+
 export function duplicateMdxBlock(block: MdxBlock): MdxBlock {
   const copy: MdxBlock = { ...block, id: nextBlockId() };
+  if (block.type === "teaching-entry" && block.teachingEntryId) {
+    copy.teachingEntryId = copy.id;
+  }
   if (block.children) {
     copy.children = block.children.map((child) => duplicateMdxBlock(child));
   }
@@ -1052,6 +1066,19 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
       continue;
     }
 
+    const teachingOpener = trimmedLine.endsWith("/>") ? null : /^<TeachingEntry\b(.*)>$/.exec(trimmedLine);
+    if (teachingOpener) {
+      const close = lines.findIndex((value, position) => position > index && value.trim() === "</TeachingEntry>");
+      if (close !== -1) {
+        pushBlock(teachingEntryBlock(parseAttrs(teachingOpener[1]), lines.slice(index + 1, close).join("\n").trim()));
+        index = close + 1;
+      } else {
+        pushBlock(makeBlock("raw", { text: lines.slice(index).join("\n") }));
+        index = lines.length;
+      }
+      continue;
+    }
+
     // Works entry: same recursive shape as <NewsEntry>. Top-level only.
     const worksEntryMatch = depth === 0 ? WORKS_ENTRY_OPEN_RE.exec(trimmedLine) : null;
     if (worksEntryMatch) {
@@ -1473,26 +1500,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
         continue;
       }
       if (tagName === "TeachingEntry") {
-        pushBlock(
-          makeBlock("teaching-entry", {
-            text: "",
-            teachingTerm: typeof attrs.term === "string" ? attrs.term : "",
-            teachingPeriod: typeof attrs.period === "string" ? attrs.period : "",
-            teachingRole: typeof attrs.role === "string" ? attrs.role : "",
-            teachingCourseCode:
-              typeof attrs.courseCode === "string" ? attrs.courseCode : "",
-            teachingCourseName:
-              typeof attrs.courseName === "string" ? attrs.courseName : "",
-            teachingCourseUrl:
-              typeof attrs.courseUrl === "string" && attrs.courseUrl
-                ? attrs.courseUrl
-                : undefined,
-            teachingInstructor:
-              typeof attrs.instructor === "string" && attrs.instructor
-                ? attrs.instructor
-                : undefined,
-          }),
-        );
+        pushBlock(teachingEntryBlock(attrs));
         continue;
       }
       if (tagName === "PublicationsEntry") {
@@ -1786,10 +1794,8 @@ function serializeBlock(block: MdxBlock, depth: number): string {
     return attrs ? `<TeachingBlock ${attrs} />` : "<TeachingBlock />";
   }
   if (block.type === "teaching-entry") {
-    // Self-closing JSX — every field as a JSX attribute. Optional ones
-    // (courseUrl, instructor) are skipped when empty so the markdown
-    // source doesn't carry empty `attr=""` noise.
     const attrs = serializeAttrs([
+      ["entryId", block.teachingEntryId],
       ["term", block.teachingTerm ?? ""],
       ["period", block.teachingPeriod ?? ""],
       ["role", block.teachingRole ?? ""],
@@ -1798,7 +1804,9 @@ function serializeBlock(block: MdxBlock, depth: number): string {
       ["courseUrl", block.teachingCourseUrl],
       ["instructor", block.teachingInstructor],
     ]);
-    return attrs ? `<TeachingEntry ${attrs} />` : "<TeachingEntry />";
+    const opening = attrs ? `<TeachingEntry ${attrs}` : "<TeachingEntry";
+    const notes = block.text.trim();
+    return notes ? `${opening}>\n\n${notes}\n\n</TeachingEntry>` : `${opening} />`;
   }
   if (block.type === "publications-entry") {
     // Single JSON-encoded `data` attribute carries the entire entry
