@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
+import { chooseEditorMode } from "../_lib/site-admin-editor-options.mjs";
+import { checkDocumentAuthoring, checkWriteBlockStability } from "../_lib/site-admin-authoring-checks.mjs";
 import matter from "gray-matter";
 import { createCollectionsFixture } from "../_lib/site-admin-collections-fixture.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
@@ -38,9 +40,11 @@ async function main() {
       "posts/pending.mdx": "---\ntitle: Pending post\ndate: 2000-01-01\n---\nChanged post body.",
       "posts/old.mdx": "---\ntitle: Older saved post\ndate: 2026-10-24\n---\nOld saved body.",
       "pages/docs.mdx": "---\ntitle: Documentation\n---\nDocumentation index.",
-      "pages/docs/start.mdx": "---\ntitle: Getting started\n---\nUseful guide.",
+      "pages/docs/start.mdx": "---\ntitle: Getting started\n---\nUseful guide.\n\nSecond paragraph.",
       "pages/docs/empty.mdx": "---\ntitle: Empty guide\ndraft: true\n---\n",
       "pages/docs/broken.mdx": "---\ntitle: [broken\n---\nDamaged source.",
+      "pages/bio.mdx": '---\ntitle: BIO\n---\n<div className="bio-page">\n\n<p>Original introduction</p>\n\n<p><a href="/paper">Paper</a></p>\n\n<BioExperienceBlock />\n\n</div>',
+      "pages/news.mdx": "---\ntitle: News\n---\n<NewsBlock />",
     }));
     const modified = Object.fromEntries([...docs.keys()].map((path) => [path, path === "posts/old.mdx" ? Date.parse("2000-01-01") : Date.now()]));
     const versions = new Map([...docs.keys()].map((path) => [path, 1]));
@@ -103,6 +107,11 @@ async function main() {
       }
       if (["/api/site-admin/posts", "/api/site-admin/pages"].includes(url.pathname)) {
         const kind = url.pathname.endsWith("posts") ? "posts" : "pages", items = [];
+        if (req.method() === "POST") {
+          const body = req.postDataJSON(), path = kind + "/" + body.slug + ".mdx";
+          assert.ok(!docs.has(path)); writes.push({ path, ...body }); docs.set(path, body.source);
+          versions.set(path, 1); modified[path] = Date.now(); return json({ slug: body.slug, version: "1" });
+        }
         for (const path of docs.keys()) if (path.startsWith(`${kind}/`)) { try { items.push(detail(path)); } catch { /* Invalid sources remain in inventory. */ } }
         return json({ count: items.length, [kind]: items });
       }
@@ -150,6 +159,8 @@ async function main() {
     await page.goto(`${origin}/site-admin`);
     assert.match(await page.title(), /Site Admin/);
     await page.getByRole("heading", { name: "Content", level: 1, exact: true }).waitFor();
+    log("Authoring: bilingual local recovery, Bio round trip, preview caret and managed page navigation");
+    await checkDocumentAuthoring({ page, writes, docs, eventually });
     log("Navigation guard: stay, discard, save, failed save and in-flight typing");
     await page.getByRole("button", { name: /^Older saved post/ }).click();
     const titleField = () => page.getByRole("textbox", { name: "Title", exact: true });
@@ -187,7 +198,7 @@ async function main() {
     const originalHeader = '---\n# Keep this annotation\ntitle: Newer request\ndate: 2026-10-24\ndescription: ""\ncustom:\n  nested: [one, two]\n---\n';
     docs.set("posts/old.mdx", originalHeader + "Old saved body.");
     await page.reload(); await titleField().waitFor();
-    await page.getByRole("tab", { name: "Source", exact: true }).click();
+    await chooseEditorMode(page, "Source");
     await page.locator(".cm-content").fill("Body edit with preserved metadata.\n");
     await eventually(() => assert.equal(docs.get("posts/old.mdx"), originalHeader + "Body edit with preserved metadata.\n"), "Byte-preserving body autosave");
     await page.reload(); await titleField().waitFor();
@@ -245,9 +256,9 @@ async function main() {
     await page.getByRole("textbox", { name: "Title", exact: true }).waitFor();
     assert.equal(await page.getByRole("textbox", { name: "Title", exact: true }).inputValue(), "Repaired page");
     log("Preview: real local renderer, published context, themes, mobile width, failure retention and return position");
-    await page.getByRole("button", { name: "Page preview", exact: true }).scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: "Preview draft", exact: true }).scrollIntoViewIfNeeded();
     const position = await page.evaluate(() => window.scrollY);
-    await page.getByRole("button", { name: "Page preview", exact: true }).click();
+    await page.getByRole("button", { name: "Preview draft", exact: true }).click();
     const preview = page.getByRole("dialog", { name: "Page preview", exact: true });
     await preview.getByRole("status").filter({ hasText: /^(Draft in|Approximate rendering)/ }).waitFor();
     await preview.getByRole("combobox", { name: "Preview theme" }).selectOption("dark");
@@ -262,6 +273,7 @@ async function main() {
     await task().selectOption("all");
     await page.getByRole("button", { name: /Pending post.*Pending publication/ }).click();
     const titleInput = page.getByRole("textbox", { name: "Title", exact: true });
+    assert.equal(await page.getByRole("link", { name: "View live", exact: true }).getAttribute("href"), "/blog/pending", "A pending edit does not hide the published original");
     await titleInput.fill("");
     await eventually(async () => assert.equal(matter(docs.get("posts/pending.mdx"), {}).data.title, ""), "Blank title is saved as an incomplete draft");
     await page.getByRole("button", { name: "Review changes", exact: true }).click();
@@ -290,11 +302,25 @@ async function main() {
     await page.locator("[data-inspector-close]").click();
     await page.getByRole("button", { name: "Back to posts", exact: true }).click();
     await page.getByRole("button", { name: /Announcements/ }).first().click();
-    await page.getByRole("button", { name: "Page preview", exact: true }).click();
-    await preview.getByRole("status").filter({ hasText: /^(Draft in|Approximate rendering)/ }).waitFor();
-    await preview.getByRole("combobox", { name: "Announcement display" }).selectOption("expanded");
+    await page.getByRole("textbox", { name: "Second column label" }).fill("中文");
+    const leftEditor = page.getByRole("textbox", { name: "First column label" }).locator("..");
+    await chooseEditorMode(leftEditor, "Source");
+    const leftSource = "## English notice\n\nHello from the draft.\n\n---\n\nAfter an internal divider.";
+    await leftEditor.locator(".cm-content").fill(leftSource);
+    await eventually(() => {
+      assert.deepEqual(notice.columnNames, ["", "中文"]);
+      assert.equal(notice.columnBreakAt, leftSource.length + 2);
+    }, "Named columns and independent divider persist to the mock server");
+    await page.getByRole("button", { name: "Preview collapsed" }).click();
+    await preview.frameLocator("iframe").getByText("Short notice", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Preview expanded" }).click();
+    assert.equal(await preview.getByRole("combobox", { name: "Announcement display" }).inputValue(), "expanded");
     await eventually(async () => assert.equal(await preview.locator("iframe").contentFrame().locator('.site-announcement__layout[data-columns="true"]').count(), 1), "Bilingual draft announcement uses two columns");
     await preview.locator("iframe").contentFrame().getByText("Hello from the draft.", { exact: true }).waitFor();
+    const columns = preview.frameLocator("iframe").locator('.site-announcement__layout[data-columns="true"] > *');
+    await columns.first().getByText("After an internal divider.", { exact: true }).waitFor();
+    await columns.last().getByText("这是一条草稿。", { exact: true }).waitFor();
     previewFailure = true;
     await preview.getByRole("combobox", { name: "Announcement display" }).selectOption("compact");
     await preview.getByRole("alert").waitFor(); assert.equal(await preview.locator("iframe").count(), 1);
@@ -308,7 +334,7 @@ async function main() {
     await page.keyboard.press("Escape");
     await page.getByRole("combobox", { name: "Browse content", exact: true }).selectOption("pin:posts:pending");
     await eventually(async () => assert.equal(await page.getByRole("textbox", { name: "Title", exact: true }).inputValue(), "Pending post"), "Pinned content remains reachable on mobile");
-    await page.getByRole("button", { name: "Page preview", exact: true }).click();
+    await page.getByRole("button", { name: "Preview draft", exact: true }).click();
     await preview.getByRole("status").filter({ hasText: /^Draft in/ }).waitFor();
     await preview.getByRole("checkbox", { name: "Include announcement" }).uncheck();
     await preview.getByRole("status").filter({ hasText: /^Draft in/ }).waitFor();
@@ -364,6 +390,11 @@ async function main() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await item("Reusable diagram.png").getByRole("button", { name: "Delete", exact: true }).click();
     await item("Reusable diagram.png").waitFor({ state: "detached" });
+    log("Page Write: block positions and caret survive selection, paragraph edits and autosave");
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`${origin}/site-admin?area=content&view=pages&kind=pages&id=docs%2Fstart`);
+    const savedParagraph = await checkWriteBlockStability(page);
+    assert.ok(docs.get("pages/docs/start.mdx").includes(savedParagraph));
     assert.deepEqual(errors, []);
     assert.deepEqual(fixture.unexpected, []);
     assert.equal(fixture.jobs.length, 0, "These flows never publish");

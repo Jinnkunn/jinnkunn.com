@@ -572,7 +572,7 @@ button.statusPill:disabled {
   box-shadow: var(--ds-shadow-hairline);
 }
 
-.markdownEditor:has(.editorOutline[open]) {
+.markdownEditor:has(.editorOutline[open], .editorOptions[open]) {
   overflow: visible;
 }
 
@@ -596,6 +596,41 @@ button.statusPill:disabled {
   align-items: center;
   gap: 4px;
 }
+
+.editorOptions { position: relative; color: var(--ds-text-secondary); font-size: 13px; }
+.editorOptions summary { padding: 6px 10px; cursor: pointer; }
+.editorOptions > div { position: absolute; top: 100%; left: 0; z-index: 12; display: grid; min-width: 142px; padding: 4px; border: 1px solid var(--ds-border-subtle); border-radius: var(--ds-radius-sm); background: var(--ds-surface-elevated); box-shadow: var(--ds-shadow-overlay); }
+.editorOptions:not([open]) > div { display: none; }
+.editorOptions button { text-align: left; }
+.markdownEditor .editorModeBar { justify-content: flex-start; align-items: center; flex-flow: row wrap; }
+.markdownEditor .editorModeMeta { width: auto; margin-inline-start: auto; overflow: visible; }
+.markdownEditor[data-size="compact"] .editorModeBar { min-height: 34px; padding-block: 2px; }
+.markdownEditor[data-size="compact"] .visualEditor :global(.milkdown .ProseMirror) { max-width: none; padding: 14px 18px 22px; }
+.composerFields { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.composerFooter, .managedSectionNav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.composerFooter > span { margin-right: auto; color: var(--ds-text-secondary); font-size: 13px; }
+.managedSectionNav { padding: 5px 0; color: var(--ds-text-secondary); font-size: 13px; }
+.managedSectionNav button { padding: 4px 8px; border: 0; background: none; color: var(--ds-link, var(--ds-accent)); cursor: pointer; }
+.editableTitle { display: block; field-sizing: content; width: 100%; min-width: 0; resize: none; margin: 0; padding: 3px 0; border: 0; border-radius: 3px; background: transparent; color: var(--ds-text-primary); font: inherit; font-size: 22px; font-weight: 700; line-height: 1.32; }
+.editableTitle:hover { background: var(--ds-surface-soft); }
+.titleEditor { display: grid; min-width: 0; margin: 0; }
+.titleEditor > * { grid-area: 1 / 1; }
+.titleMeasure { visibility: hidden; overflow-wrap: anywhere; white-space: pre-wrap; padding: 3px 0; font-size: 22px; font-weight: 700; line-height: 1.32; }
+.titleEditor textarea { height: 100%; overflow: hidden; }
+.editableTitle:focus-visible, .bioTextRun:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+.bioEditor { display: grid; gap: 10px; width: min(100%, 76ch); margin: 0 auto; padding: 20px; }
+.bioField { line-height: 1.65; overflow-wrap: anywhere; }
+.bioField[data-kind="heading"] { margin-top: 12px; font-size: 19px; font-weight: 700; }
+.bioField[data-kind="detail"] { font-weight: 650; }
+.bioTextRun { white-space: pre-wrap; border-radius: 2px; }
+.bioTextRun:empty { display: inline-block; min-width: 1ch; min-height: 1em; }
+.bioTextRun:hover { background: var(--ds-surface-soft); }
+.bioTextRun[data-bold="true"] { font-weight: 700; }
+.bioTextRun[data-italic="true"] { font-style: italic; }
+.bioTextRun[data-link="true"] { text-decoration: underline; text-underline-offset: 3px; }
+.bioField summary, .bioLinkTarget { color: var(--ds-text-secondary); font-size: 13px; }
+.bioField summary { width: fit-content; cursor: pointer; }
+.bioLinkTarget { display: grid; gap: 3px; margin-block: 6px; }
 
 .editorModeMeta {
   position: relative;
@@ -908,7 +943,8 @@ button.statusPill:disabled {
   margin-bottom: 0;
 }
 
-.visualEditor :global(.milkdown .ProseMirror > * + *) {
+/* Caret decorations can precede the first block or sit between two blocks. */
+.visualEditor :global(.milkdown .ProseMirror > :where(:not(.ProseMirror-widget, .prosemirror-virtual-cursor)) ~ :where(:not(.ProseMirror-widget, .prosemirror-virtual-cursor))) {
   margin-top: 16px;
 }
 
@@ -3159,6 +3195,7 @@ button.statusPill:disabled {
 .editorChrome .panelTitle { font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
 .editorChrome .cardLabel { margin-bottom: 4px; font-size: 10px; }
 .editorChrome .cardText { margin-top: 3px; font-size: 12px; }
+.editorChrome[data-document] { container: document-chrome / inline-size; }
 :global(body):has(.collectionEntryDrawer[role="dialog"]) .editorSaveButton,
 :global(body):has(.collectionEntryDrawer) .editorPublicationAction { display: none; }
 
@@ -3168,6 +3205,41 @@ button.statusPill:disabled {
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-soft);
+}
+
+.editorChrome[data-document] .editorStatusBar {
+  min-height: 48px;
+}
+
+.editorChrome[data-document] .editorStatusBar .editorHint {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@container document-chrome (max-width: 34rem) {
+  .editorStatusBar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(34px, auto);
+    row-gap: 4px;
+  }
+  .editorStatusBar > [role="status"] {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: start;
+    white-space: normal;
+  }
+  .editorStatusBar > button.statusPill {
+    grid-area: 2 / 1;
+    justify-self: start;
+  }
+  .editorStatusActions {
+    grid-area: 2 / 2;
+    justify-content: flex-end;
+  }
+  .editorStatusBar .editorHint,
+  .editorStatusBar .publishingProgress { grid-column: 1 / -1; }
+  .editorHint[data-save-time] { display: none; }
 }
 
 .inspectorPanel[aria-hidden="true"] {

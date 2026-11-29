@@ -203,10 +203,10 @@ async function main() {
     await eventually(async () => assert.equal(await title().inputValue(), "Untitled announcement"), "Internal announcement selection waits for saving");
     assert.ok(state.announcements.items.some((item) => item.title === "Saved before switching announcements"));
     await page.getByRole("button", { name: /^Now Current status$/ }).click();
-    await unsaved().getByRole("button", { name: "Discard changes", exact: true }).click();
     await page.getByRole("textbox", { name: "Status", exact: true }).waitFor();
+    assert.equal(await unsaved().count(), 0, "Leaving a pristine new announcement needs no discard confirmation");
     await page.waitForTimeout(1800);
-    assert.equal(state.announcements.items.some((item) => item.title === "Untitled announcement"), false, "Discard cancels announcement autosave");
+    assert.equal(state.announcements.items.some((item) => item.title === "Untitled announcement"), false, "A pristine announcement does not autosave");
     await open("announcements");
     await page.getByRole("button", { name: "Review publication", exact: true }).click();
     const review = page.getByRole("dialog", { name: "Review publication", exact: true });

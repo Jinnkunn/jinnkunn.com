@@ -8,7 +8,7 @@ export function useSiteAdminDraftPersistence<Form>({
   snapshot: Omit<LocalDraftSnapshot<Form>, "key" | "savedAt">;
   autosaveEnabled: boolean;
   onSave: () => void | Promise<boolean | void>;
-  onRecoverySaved: (savedAt: string) => void;
+  onRecoverySaved: (savedAt: string, source: string) => void;
   onRecoveryFailure: () => void;
 }) {
   const failedSource = useRef("");
@@ -22,7 +22,7 @@ export function useSiteAdminDraftPersistence<Form>({
     if (!id || !dirty) return;
     const timer = window.setTimeout(() => {
       const savedAt = new Date().toISOString();
-      if (writeLocalDraft(kind, id, { ...snapshot, savedAt })) callbacks.current.onRecoverySaved(savedAt);
+      if (writeLocalDraft(kind, id, { ...snapshot, savedAt })) callbacks.current.onRecoverySaved(savedAt, snapshot.source);
       else callbacks.current.onRecoveryFailure();
     }, 600);
     return () => window.clearTimeout(timer);

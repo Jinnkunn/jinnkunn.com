@@ -11,6 +11,8 @@ import { StatusNotice } from "@/components/ui/status-notice";
 import {
   normalizeAnnouncement,
   announcementProblems,
+  announcementColumnPair,
+  setAnnouncementColumn,
   type AnnouncementsDocument,
   type SiteAnnouncement,
 } from "@/lib/shared/announcements";
@@ -37,8 +39,8 @@ function freshAnnouncement(): SiteAnnouncement {
     layout: "prose",
     initialState: "route-aware",
     collapsible: true,
-    compactMdx: "A short announcement",
-    bodyMdx: "## Announcement\n\nWrite the announcement here.",
+    compactMdx: "",
+    bodyMdx: "",
     startsAt: "",
     endsAt: "",
     updatedAt: now.toISOString(),
@@ -59,6 +61,15 @@ function routesFromText(value: string) {
         .map((route) => (route.startsWith("/") ? route : `/${route}`)),
     ),
   );
+}
+
+function RoutesField({ routes, invalid, update }: { routes: string[]; invalid: boolean; update: (routes: string[]) => void }) {
+  const [text, setText] = useState(routes.join("\n"));
+  const canonical = routes.join("\n");
+  if (routesFromText(text).join("\n") !== canonical) setText(canonical);
+  return <textarea data-announcement-field="routes" aria-invalid={invalid} value={text}
+    onChange={event => { setText(event.target.value); update(routesFromText(event.target.value)); }}
+    onBlur={() => setText(canonical)} placeholder={"/news\n/blog"} rows={3} />;
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -111,11 +122,11 @@ export function SiteAdminAnnouncementsPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState<AnnouncementsPayload | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState<"route" | "compact" | "expanded" | null>(null);
   const [bodyFocusRequest, setBodyFocusRequest] = useState(0);
   const issues = draft ? announcementProblems(draft) : [];
   const dirty = Boolean(draft && fingerprint(draft) !== baseline);
-  const routesText = useMemo(() => (draft?.routes || []).join("\n"), [draft?.routes]);
+  const columns = useMemo(() => draft?.layout === "columns" ? announcementColumnPair(draft.bodyMdx, draft.columnBreakAt) : null, [draft?.layout, draft?.bodyMdx, draft?.columnBreakAt]);
   const draftRef = useRef(draft); draftRef.current = draft;
   const payloadRef = useRef(payload); payloadRef.current = payload;
   const persistence = useSiteAdminSingletonDraft({
@@ -212,7 +223,7 @@ export function SiteAdminAnnouncementsPanel({
     const next = freshAnnouncement();
     setSelectedId(next.id);
     setDraft(next);
-    setBaseline("");
+    setBaseline(fingerprint(next));
     setError("");
     setNotice("");
   }
@@ -347,7 +358,7 @@ export function SiteAdminAnnouncementsPanel({
               <p>{dirty ? "Unsaved changes" : `Saved ${draft.updatedAt ? new Date(draft.updatedAt).toLocaleString() : ""}`}</p>
             </div>
             <div className={styles.actions}>
-              <Button variant="subtle" size="sm" onClick={() => setPreviewOpen(true)}>Page preview</Button>
+              <Button variant="subtle" size="sm" onClick={() => setPreviewOpen("route")}>Preview draft</Button>
               <Button onClick={() => void remove()} variant="ghost" size="sm" disabled={saving}>Delete</Button>
               <Button onClick={() => void persistence.save()} tone="accent" size="sm" disabled={saving || !dirty}>
                 {saving ? "Saving draft" : "Save draft"}
@@ -355,7 +366,9 @@ export function SiteAdminAnnouncementsPanel({
             </div>
           </header>
 
-          <SiteAdminDraftStatus {...persistence} dirty={dirty} saving={saving} pending={pending} live={live} onRetry={() => void persistence.save()} onRestore={persistence.restore} onDismiss={persistence.dismiss} onReview={onReview} />
+          {!dirty && !payload?.data.items.some(item => item.id === draft.id) && !persistence.recovery ?
+            <p role="status">New announcement</p> :
+            <SiteAdminDraftStatus {...persistence} dirty={dirty} saving={saving} pending={pending} live={live} onRetry={() => void persistence.save()} onRestore={persistence.restore} onDismiss={persistence.dismiss} onReview={onReview} />}
           {issues.length ? <section><p>Drafts can be saved. Review these fields before publication.</p><ul aria-label="Announcement fields needing attention" className={styles.issues}>{issues.map((issue) => <li key={issue.field}><button type="button" onClick={() => focusIssue(issue.field)}>{issue.message}</button></li>)}</ul></section> : null}
           <div className={styles.fieldGrid}>
             <label>
@@ -410,24 +423,18 @@ export function SiteAdminAnnouncementsPanel({
           {draft.scope === "paths" ? (
             <label className={styles.field}>
               Paths
-              <textarea
-                data-announcement-field="routes"
-                aria-invalid={issues.some((issue) => issue.field === "routes")}
-                value={routesText}
-                onChange={(event) => update("routes", routesFromText(event.target.value))}
-                placeholder={"/news\n/blog"}
-                rows={3}
-              />
+              <RoutesField key={draft.id} routes={draft.routes} invalid={issues.some(issue => issue.field === "routes")} update={next => update("routes", next)} />
             </label>
           ) : null}
 
           <section className={styles.editorSection}>
             <div>
               <h3>Compact banner</h3>
-              <p>Shown when the announcement is collapsed. Links and inline formatting are supported.</p>
+              <Button variant="ghost" size="sm" onClick={() => setPreviewOpen("compact")}>Preview collapsed</Button>
             </div>
             <SiteAdminMarkdownEditor
               label="Compact announcement"
+              persistenceKey={`${actor}:announcement:${draft.id}:compact`}
               value={draft.compactMdx}
               onChange={(next) => update("compactMdx", next)}
               minHeight={180}
@@ -439,23 +446,36 @@ export function SiteAdminAnnouncementsPanel({
           <section className={styles.editorSection} data-announcement-field="bodyMdx">
             <div>
               <h3>Expanded content</h3>
-              <p>
-                Write in any language or order. Links and images are inline; in two-column mode, the first horizontal rule separates the columns.
-              </p>
+              <Button variant="ghost" size="sm" onClick={() => setPreviewOpen("expanded")}>Preview expanded</Button>
             </div>
-            <SiteAdminMarkdownEditor
+            {columns ? <div className={styles.columnEditors}>
+              {([0, 1] as const).map(side => {
+                const name = side === 0 ? "First column" : "Second column";
+                return <section key={side}>
+                  <input className={styles.columnName} aria-label={`${name} label`} placeholder={name} maxLength={80}
+                    value={draft.columnNames?.[side] || ""} onChange={event => {
+                      const names: [string,string] = [...(draft.columnNames || ["", ""] as const)];
+                      names[side] = event.target.value; update("columnNames", names);
+                    }} />
+                  <SiteAdminMarkdownEditor label={`${name} content`} persistenceKey={`${actor}:announcement:${draft.id}:column:${side}`}
+                    focusRequest={side === 0 ? bodyFocusRequest : 0} value={columns[side]} size="compact" minHeight={240}
+                    onChange={next => { setDraft(current => current && setAnnouncementColumn(current, side, next)); setNotice(""); }} />
+                </section>;
+              })}
+            </div> : <SiteAdminMarkdownEditor
               label="Announcement content"
+              persistenceKey={`${actor}:announcement:${draft.id}:body`}
               focusRequest={bodyFocusRequest}
               value={draft.bodyMdx}
-              onChange={(next) => update("bodyMdx", next)}
+              onChange={next => { setDraft(current => current && ({ ...current, bodyMdx: next, columnBreakAt: undefined })); setNotice(""); }}
               minHeight={620}
               size="large"
               allowImageUpload
-            />
+            />}
           </section>
         </Card>
       ) : null}
-      {previewOpen && draft ? <SiteAdminPagePreview title={draft.title} source="" announcement={draft} home={draft.scope !== "paths" || draft.routes[0] === "/"} routePath={draft.scope === "paths" ? draft.routes[0] || "/" : "/"} onClose={() => setPreviewOpen(false)} /> : null}
+      {previewOpen && draft ? <SiteAdminPagePreview title={draft.title} source="" initialDisplay={previewOpen} announcement={draft} home={draft.scope !== "paths" || draft.routes[0] === "/"} routePath={draft.scope === "paths" ? draft.routes[0] || "/" : "/"} onClose={() => setPreviewOpen(null)} /> : null}
       {conflict ? <SiteAdminConflictDialog busy={saving} conflict={{
         title: draft?.title || "Announcement", localSource: JSON.stringify(draftRef.current, null, 2),
         remoteSource: JSON.stringify(conflict.data.items.find((item) => item.id === selectedId) || null, null, 2),

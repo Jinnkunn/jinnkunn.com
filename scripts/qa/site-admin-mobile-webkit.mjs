@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { devices, webkit } from "playwright-core";
+import { checkWriteBlockStability } from "../_lib/site-admin-authoring-checks.mjs";
 import { createCollectionsFixture } from "../_lib/site-admin-collections-fixture.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
 import { ensureNextBuild, findAvailablePort, sleep, startNextServer, waitForHttp } from "../_lib/local-next.mjs";
@@ -35,9 +36,11 @@ async function main() {
     const context = await browser.newContext({ ...devices["iPhone 13"], reducedMotion: "reduce" });
     const fixture = createCollectionsFixture({ includePost: true });
     const browserErrors = [];
+    let slowLiveCheck = false;
     await context.route("**/*", async (route) => {
       const request = route.request(), url = new URL(request.url());
       if (url.origin !== origin) return route.abort("blockedbyclient");
+      if (slowLiveCheck && url.pathname === "/api/site-admin/publication-review") await sleep(500);
       if (url.pathname.startsWith("/api/site-admin/")) return fixture.handle(route);
       if (request.method() !== "GET") {
         browserErrors.push(`Unexpected ${request.method()} outside the local fixture`);
@@ -95,12 +98,16 @@ async function main() {
     await editor().getByRole("button", { name: "Close entry editor", exact: true }).tap();
     await button("Back to collections").tap();
 
-    console.log("[mobile-webkit] Blog: canceled Back and reload recovery retain unsaved text");
+    console.log("[mobile-webkit] Blog: stable Write geometry, canceled Back and reload recovery");
     const path = "posts/mobile-fixture.mdx";
     const originalPost = fixture.published.get(path);
-    fixture.failures.set(path, 503);
     await browse().selectOption("posts");
     await button(/^Mobile fixture post/).tap();
+    slowLiveCheck = true;
+    const savedParagraph = await checkWriteBlockStability(page, { waitForLiveCheck: true });
+    slowLiveCheck = false;
+    assert.ok(fixture.saved.get(path).includes(savedParagraph));
+    fixture.failures.set(path, 503);
     const title = page.getByLabel("Title", { exact: true });
     const changedTitle = "Mobile recovered title";
     // On WebKit, fill can reset a just-opened controlled input before React records it.

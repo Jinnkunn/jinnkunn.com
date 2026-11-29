@@ -171,7 +171,7 @@ test("editorial status presents one clear next state", () => {
       runnerOffline: false,
       liveSync: live,
     }),
-    { state: "live", label: "Live current", tone: "noop" },
+    { state: "live", label: "Saved · matches the published site", tone: "noop" },
   );
 
   const pending = liveSyncStatus({
@@ -187,8 +187,13 @@ test("editorial status presents one clear next state", () => {
       runnerOffline: false,
       liveSync: pending,
     }).label,
-    "Ready to publish",
+    "Draft saved · not yet published",
   );
+  const base = { saving: false, blocked: false, dirty: false, runnerOffline: false, liveSync: live };
+  assert.equal(editorialStatus({ ...base, hidden: true }).label, "Saved · hidden from the site");
+  assert.equal(editorialStatus({ ...base, queued: true }).label, "Queued for publication");
+  assert.equal(editorialStatus({ ...base, unverified: true }).state, "unknown");
+  assert.equal(editorialStatus({ ...base, dirty: true, localOnly: true }).label, "Saved on this device only");
 });
 
 test("editorial status gives local edits and validation priority over live state", () => {

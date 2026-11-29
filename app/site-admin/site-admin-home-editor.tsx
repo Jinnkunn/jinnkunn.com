@@ -27,7 +27,7 @@ export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeT
           <div className={styles.panelHeader}>
             <div>
               <p className={styles.cardLabel}>Home</p>
-              <h2 className={styles.panelTitle}>Landing page MDX</h2>
+              <h2 className={styles.panelTitle}>Landing page</h2>
             </div>
             <Button
               onClick={() => void homePersistence.save()}
@@ -46,8 +46,8 @@ export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeT
               onChange={(event) => setHomeTitle(event.target.value)}
             />
           </label>
-          <label className={styles.fieldLabel}>
-            Body MDX
+          <div className={styles.fieldLabel}>
+            Body
             <SiteAdminMarkdownEditor
               label="Home body MDX"
               persistenceKey={`${actor}:home`}
@@ -58,7 +58,7 @@ export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeT
               size="large"
               blocking={blockingMutation}
             />
-          </label>
+          </div>
           <p className={styles.editorHint}>
             Source version {shortSha(home?.sourceVersion.fileSha)}. Empty body MDX
             renders the public home shell only.

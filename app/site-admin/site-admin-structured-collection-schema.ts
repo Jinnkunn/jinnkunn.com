@@ -141,11 +141,11 @@ export const TEACHING_ENTRY_FIELDS: readonly StructuredCollectionFieldSchema<Tea
     options: ["Instructor", "Teaching Assistant", "Marker", "Guest Lecturer"].map((value) => ({ value, label: value })),
   }),
   stringField<TeachingDraftEntry, "term">("term", "Term", { control: "term" }),
-  periodField<TeachingDraftEntry>(),
-  stringField<TeachingDraftEntry, "instructor">("instructor", "Instructor"),
   stringField<TeachingDraftEntry, "courseUrl">("courseUrl", "Course URL", {
     inputType: "url",
   }),
+  { ...periodField<TeachingDraftEntry>(), section: "Course details" },
+  stringField<TeachingDraftEntry, "instructor">("instructor", "Instructor", { section: "Course details" }),
 ];
 
 export const WORKS_ENTRY_FIELDS: readonly StructuredCollectionFieldSchema<WorksDraftEntry>[] = [

@@ -342,7 +342,7 @@ export function StructuredCollectionEntry({
   expanded = expanded && panel?.activeId === id;
   const publication = expanded ? panel?.publicationActionForEntry(id) : null;
   const publicationDetail = publication?.kind === "review" ? publication.detail : undefined;
-  const footerStatus = publicationDetail || (panel?.compact ? panel.draftStatus : "");
+  const footerStatus = publicationDetail || (panel?.draftStatus ? `Collection: ${panel.draftStatus}` : "");
   const wasExpandedRef = useRef(false);
   const drawerId = `${componentEntryDomId(id)}-drawer`;
 
@@ -503,13 +503,11 @@ export function StructuredCollectionEntry({
                     onMove={onMove}
                     onDuplicate={onDuplicate}
                   />
+                  <Button onClick={onDelete} className={styles.collectionDeleteEntry} variant="ghost" tone="danger" size="sm">Delete</Button>
                 </details>
               </div>
               <footer className={styles.collectionEntryDrawerFooter}>
                 {footerStatus ? <small className={styles.collectionPanelStatus} role="status">{footerStatus}</small> : null}
-                <Button onClick={onDelete} className={styles.collectionDeleteEntry} variant="subtle" tone="danger" size="sm">
-                  Delete
-                </Button>
                 {panel.compact && panel.showSave ? (
                   <Button onClick={panel.onSave} disabled={panel.saveDisabled} variant="ghost" size="sm">Save draft</Button>
                 ) : null}
@@ -517,7 +515,7 @@ export function StructuredCollectionEntry({
                   <SiteAdminEditorPublicationControl action={publication} disabled={panel.reviewDisabled} onReview={panel.onReviewPublication} />
                 ) : null}
                 {!panel.compact ? (
-                  <Button onClick={onToggle} variant="subtle" size="sm">Done</Button>
+                  <Button onClick={onToggle} variant="subtle" size="sm">Back to list</Button>
                 ) : null}
               </footer>
             </aside>
@@ -642,7 +640,7 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
       }}
     >
       {Array.from(new Set(fields.map((field) => field.section || ""))).sort((a, b) =>
-        ["", "Publication", "Authors", "Venue", "Links"].indexOf(a) - ["", "Publication", "Authors", "Venue", "Links"].indexOf(b)
+        ["", "Course details", "Publication", "Authors", "Venue", "Links"].indexOf(a) - ["", "Course details", "Publication", "Authors", "Venue", "Links"].indexOf(b)
       ).map((section) => <section key={section} className={styles.collectionFormSection} aria-label={section || "Entry fields"}>
         {section ? <h4>{section}</h4> : null}
         {fields.filter((field) => (field.section || "") === section).map((field) => {
@@ -674,7 +672,7 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
         </div>;
         if (field.control === "markdown") return <div key={field.key} data-component-field={field.key} onBlur={common.onBlur}>
           <span className={styles.fieldLabel}>{field.label}</span>
-          <SiteAdminMarkdownEditor label={field.label} value={value} onChange={(next) => onChange(field.write(item, next))} blocking={disabled} minHeight={180} size="compact" allowImageUpload={false} />
+          <SiteAdminMarkdownEditor label={field.label} persistenceKey={`entry:${item.id}:${field.key}`} value={value} onChange={(next) => onChange(field.write(item, next))} blocking={disabled} minHeight={108} size="compact" allowImageUpload={false} />
           <StructuredCollectionFieldIssue issue={issue} />
         </div>;
 

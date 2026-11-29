@@ -8,6 +8,7 @@ export function useSiteAdminSingletonDraft<Form>({ kind, id, ready, dirty, sourc
 }) {
   const [recovery, setRecovery] = useState<LocalDraftSnapshot<Form> | null>(null);
   const [localSavedAt, setLocalSavedAt] = useState("");
+  const localSource = useRef<string | null>(null);
   const [savedAt, setSavedAt] = useState("");
   const [failed, setFailed] = useState(false);
   const [needsReview, setNeedsReview] = useState(false);
@@ -47,7 +48,7 @@ export function useSiteAdminSingletonDraft<Form>({ kind, id, ready, dirty, sourc
     kind, id: ready && !recovery ? id : "", dirty, snapshot,
     autosaveEnabled: enabled && !pauseAutosave && !failed && !needsReview,
     onSave: save,
-    onRecoverySaved: (at) => { setLocalSavedAt(at); setStorageFailed(false); },
+    onRecoverySaved: (at, stored) => { localSource.current = stored; setLocalSavedAt(at); setStorageFailed(false); },
     onRecoveryFailure: () => setStorageFailed(true),
   });
   function restore() {
@@ -55,9 +56,10 @@ export function useSiteAdminSingletonDraft<Form>({ kind, id, ready, dirty, sourc
     const older = requiresRecoveryReview(recovery, baseVersion);
     if (older && !window.confirm("A newer server draft exists. Restore the local copy into the editor for review? It will not autosave until you explicitly save it.")) return;
     latest.current.onRestore(recovery.form);
+    localSource.current = recovery.source;
     setNeedsReview(older); setFailed(false); setLocalSavedAt(recovery.savedAt); setRecovery(null);
   }
   function dismiss() { clearLocalDraft(kind, id); setRecovery(null); }
   function resume() { setFailed(false); setNeedsReview(false); }
-  return { recovery, localSavedAt, savedAt, failed, needsReview, storageFailed, save, restore, dismiss, resume };
+  return { recovery, localSavedAt: localSource.current === source ? localSavedAt : "", savedAt, failed, needsReview, storageFailed, save, restore, dismiss, resume };
 }

@@ -144,28 +144,34 @@ export function editorialStatus(input: {
   blocked: boolean;
   dirty: boolean;
   runnerOffline: boolean;
+  localOnly?: boolean;
+  queued?: boolean;
+  hidden?: boolean;
+  unverified?: boolean;
   liveSync: LiveSyncStatus;
 }): EditorialStatus {
   if (input.saving) {
-    return { state: "saving", label: "Saving", tone: "saving" };
+    return { state: "saving", label: "Saving draft", tone: "saving" };
   }
   if (input.blocked) {
     return { state: "attention", label: "Needs attention", tone: "blocked" };
   }
   if (input.dirty) {
-    return { state: "dirty", label: "Unsaved changes", tone: "smart-release" };
+    return { state: "dirty", label: input.localOnly ? "Saved on this device only" : "Unsaved changes", tone: "smart-release" };
   }
   if (input.runnerOffline) {
     return { state: "attention", label: "Runner offline", tone: "blocked" };
   }
+  if (input.queued) return { state: "saving", label: "Queued for publication", tone: "saving" };
   if (input.liveSync.state === "publishing") {
     return { state: "saving", label: "Publishing", tone: "saving" };
   }
   if (input.liveSync.state === "pending") {
-    return { state: "pending", label: "Ready to publish", tone: "smart-release" };
+    return { state: "pending", label: "Draft saved · not yet published", tone: "smart-release" };
   }
+  if (input.unverified) return { state: "unknown", label: "Live verification not reported", tone: "blocked" };
   if (input.liveSync.state === "live") {
-    return { state: "live", label: "Live current", tone: "noop" };
+    return { state: "live", label: input.hidden ? "Saved · hidden from the site" : "Saved · matches the published site", tone: "noop" };
   }
   return { state: "unknown", label: "Status unavailable", tone: "blocked" };
 }

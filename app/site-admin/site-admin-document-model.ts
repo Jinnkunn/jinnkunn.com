@@ -36,6 +36,15 @@ function splitDocument(source: string) {
   return { data: parsed.data as Record<string, unknown>, body: parsed.content, prefix };
 }
 
+export function publishedDocumentHref(href: string, savedSource: string, change?: { before: string; oldPath: string }) {
+  const source = change ? change.before : savedSource;
+  if (!source.trim()) return "";
+  try { if (splitDocument(source).data.draft === true) return ""; } catch { return ""; }
+  if (!change?.oldPath) return href;
+  const old = /^(posts|pages)\/(.+)\.mdx$/.exec(change.oldPath);
+  return old ? `/${old[1] === "posts" ? "blog" : "pages"}/${old[2].split("/").map(encodeURIComponent).join("/")}` : "";
+}
+
 export function formFromEditablePayload(kind: EditableKind, id: string, payload: DocumentDetailPayload): EditableContentForm {
   if (kind === "components" || payload.raw) return { ...EMPTY_CONTENT_FORM, title: payload.title || id, body: payload.source, sourceBase: payload.source };
   const { data, body } = splitDocument(payload.source);

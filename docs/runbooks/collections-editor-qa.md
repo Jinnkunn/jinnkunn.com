@@ -31,6 +31,13 @@ frontmatter and comments, empty descriptions, Save/Discard/Stay navigation,
 failed and in-flight saves, semantic version comparisons and explicit restore
 confirmation on desktop and mobile. Restoring a revision must not queue a release.
 
+It also starts a bilingual draft, switches its type, dismisses and reloads the
+composer, and verifies that only an explicit Create writes a server document.
+It edits Bio text and a link without changing the surrounding MDX, checks
+the caret after preview, and opens News from both the page and collection
+workspaces. Announcement checks cover legacy bilingual content, independently
+named columns with an internal divider, and both collapsed and expanded previews.
+
 The WebKit suite uses an iPhone viewport and the same isolated transport. It
 checks a News composition and scoped publish while the runner is offline,
 editing a Blog draft across Back and reload, and creating a Teaching term in a

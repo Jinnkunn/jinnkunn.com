@@ -8,6 +8,8 @@ import {
   visualCompatibilitySummary,
 } from "@/lib/site-admin/mdx-visual-compatibility";
 import { isVisualModeAvailable } from "@/lib/site-admin/mdx-visual-mode";
+import { readBioTemplate } from "@/lib/site-admin/bio-text-template";
+import { SiteAdminBioEditor } from "./site-admin-bio-editor";
 import styles from "./site-admin-dashboard.module.css";
 import { SiteAdminPagePreview } from "./site-admin-page-preview";
 import type { PagePreviewOptions } from "@/lib/site-admin/page-preview-context";
@@ -56,15 +58,16 @@ type MarkdownEditorProps = {
   persistenceKey?: string;
   focusRequest?: number;
   pagePreview?: PagePreviewOptions;
+  bioTemplate?: boolean;
+  immediate?: boolean;
 };
 
 function editorStats(value: string) {
-  const words = value
+  const plain = value
     .replace(/<[^>]+>/g, " ")
     .replace(/[`*_>#\[\](){}|-]/g, " ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
+    .trim();
+  const words = plain.replace(/(\p{Script=Han})/gu, " $1 ").match(/[\p{L}\p{N}]+/gu)?.length || 0;
   const components = value.match(/<([A-Z][A-Za-z0-9.]*)\b/g)?.length || 0;
   return { words, components };
 }
@@ -92,11 +95,17 @@ export function SiteAdminMarkdownEditor({
   onEditComponent,
   persistenceKey = label,
   pagePreview,
+  bioTemplate = false,
+  immediate = false,
   focusRequest = 0,
 }: MarkdownEditorProps) {
   const editorRootRef = useRef<HTMLDivElement | null>(null);
   const previewRequestIdRef = useRef(0);
   const lastVisualValueRef = useRef<string | null>(null);
+  const lastWasTemplate = useRef(false);
+  const lastEditorFocus = useRef<{ target: HTMLElement; range?: Range } | null>(null);
+  const optionsRef = useRef<HTMLDetailsElement>(null);
+  const insertLink = useRef<(() => void) | null>(null);
   const readOnly = disabled || blocking;
   const [mode, setMode] = useState<EditorMode>(
     visualEditing ? initialMode : initialMode === "preview" ? "preview" : "source",
@@ -110,10 +119,12 @@ export function SiteAdminMarkdownEditor({
   const [visualError, setVisualError] = useState("");
   const stats = useMemo(() => editorStats(value), [value]);
   const headings = useMemo(() => editorHeadings(value), [value]);
-  const visualCompatibility = useMemo(
-    () => analyzeVisualMdxCompatibility(value),
-    [value],
-  );
+  const visualOutput = mode === "visual" && lastVisualValueRef.current === value;
+  const templateImport = bioTemplate && !visualOutput ? value : "";
+  const recognizedTemplate = useMemo(() => Boolean(templateImport && readBioTemplate(templateImport)), [templateImport]);
+  const templateActive = bioTemplate && (visualOutput ? lastWasTemplate.current : recognizedTemplate);
+  const importSource = templateActive || visualOutput ? "" : value;
+  const visualCompatibility = useMemo(() => analyzeVisualMdxCompatibility(importSource), [importSource]);
   const visualAvailable = isVisualModeAvailable({
     visualEditing,
     compatible: visualCompatibility.compatible,
@@ -131,7 +142,7 @@ export function SiteAdminMarkdownEditor({
     setMode(focusOptionsRef.current.visualEditing && focusOptionsRef.current.compatible ? "visual" : "source");
     let attempts = 0;
     const timer = window.setInterval(() => {
-      const input = editorRootRef.current?.querySelector<HTMLElement>('.ProseMirror, .cm-content, textarea');
+      const input = editorRootRef.current?.querySelector<HTMLElement>('.ProseMirror, .cm-content, textarea, [contenteditable="plaintext-only"]');
       if (input) input.focus({ preventScroll: true });
       if (input || ++attempts > 20) window.clearInterval(timer);
     }, 50);
@@ -182,6 +193,7 @@ export function SiteAdminMarkdownEditor({
 
   function changeMode(nextMode: EditorMode) {
     if (nextMode === "visual" && !visualAvailable) return;
+    if (optionsRef.current) { optionsRef.current.open = false; optionsRef.current.querySelector("summary")?.focus(); }
     setMode(nextMode);
     try { sessionStorage.setItem(`site-admin:editor-mode:${persistenceKey}`, nextMode); } catch { /* Storage may be unavailable. */ }
   }
@@ -205,6 +217,7 @@ export function SiteAdminMarkdownEditor({
 
   function handleVisualChange(next: string) {
     lastVisualValueRef.current = next;
+    lastWasTemplate.current = templateActive;
     onChange(next);
   }
 
@@ -261,9 +274,36 @@ export function SiteAdminMarkdownEditor({
       className={styles.markdownEditor}
       data-size={size}
       data-layout={previewLayout}
+      onBlurCapture={event => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || !target.isContentEditable) return;
+        const sel = window.getSelection();
+        lastEditorFocus.current = { target, range: sel?.rangeCount && target.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : undefined };
+      }}
     >
       <div className={styles.editorModeBar}>
-        {pagePreview ? <button type="button" className={styles.markdownModeButton} onClick={() => setPagePreviewOpen(true)}>Page preview</button> : null}
+        {pagePreview ? <button type="button" className={styles.markdownModeButton} onClick={() => setPagePreviewOpen(true)}>Preview draft</button> : null}
+        {size === "compact" && activeMode === "visual" ? <button type="button" className={styles.markdownModeButton}
+          disabled={readOnly} onMouseDown={e => e.preventDefault()} onClick={() => insertLink.current?.()}>Insert link</button> : null}
+        {activeMode !== "visual" && visualAvailable ? <button type="button" className={styles.markdownModeButton} onClick={() => changeMode("visual")}>Back to writing</button> : null}
+        <details ref={optionsRef} className={styles.editorOptions}
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+          onKeyDown={event => {
+            const menu = event.currentTarget;
+            if (!menu.open) return;
+            if (event.key === "Escape") {
+              event.preventDefault(); event.stopPropagation(); menu.open = false; menu.querySelector("summary")?.focus(); return;
+            }
+            if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+            const choices = Array.from(menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+            if (!choices.length) return;
+            event.preventDefault();
+            const i = choices.indexOf(document.activeElement as HTMLButtonElement);
+            const next = event.key === "Home" ? 0 : event.key === "End" ? choices.length - 1 :
+              (i + (["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1) + choices.length) % choices.length;
+            choices[next]?.focus();
+          }}>
+        <summary aria-label={`${label} editor options`}>More</summary>
         <div className={styles.editorModeTabs} role="tablist" aria-label={`${label} view`}>
           {visualEditing ? (
             <button
@@ -301,11 +341,13 @@ export function SiteAdminMarkdownEditor({
             role="tab"
             aria-selected={activeMode === "preview"}
           >
-            Preview
+            Fragment preview
           </button>
         </div>
+        </details>
+        {size !== "compact" ? (
         <div className={styles.editorModeMeta}>
-          {activeMode === "visual" && headings.length > 0 ? (
+          {activeMode === "visual" && !templateActive && headings.length > 0 ? (
             <details className={styles.editorOutline}>
               <summary>Outline · {headings.length}</summary>
               <div>
@@ -322,15 +364,23 @@ export function SiteAdminMarkdownEditor({
               </div>
             </details>
           ) : null}
-          {activeMode === "visual" ? <span>Type / for blocks</span> : null}
           {activeMode === "preview" && previewRenderer === "runtime-mdx-preview" ? (
             <span>Published renderer</span>
           ) : null}
           <span>{stats.words} words</span>
-          {stats.components > 0 ? <span>{stats.components} components</span> : null}
-        </div>
+        </div>) : null}
       </div>
-      {pagePreviewOpen && pagePreview ? <SiteAdminPagePreview {...pagePreview} source={value} onClose={() => setPagePreviewOpen(false)} /> : null}
+      {pagePreviewOpen && pagePreview ? <SiteAdminPagePreview {...pagePreview} source={value} onClose={() => {
+        setPagePreviewOpen(false);
+        const focus = lastEditorFocus.current;
+        requestAnimationFrame(() => {
+          if (!focus?.target.isConnected) return;
+          focus.target.focus({ preventScroll: true });
+          if (focus.range && focus.target.contains(focus.range.commonAncestorContainer)) {
+            const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(focus.range);
+          }
+        });
+      }} /> : null}
 
       {visualError ? (
         <div className={styles.editorModeNotice} role="status">
@@ -347,9 +397,6 @@ export function SiteAdminMarkdownEditor({
             This page uses advanced layout blocks. Edit the source directly or preview the
             published layout before saving.
           </span>
-          <button type="button" onClick={() => changeMode("preview")}>
-            Preview
-          </button>
         </div>
       ) : null}
 
@@ -359,14 +406,16 @@ export function SiteAdminMarkdownEditor({
           {renderPreviewPane()}
         </div>
       ) : activeMode === "visual" && visualAvailable ? (
-        <SiteAdminVisualEditor
+        templateActive ? <SiteAdminBioEditor value={value} onChange={handleVisualChange} disabled={readOnly} onEditComponent={onEditComponent} /> : <SiteAdminVisualEditor
           label={label}
           value={value}
           onChange={handleVisualChange}
           minHeight={minHeight}
-          placeholder={placeholder}
+          placeholder={placeholder ?? (size === "compact" ? "Write…" : undefined)}
           disabled={readOnly}
           allowImageUpload={allowImageUpload}
+          insertLink={insertLink}
+          immediate={immediate || size === "compact"}
           onEditComponent={onEditComponent}
           onVisualError={(message) => {
             setVisualError(message);

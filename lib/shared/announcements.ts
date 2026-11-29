@@ -16,6 +16,8 @@ export type SiteAnnouncement = {
   collapsible: boolean;
   compactMdx: string;
   bodyMdx: string;
+  columnBreakAt?: number;
+  columnNames?: [string, string];
   startsAt: string;
   endsAt: string;
   updatedAt: string;
@@ -44,7 +46,7 @@ export function announcementInitiallyExpanded(announcement: Pick<SiteAnnouncemen
 export function announcementProblems(announcement: SiteAnnouncement): { field: string; message: string }[] {
   const issues: { field: string; message: string }[] = [];
   if (!announcement.title.trim()) issues.push({ field: "title", message: "Add an announcement title." });
-  if (announcement.status === "published" && !announcement.bodyMdx.trim()) issues.push({ field: "bodyMdx", message: "Add expanded content before making the announcement visible." });
+  if (announcement.status === "published" && !announcementHasBody(announcement)) issues.push({ field: "bodyMdx", message: "Add expanded content before making the announcement visible." });
   if (announcement.scope === "paths" && (!announcement.routes.length || announcement.routes.some((route) => !/^\/(?!\/)[^?#\s]*$/.test(route)))) issues.push({ field: "routes", message: "Choose valid site paths for this announcement." });
   for (const field of ["startsAt", "endsAt"] as const) {
     const date = announcement[field];
@@ -141,6 +143,9 @@ export function normalizeAnnouncement(
   const scope: AnnouncementScope =
     value.scope === "home" || value.scope === "paths" ? value.scope : "all-public";
   const layout: AnnouncementLayout = value.layout === "columns" ? "columns" : "prose";
+  const rawBody = typeof value.bodyMdx === "string" ? value.bodyMdx.slice(0, 100_000) : "";
+  const bodyMdx = rawBody.trim();
+  const at = typeof value.columnBreakAt === "number" ? value.columnBreakAt - (rawBody.length - rawBody.trimStart().length) : -1;
   const initialState: AnnouncementInitialState =
     value.initialState === "expanded" || value.initialState === "compact"
       ? value.initialState
@@ -155,7 +160,10 @@ export function normalizeAnnouncement(
     initialState,
     collapsible: value.collapsible !== false,
     compactMdx: text(value.compactMdx, 4_000),
-    bodyMdx: text(value.bodyMdx),
+    bodyMdx,
+    ...(validBreak(bodyMdx, at) ? { columnBreakAt: at } : {}),
+    ...(Array.isArray(value.columnNames) && value.columnNames.some(n => text(n)) ?
+      { columnNames: [text(value.columnNames[0], 80), text(value.columnNames[1], 80)] as [string, string] } : {}),
     startsAt: text(value.startsAt, 40),
     endsAt: text(value.endsAt, 40),
     updatedAt: text(value.updatedAt, 80),
@@ -181,7 +189,7 @@ export function isAnnouncementActive(
   announcement: SiteAnnouncement,
   now: Date = new Date(),
 ): boolean {
-  if (announcement.status !== "published" || !announcement.bodyMdx.trim()) return false;
+  if (announcement.status !== "published" || !announcementHasBody(announcement)) return false;
   const nowMs = now.getTime();
   const startsAt = presentationTimestamp(announcement.startsAt);
   const endsAt = presentationTimestamp(announcement.endsAt, true);
@@ -198,25 +206,47 @@ export function getActiveAnnouncement(
 }
 
 export function getAnnouncementSchedule(document: AnnouncementsDocument, now = new Date()) {
-  const published = document.items.filter((item) => item.status === "published" && item.bodyMdx.trim());
+  const published = document.items.filter((item) => item.status === "published" && announcementHasBody(item));
   return {
     announcement: published.find((item) => isAnnouncementActive(item, now)) ?? null,
     refreshAt: nextPresentationBoundary(published, now.getTime()),
   };
 }
 
-export function splitAnnouncementColumns(source: string): string[] {
-  const horizontalRule =
-    /^[ \t]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$/m;
-  const match = horizontalRule.exec(source);
-  if (!match || match.index === undefined) {
-    const content = source.trim();
-    return content ? [content] : [];
-  }
+function validBreak(source: string, at: number) {
+  return Number.isInteger(at) && at >= 0 && (at === 0 || source[at - 1] === "\n") &&
+    source.slice(at, at + 3) === "---" && (at + 3 === source.length || /^[\r\n]/.test(source[at + 3]));
+}
 
-  const parts = [
-    source.slice(0, match.index).trim(),
-    source.slice(match.index + match[0].length).trim(),
-  ].filter(Boolean);
-  return parts.length > 1 ? parts : source.trim() ? [source.trim()] : [];
+export function announcementColumnPair(source: string, at?: number): [string, string] {
+  function pair(start: number, end: number): [string, string] {
+    return [source.slice(0, start).replace(/(?:\r?\n){1,2}$/, ""), source.slice(end).replace(/^(?:\r?\n){1,2}/, "")];
+  }
+  if (at !== undefined && validBreak(source, at)) return pair(at, at + 3);
+  // Old documents used the first Markdown rule; ignore rules in fenced examples.
+  let fence = "";
+  for (const line of source.matchAll(/[^\r\n]+/g)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line[0]);
+    if (marker) {
+      if (!fence) fence = marker[1];
+      else if (!marker[2].trim() && marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = "";
+      continue;
+    }
+    if (!fence && /^[ \t]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line[0])) return pair(line.index!, line.index! + line[0].length);
+  }
+  return [source, ""];
+}
+
+export function setAnnouncementColumn(item: SiteAnnouncement, side: 0 | 1, content: string): SiteAnnouncement {
+  const pair = announcementColumnPair(item.bodyMdx, item.columnBreakAt);
+  pair[side] = content;
+  return { ...item, bodyMdx: pair.join("\n\n---\n\n"), columnBreakAt: pair[0].length + 2 };
+}
+
+export function splitAnnouncementColumns(source: string, at?: number): string[] {
+  return announcementColumnPair(source, at).map(part => part.trim()).filter(Boolean);
+}
+
+function announcementHasBody(item: SiteAnnouncement) {
+  return item.layout === "columns" ? splitAnnouncementColumns(item.bodyMdx, item.columnBreakAt).length > 0 : Boolean(item.bodyMdx.trim());
 }

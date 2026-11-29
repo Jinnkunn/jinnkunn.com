@@ -4,12 +4,13 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import styles from "./site-admin-dashboard.module.css";
 
-export function SiteAdminActionDialog({ title, children, onClose, busy = false, wide = false }: {
+export function SiteAdminActionDialog({ title, children, onClose, busy = false, wide = false, closeOnBackdrop = false }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   busy?: boolean;
   wide?: boolean;
+  closeOnBackdrop?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -39,6 +40,11 @@ export function SiteAdminActionDialog({ title, children, onClose, busy = false, 
   return (
     <dialog ref={ref} className={styles.actionDialog} data-wide={wide} aria-label={title}
       onKeyDown={handleKeyDown}
+      onClick={(event) => {
+        if (!closeOnBackdrop || busy || event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+      }}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
       <header className={styles.panelHeader}>
         <h2 className={styles.panelTitle}>{title}</h2>
