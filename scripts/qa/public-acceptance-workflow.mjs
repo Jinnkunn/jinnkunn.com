@@ -293,8 +293,8 @@ async function main() {
       const teachingBody = page.locator(".mdx-post__body");
       assert.equal(await teachingBody.locator('a[href="/teaching/archive"]').count(), 1);
       assert.equal(await teachingBody.getByRole("link", { name: "CSCI3141", exact: true }).getAttribute("href"), "/teaching/archive/2024-25-fall/csci3141");
-      const labs = latest.locator("details").filter({ hasText: "CSCI 4152/6509" });
-      const evaluation = teachingBody.locator("details").filter({ hasText: "CSCI3141" });
+      const labs = latest.locator(".teaching-item").filter({ hasText: "CSCI 4152/6509" });
+      const evaluation = teachingBody.locator(".teaching-item").filter({ hasText: "CSCI3141" });
       const labHeading = labs.locator("#evaluating-language-models-in-the-nlp-lab");
       const sleq = evaluation.locator("#csci-3141-course-evaluation");
       assert.equal(await labHeading.isVisible(), false);
@@ -304,7 +304,7 @@ async function main() {
       assert.equal(await sleq.isVisible(), false);
       await labs.locator("summary").press("Space");
       await labHeading.waitFor({ state: "hidden" });
-      await evaluation.locator("summary").getByText("Instructor", { exact: true }).click();
+      await evaluation.locator("summary").click({ position: { x: 6, y: 10 } });
       await sleq.waitFor();
       await evaluation.locator("summary").press("Enter");
       await sleq.waitFor({ state: "hidden" });

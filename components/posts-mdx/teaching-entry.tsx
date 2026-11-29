@@ -87,10 +87,13 @@ export async function TeachingEntry({
   return (
     <li className="notion-list-item notion-semantic-string teaching-item">
       {notes ? (
-        <details>
-          <summary>{summary}</summary>
-          <div className="teaching-item__notes">{notes}</div>
-        </details>
+        <>
+          <div className="teaching-item__label">{summary}</div>
+          <details>
+            <summary aria-label={`Course notes for ${courseCode || courseName || term || "this course"}`} />
+            <div className="teaching-item__notes">{notes}</div>
+          </details>
+        </>
       ) : summary}
     </li>
   );

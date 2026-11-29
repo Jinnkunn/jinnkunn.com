@@ -105,13 +105,16 @@ test("teaching notes stay with their course across an editor save and preview", 
     ["instructor", "Course evaluation: 23 responses."], ["marker", undefined], ["ta", "**Lab**: compare both outputs."],
   ]);
   const rows = parseFragment(renderMdxPreviewHtml(source)).childNodes;
-  assert.deepEqual(rows.map((row) => row.tagName), ["details", "p", "details"]);
+  assert.deepEqual(rows.map((row) => row.tagName), ["div", "p", "div"]);
   assert.match(serialize(rows[1]), /DB/);
   for (const [row, course, notes] of [[rows[0], /NLP/, /<strong>Lab<\/strong>/], [rows[2], /DS/, /23 responses/]]) {
-    assert.equal(row.attrs.some(({ name }) => name === "open"), false);
-    const [summary, body] = row.childNodes;
+    const [label, disclosure] = row.childNodes;
+    assert.match(serialize(label), course);
+    assert.equal(disclosure.tagName, "details");
+    assert.equal(disclosure.attrs.some(({ name }) => name === "open"), false);
+    const [summary, body] = disclosure.childNodes;
     assert.equal(summary.tagName, "summary");
-    assert.match(serialize(summary), course);
+    assert.match(summary.attrs.find(({ name }) => name === "aria-label").value, course);
     assert.match(serialize(body), notes);
   }
 });
