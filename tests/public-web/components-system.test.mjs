@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { parseFragment, serialize } from "parse5";
 
 import {
   SITE_COMPONENT_DEFINITIONS,
@@ -103,8 +104,19 @@ test("teaching notes stay with their course across an editor save and preview", 
   assert.deepEqual(parseTeachingEntries(reordered).map(({ entryId, body }) => [entryId, body]), [
     ["instructor", "Course evaluation: 23 responses."], ["marker", undefined], ["ta", "**Lab**: compare both outputs."],
   ]);
-  const preview = renderMdxPreviewHtml(source);
-  assert.match(preview, /NLP[\s\S]*?<strong>Lab<\/strong>[\s\S]*?<\/section>[\s\S]*?DB[\s\S]*?DS[\s\S]*?23 responses\.[\s\S]*?<\/section>/);
+  const rows = parseFragment(renderMdxPreviewHtml(source)).childNodes;
+  assert.deepEqual(rows.map((row) => row.tagName), ["div", "p", "div"]);
+  assert.match(serialize(rows[1]), /DB/);
+  for (const [row, course, notes] of [[rows[0], /NLP/, /<strong>Lab<\/strong>/], [rows[2], /DS/, /23 responses/]]) {
+    const [label, disclosure] = row.childNodes;
+    assert.match(serialize(label), course);
+    assert.equal(disclosure.tagName, "details");
+    assert.equal(disclosure.attrs.some(({ name }) => name === "open"), false);
+    const [summary, body] = disclosure.childNodes;
+    assert.equal(summary.tagName, "summary");
+    assert.match(summary.attrs.find(({ name }) => name === "aria-label").value, course);
+    assert.match(serialize(body), notes);
+  }
 });
 
 test("components-system: usage graph maps embed tags to routes", () => {

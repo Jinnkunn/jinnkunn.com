@@ -14,6 +14,42 @@
   line-height: 24px;
 }
 
+.teaching-item:has(> details) {
+  position: relative;
+  list-style-type: none;
+}
+
+/* The disclosure sits behind the course label so its link has an independent hit target. */
+.teaching-item > details > summary {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline: -1.25em 0;
+  cursor: pointer;
+}
+
+.teaching-item__label,
+.teaching-item__notes {
+  position: relative;
+  z-index: 1;
+}
+
+.teaching-item__label {
+  pointer-events: none;
+}
+
+.teaching-item__label a {
+  pointer-events: auto;
+}
+
+.teaching-item > details > summary:focus-visible {
+  outline: none;
+}
+
+.teaching-item:has(> details > summary:focus-visible) > .teaching-item__label {
+  outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
 .teaching-item__notes {
   white-space: normal;
 }

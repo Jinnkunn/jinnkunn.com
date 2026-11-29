@@ -238,6 +238,19 @@ function renderWorksEntry(lines: string[], index: number): RenderRangeResult {
   };
 }
 
+function renderTeachingEntry(attrs: Record<string, string>, notes = ""): string {
+  const title = [attrs.courseCode, attrs.courseName].filter(Boolean).join(" · ") || "Untitled course";
+  const detail = [attrs.term, attrs.role, attrs.period, attrs.instructor].filter(Boolean).join(" · ");
+  const href = safeUrl(attrs.courseUrl || "");
+  const titleHtml = href
+    ? `<a class="notion-link link" href="${escapeAttr(href)}">${renderInline(title)}</a>`
+    : renderInline(title);
+  const summary = `<strong>${titleHtml}</strong>${detail ? `<br /><span>${renderInline(detail)}</span>` : ""}`;
+  return notes
+    ? `<div class="mdx-preview-entry teaching-item"><div class="teaching-item__label">${summary}</div><details><summary aria-label="Course notes for ${escapeAttr(title)}"></summary><div class="teaching-item__notes">${notes}</div></details></div>`
+    : `<p class="notion-text notion-text__content notion-semantic-string">${summary}</p>`;
+}
+
 function renderSelfClosingJsx(trimmed: string): string {
   const match = /^<([A-Z][\w]*)([\s\S]*?)\/>$/.exec(trimmed);
   if (!match) return `<pre class="notion-code mdx-code"><code>${escapeHtml(trimmed)}</code></pre>`;
@@ -286,15 +299,7 @@ function renderSelfClosingJsx(trimmed: string): string {
     return `<p class="notion-text notion-text__content notion-semantic-string"><a class="notion-link link" href="${escapeAttr(url)}">${renderInline(attrs.title || url || tag)}</a></p>`;
   }
   if (tag === "TeachingEntry") {
-    const title = [attrs.courseCode, attrs.courseName].filter(Boolean).join(" · ") || "Untitled course";
-    const detail = [attrs.term, attrs.role, attrs.period, attrs.instructor]
-      .filter(Boolean)
-      .join(" · ");
-    const href = safeUrl(attrs.courseUrl || "");
-    const titleHtml = href
-      ? `<a class="notion-link link" href="${escapeAttr(href)}">${renderInline(title)}</a>`
-      : renderInline(title);
-    return `<p class="notion-text notion-text__content notion-semantic-string"><strong>${titleHtml}</strong>${detail ? `<br /><span>${renderInline(detail)}</span>` : ""}</p>`;
+    return renderTeachingEntry(attrs);
   }
   if (tag === "PublicationsEntry") {
     let entry: Record<string, unknown> = {};
@@ -379,9 +384,8 @@ function renderRange(lines: string[], startIndex = 0): RenderRangeResult {
     if (/^<TeachingEntry\b/.test(trimmed) && !trimmed.endsWith("/>") && trimmed.endsWith(">")) {
       const close = findClosingTag(lines, index + 1, "TeachingEntry");
       if (close !== -1) {
-        const course = renderSelfClosingJsx(trimmed.slice(0, -1) + " />");
         const notes = renderMdxPreviewHtml(lines.slice(index + 1, close).join("\n"));
-        html.push(`<section class="mdx-preview-entry">${course}${notes}</section>`);
+        html.push(renderTeachingEntry(parseAttrs(trimmed), notes));
         index = close + 1;
         continue;
       }

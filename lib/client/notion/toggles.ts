@@ -107,12 +107,10 @@ export function decodeHashToId(hash: string): string | null {
 }
 
 export function openToggleAncestors(target: Element) {
-  // Works for markup where toggle children are nested under `.notion-toggle__content`.
-  // (Some Super exports don't nest children; in that case there is nothing reliable to open.)
   const toggles: HTMLElement[] = [];
   let cur: Element | null = target;
   while (cur) {
-    const t = cur.closest(".notion-toggle.closed") as HTMLElement | null;
+    const t: HTMLElement | null = cur.closest(".notion-toggle.closed, details:not([open])");
     if (!t) break;
     toggles.push(t);
     cur = t.parentElement;
@@ -120,7 +118,13 @@ export function openToggleAncestors(target: Element) {
 
   // Open outer -> inner to avoid hiding inner content behind a closed parent.
   toggles.reverse();
-  for (const t of toggles) setToggleState(t, true);
+  for (const t of toggles) {
+    if (t.classList.contains("notion-toggle")) {
+      setToggleState(t, true);
+    } else if (t instanceof HTMLDetailsElement && t !== target && !t.querySelector(":scope > summary")?.contains(target)) {
+      t.open = true;
+    }
+  }
 }
 
 export function toggleFromSummaryInteraction(summary: Element, target: Element): boolean {
