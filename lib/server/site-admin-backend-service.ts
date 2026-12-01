@@ -165,7 +165,6 @@ export async function postSiteAdminRoutesBackend(
     }
 
     if (command.kind === "protected") {
-      const mode = "prefix" as const;
       if (command.authKind === "public") {
         return backendOk({
           sourceVersion: await disableProtected({
@@ -179,7 +178,7 @@ export async function postSiteAdminRoutesBackend(
         await upsertProtected({
           pageId: command.pageId,
           path: command.path,
-          mode,
+          mode: command.mode ?? "prefix",
           password: command.password,
           auth: command.authKind,
           expectedProtectedRoutesSha: command.expectedProtectedRoutesSha,

@@ -183,6 +183,24 @@ test("db-source-store: updateProtected writes protected-routes.json to D1", asyn
   assert.equal(stored[0].mode, "exact");
 });
 
+test("db-source-store: concurrent access rule saves preserve the winning write", async () => {
+  const { store } = await makeStore();
+  const before = await store.loadRoutes();
+  const outcomes = await Promise.allSettled(["/guide-a", "/guide-b"].map((path) => store.updateProtected({
+    pageId: "",
+    path,
+    mode: "prefix",
+    auth: "github",
+    password: "",
+    expectedProtectedRoutesSha: before.sourceVersion.protectedRoutesSha,
+  })));
+  const rejected = outcomes.filter((outcome) => outcome.status === "rejected");
+  assert.equal(rejected.length, 1);
+  assert.ok(isSiteAdminSourceConflictError(rejected[0].reason));
+  const saved = await store.loadRoutes();
+  assert.deepEqual(saved.protectedRoutes.map((rule) => rule.path), [outcomes[0].status === "fulfilled" ? "/guide-a" : "/guide-b"]);
+});
+
 test("db-source-store: writeTextFile + readTextFile round-trip arbitrary repo paths", async () => {
   const { store } = await makeStore({ seedConfig: false });
 

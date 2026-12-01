@@ -72,6 +72,17 @@ test("published protection policy never carries the stored password verifier", (
   );
 });
 
+test("preview shells exclude both addresses of a protected page", () => {
+  const policy = {
+    rules: [{ id: "private-guide", path: "/guides/private", mode: "prefix", auth: "password" }],
+    routesMap: {},
+    parentByPageId: {},
+  };
+  assert.equal(pickStaticProtectedRule("/guides/private", policy)?.id, "private-guide");
+  assert.equal(pickStaticProtectedRule("/pages/guides/private", policy)?.id, "private-guide");
+  assert.equal(pickStaticProtectedRule("/pages/guides/public", policy), null);
+});
+
 test("the internal /__static key space is not addressable from outside", () => {
   for (const pathname of [
     "/__static",

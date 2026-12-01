@@ -81,6 +81,14 @@ test("findProtectedMatch: returns null when no rule matches", () => {
   assert.equal(hit, null);
 });
 
+test("both public URLs for an MDX page share its access rule", () => {
+  assert.equal(findProtectedMatch("/pages/about/team", [RULE_EXACT_ABOUT])?.id, "about");
+  const aliasRule = { ...RULE_PREFIX_NOTES, path: "/pages/notes" };
+  assert.equal(findProtectedMatch("/notes/intro", [aliasRule])?.id, "notes-root");
+  assert.equal(findProtectedMatch("/notes-other", [aliasRule]), null);
+  assert.equal(findProtectedMatch("/pages/guide", [{ ...RULE_PREFIX_NOTES, path: "/pages" }])?.id, "notes-root");
+});
+
 test("buildParentByPageIdMap + findProtectedByPageHierarchy: ancestor rule wins", () => {
   const manifest = [
     { id: "00000000000000000000000000000042", parentId: null },

@@ -2,6 +2,8 @@ import {
   computeProtectedRouteCookie,
   timingSafeEqualHex,
 } from "./protected-route-cookie.mjs";
+import { findProtectedMatch } from "../lib/routes/strategy.ts";
+import { pageAccessPath } from "../lib/shared/route-utils.ts";
 
 export function normalizeStaticPathname(pathname) {
   const raw = String(pathname || "").trim();
@@ -77,7 +79,7 @@ export function normalizeStaticProtectionPolicy(value) {
 
 function lookupPageIdForPath(pathname, routesMap) {
   const p = normalizeStaticPathname(pathname);
-  const direct = compactId(routesMap[p]);
+  const direct = compactId(routesMap[p] || routesMap[pageAccessPath(p)]);
   if (direct) return direct;
   const blog = /^\/blog\/([^/]+)$/.exec(p);
   if (!blog?.[1]) return "";
@@ -104,27 +106,6 @@ function findProtectedByPageHierarchy(pageId, rules, parentByPageId) {
   return null;
 }
 
-function findProtectedByPath(pathname, rules) {
-  const p = normalizeStaticPathname(pathname);
-
-  for (const rule of rules) {
-    if (rule.mode !== "exact") continue;
-    const rp = normalizeStaticPathname(rule.path);
-    if (rp === p || p.startsWith(`${rp}/`)) return rule;
-  }
-
-  let best = null;
-  for (const rule of rules) {
-    if (rule.mode !== "prefix") continue;
-    const rp = normalizeStaticPathname(rule.path);
-    if (rp === "/") continue;
-    if (p === rp || p.startsWith(`${rp}/`)) {
-      if (!best || rp.length > normalizeStaticPathname(best.path).length) best = rule;
-    }
-  }
-  return best;
-}
-
 export function pickStaticProtectedRule(pathname, policy) {
   const normalized = normalizeStaticProtectionPolicy(policy);
   if (normalized.rules.length === 0) return null;
@@ -132,7 +113,7 @@ export function pickStaticProtectedRule(pathname, policy) {
   const byPage = pageId
     ? findProtectedByPageHierarchy(pageId, normalized.rules, normalized.parentByPageId)
     : null;
-  return byPage || findProtectedByPath(pathname, normalized.rules);
+  return byPage || findProtectedMatch(pathname, normalized.rules);
 }
 
 export async function isStaticProtectionSatisfied(rule, cookieHeader, parseCookieHeader, secret) {

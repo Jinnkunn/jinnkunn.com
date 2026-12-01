@@ -25,6 +25,15 @@ export function normalizeRoutePath(p: string): string {
   return out || "/";
 }
 
+/** MDX pages share their access rules across both public URL forms. */
+export function pageAccessPath(pathname: string): string {
+  const path = normalizeRoutePath(pathname);
+  // A slug starting with pages/ is served under the /pages catch-all prefix.
+  return path.startsWith("/pages/") && !path.startsWith("/pages/pages/")
+    ? path.slice("/pages".length)
+    : path;
+}
+
 export function canonicalizeRoutePath(routePath: string): string {
   const normalized = normalizeRoutePath(routePath);
   if (!normalized) return "";

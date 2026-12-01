@@ -256,7 +256,7 @@ test("visibility is labelled by state and acted on positively", () => {
   assert.equal(hidden.actionLabel, "Show on the public site");
 
   const shown = visibilityLabel(false);
-  assert.equal(shown.label, "Public");
+  assert.equal(shown.label, "Visible");
   assert.equal(shown.actionLabel, "Hide from the public site");
 });
 

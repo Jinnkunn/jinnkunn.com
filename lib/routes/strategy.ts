@@ -3,6 +3,7 @@ import {
   canonicalizeRoutePath,
   compactId,
   normalizeRoutePath,
+  pageAccessPath,
 } from "../shared/route-utils.ts";
 import { HIERARCHY_TRAVERSAL_LIMIT } from "../shared/hierarchy.ts";
 
@@ -37,7 +38,7 @@ export function resolveNotionIdPathRedirect(
 export function lookupPageIdForPath(pathname: string, routesMap: Record<string, unknown>): string {
   const p = canonicalizePublicRoute(normalizePathname(pathname));
 
-  const direct = routesMap?.[p];
+  const direct = routesMap?.[p] || routesMap?.[pageAccessPath(p)];
   if (typeof direct === "string" && direct) return compactId(direct);
 
   const m = p.match(/^\/blog\/([^/]+)$/);
@@ -64,22 +65,28 @@ export function buildParentByPageIdMap(routesManifest: unknown): Record<string, 
   return out;
 }
 
-export function findProtectedMatch(pathname: string, rules: ProtectedRoute[]): ProtectedRoute | null {
-  const p = normalizePathname(pathname);
+export function findProtectedMatch<T extends Pick<ProtectedRoute, "path" | "mode">>(pathname: string, rules: T[]): T | null {
+  const path = normalizePathname(pathname);
+  const primary = pageAccessPath(path);
+  function matches(rulePath: string) {
+    const route = normalizePathname(rulePath);
+    const primaryRule = pageAccessPath(route);
+    return path === route || path.startsWith(`${route}/`) ||
+      primary === primaryRule || primary.startsWith(`${primaryRule}/`);
+  }
 
   for (const rule of rules) {
     if (rule.mode !== "exact") continue;
-    const rp = normalizePathname(rule.path);
-    if (rp === p || p.startsWith(`${rp}/`)) return rule;
+    if (matches(rule.path)) return rule;
   }
 
-  let best: ProtectedRoute | null = null;
+  let best: T | null = null;
   for (const rule of rules) {
     if (rule.mode !== "prefix") continue;
-    const rp = normalizePathname(rule.path);
+    const rp = pageAccessPath(rule.path);
     if (rp === "/") continue;
-    if (p === rp || p.startsWith(`${rp}/`)) {
-      if (!best || rp.length > normalizePathname(best.path).length) best = rule;
+    if (matches(rule.path)) {
+      if (!best || rp.length > pageAccessPath(best.path).length) best = rule;
     }
   }
   return best;

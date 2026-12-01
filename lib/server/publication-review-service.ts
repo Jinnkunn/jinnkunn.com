@@ -3,7 +3,7 @@ import { getDocumentRepository } from "./content-store-resolver";
 import { contentInventory } from "../shared/content-inventory";
 import { publicationValidation } from "../shared/publication-validation";
 import { isPublicationSource, publicationReview, publicationSnapshot } from "../shared/publication-snapshot";
-import { describePublicationChange } from "../shared/publication-review-details";
+import { describePublicationChange, PAGE_ACCESS_SOURCE, reviewPageAccessChange } from "../shared/publication-review-details";
 import { ALL_PUBLICATION_SCOPE, publicationCandidate, publicationScopeOptions } from "../shared/publication-scope";
 import { loadPublishedSnapshot, publicationStoreContext } from "./active-publication";
 
@@ -42,11 +42,15 @@ export async function loadPublicationReview(scope = ALL_PUBLICATION_SCOPE) {
   const current = publicationCandidate(saved, baseline, scope);
   const review = publicationReview(current, baseline);
   const inventory = contentInventory(current.sources, modified);
+  const changes = review.changes.map((change) => {
+    if (change.path === PAGE_ACCESS_SOURCE) return reviewPageAccessChange(change);
+    return {
+      ...change,
+      title: ({ "home.json": "Home", "now.json": "Now", "page-tree.json": "Page order", "filesystem/announcements.json": "Announcements", "filesystem/site-config.json": "Site settings" } as Record<string, string>)[change.path] || change.title,
+      details: describePublicationChange(change, current, baseline),
+    };
+  });
   return { ...review, scope, availableScopes: publicationScopeOptions(saved, baseline),
     pendingChangeCount: scope === ALL_PUBLICATION_SCOPE ? review.changes.length : publicationReview(saved, baseline).changes.length,
-    validation: publicationValidation(current.sources, inventory), inventory, changes: review.changes.map((change) => ({
-    ...change,
-    title: ({ "home.json": "Home", "now.json": "Now", "page-tree.json": "Page order", "filesystem/announcements.json": "Announcements", "filesystem/site-config.json": "Site settings", "filesystem/protected-routes.json": "Page access" } as Record<string, string>)[change.path] || change.title,
-    details: describePublicationChange(change, current, baseline),
-  })) };
+    validation: publicationValidation(current.sources, inventory), inventory, changes };
 }

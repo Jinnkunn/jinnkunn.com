@@ -40,6 +40,7 @@ test("site-admin-request routes: protected normalizes path and defaults to passw
     pageId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
     path: "teaching/archive/",
     auth: "unknown",
+    mode: "exact",
     expectedProtectedRoutesSha: "protected-sha",
   });
   assert.equal(parsed.ok, true);
@@ -50,6 +51,7 @@ test("site-admin-request routes: protected normalizes path and defaults to passw
     path: "/teaching/archive",
     authKind: "password",
     password: "",
+    mode: "exact",
     expectedProtectedRoutesSha: "protected-sha",
   });
 });

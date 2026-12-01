@@ -13,6 +13,64 @@ export type PublicationChangeDetails = {
   siteWide: boolean;
 };
 
+export const PAGE_ACCESS_SOURCE = "filesystem/protected-routes.json";
+
+type AccessRule = {
+  id: string;
+  path: string;
+  auth: string;
+  mode: string;
+  token: string;
+};
+
+function readAccessRules(source: string): AccessRule[] {
+  try {
+    const rows: unknown = JSON.parse(source || "[]");
+    if (!Array.isArray(rows)) return [];
+    return rows.flatMap((row) => typeof row?.path === "string" ? [{
+      id: typeof row.id === "string" ? row.id : row.path,
+      path: row.path,
+      auth: row.auth === "github" ? "GitHub sign-in" : "Password",
+      mode: row.mode === "exact" ? "exact" : "prefix",
+      token: typeof row.token === "string" ? row.token : "",
+    }] : []);
+  } catch {
+    return [];
+  }
+}
+
+export function reviewPageAccessChange(change: PublicationReview["changes"][number]): PublicationReview["changes"][number] {
+  const before = readAccessRules(change.before);
+  const after = readAccessRules(change.after);
+  const oldRules = new Map(before.map((row) => [row.id, row]));
+  const newRules = new Map(after.map((row) => [row.id, row]));
+  const routes = new Set<string>();
+  const entries: PublicationEntryChange[] = [];
+  for (const id of new Set([...oldRules.keys(), ...newRules.keys()])) {
+    const old = oldRules.get(id);
+    const next = newRules.get(id);
+    const path = next?.path ?? old?.path ?? "";
+    const fields = fieldChanges(
+      old ? { Path: old.path, Access: old.auth, Mode: old.mode } : {},
+      next ? { Path: next.path, Access: next.auth, Mode: next.mode } : {},
+    );
+    if (old?.auth === "Password" && next?.auth === "Password" && old.token !== next.token) {
+      fields.push({ label: "Password", before: "Set", after: "Updated" });
+    }
+    if (!fields.length) continue;
+    routes.add(path);
+    entries.push({ kind: old ? next ? "changed" : "deleted" : "added", title: path, fields });
+  }
+  const safeSource = (rows: AccessRule[]) => JSON.stringify(rows.map(({ path, auth, mode }) => ({ path, auth, mode })), null, 2);
+  return {
+    ...change,
+    title: "Page access",
+    before: change.before ? safeSource(before) : "",
+    after: change.after ? safeSource(after) : "",
+    details: { summary: "Access rules changed", fields: [], entries, routes: [...routes], siteWide: false },
+  };
+}
+
 const FIELD_LABELS: Record<string, string> = {
   title: "Title", bodyMdx: "Content", body: "Content", date: "Date", dateIso: "Date",
   description: "Description", draft: "Hidden", tags: "Tags", cover: "Cover image", ogImage: "Social image",

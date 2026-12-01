@@ -1472,6 +1472,15 @@ button.statusPill:disabled {
   align-items: stretch;
 }
 
+.accessForm {
+  display: grid;
+  gap: 10px;
+}
+
+.accessPath {
+  overflow-wrap: anywhere;
+}
+
 .inspectorStat {
   display: flex;
   min-width: 0;
