@@ -284,16 +284,27 @@ async function main() {
       await page.goto(`${origin}/bio`);
       const reading = page.getByRole("region", { name: "Selected research reading" });
       assert.equal(await reading.getByRole("link", { name: paperTitle, exact: true }).getAttribute("href"), href);
-      assert.equal(await page.getByRole("link", { name: "Latest term", exact: true }).getAttribute("href"), "/teaching#latest-term");
+      const latestTermLink = page.getByRole("link", { name: "Latest term", exact: true });
+      assert.equal(await latestTermLink.getAttribute("href"), "/teaching#latest-term");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await reading.screenshot({ path: `/tmp/public-acceptance-bio-reading-${viewport.width}.png`, animations: "disabled" });
-      await page.goto(`${origin}/teaching`);
-      const latest = page.getByRole("region", { name: "Latest term", exact: true });
-      await latest.getByRole("heading", { level: 3 }).waitFor();
-      assert.equal(await latest.getAttribute("id"), "latest-term");
-      assert.equal(await latest.getByRole("link", { name: /CSCI 4152\/6509.*Natural Language Processing/ }).getAttribute("href"), "https://vlado.cs.dal.ca/csci6509/");
-      await page.getByRole("region", { name: "Past terms", exact: true }).waitFor();
+      await latestTermLink.click();
+      await page.waitForURL(`${origin}/teaching#latest-term`);
       const teachingBody = page.locator(".mdx-post__body");
+      const terms = teachingBody.locator(".teaching-terms > .teaching-term");
+      const latest = terms.first();
+      await latest.getByRole("heading", { level: 3, name: "2026/27 Fall Term", exact: true }).waitFor();
+      assert.equal(await latest.getAttribute("id"), "latest-term");
+      assert.deepEqual((await terms.locator(":scope > h3").allTextContents()).slice(0, 3), [
+        "2026/27 Fall Term", "2024/25 Winter Term", "2024/25 Fall Term",
+      ]);
+      const termGaps = await terms.evaluateAll((elements) => {
+        const boxes = elements.map((element) => element.getBoundingClientRect());
+        return boxes.slice(1).map((box, index) => box.top - boxes[index].bottom);
+      });
+      assert.ok(termGaps.every((gap) => Math.abs(gap - termGaps[0]) < 1), "Teaching terms have even spacing");
+      assert.equal(await teachingBody.getByRole("heading", { name: /^(Latest term|Past terms)$/ }).count(), 0);
+      assert.equal(await latest.getByRole("link", { name: "CSCI 4152/6509", exact: true }).getAttribute("href"), "https://vlado.cs.dal.ca/csci6509/");
       assert.equal(await teachingBody.locator('a[href="/teaching/archive"]').count(), 1);
       assert.equal(await teachingBody.getByRole("link", { name: "CSCI3141", exact: true }).getAttribute("href"), "/teaching/archive/2024-25-fall/csci3141");
       const labs = latest.locator(".teaching-item").filter({ hasText: "CSCI 4152/6509" });

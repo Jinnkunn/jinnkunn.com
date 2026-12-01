@@ -14,24 +14,23 @@ interface TeachingBlockProps {
   limit?: number;
 }
 
-function TermList({ term, entries, latest = false }: { term: string; entries: TeachingComponentEntry[]; latest?: boolean }) {
+function TermList({ term, entries, id }: { term: string; entries: TeachingComponentEntry[]; id?: string }) {
   const sharedPeriod = entries.every((entry) => entry.period === entries[0].period) ? entries[0].period : "";
   return (
-    <div className="teaching-term">
+    <div id={id} className="teaching-term">
       <h3>{term || "Other teaching"}</h3>
       {sharedPeriod ? <p className="teaching-term-period">{sharedPeriod}</p> : null}
       <ul className="notion-bulleted-list teaching-list">
         {entries.map((entry, index) => (
           <TeachingEntry key={entry.entryId || `${entry.courseCode}-${index}`} {...entry}
-            period={sharedPeriod ? "" : entry.period} showTerm={false} linkCourseName={latest} />
+            period={sharedPeriod ? "" : entry.period} showTerm={false} />
         ))}
       </ul>
     </div>
   );
 }
 
-/** Use "Latest" rather than a date-relative "Current" label that could go
- * stale in prerendered HTML. Preserve editor order within each term. */
+/** Show terms newest-first and preserve editor order within each term. */
 export async function TeachingBlock({
   limit,
 }: TeachingBlockProps): Promise<ReactElement> {
@@ -58,17 +57,13 @@ export async function TeachingBlock({
     if (group) group.push(entry);
     else groups.set(term, [entry]);
   }
-  const [[term, latest], ...archive] = [...groups].sort(([a], [b]) => rankTeachingTerm(b) - rankTeachingTerm(a));
+  const terms = [...groups].sort(([a], [b]) => rankTeachingTerm(b) - rankTeachingTerm(a));
   return (
     <div className="teaching-terms">
-      <section id="latest-term" aria-label="Latest term">
-        <h2>Latest term</h2>
-        <TermList term={term} entries={latest} latest />
-      </section>
-      {archive.length ? <section aria-label="Past terms">
-        <h2>Past terms</h2>
-        {archive.map(([label, courses]) => <TermList key={label} term={label} entries={courses} />)}
-      </section> : null}
+      <h2 className="sr-only">Teaching terms</h2>
+      {terms.map(([term, courses], index) => (
+        <TermList key={term} term={term} entries={courses} id={index === 0 ? "latest-term" : undefined} />
+      ))}
     </div>
   );
 }
