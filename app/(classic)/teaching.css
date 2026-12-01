@@ -23,8 +23,13 @@
 .teaching-item > details > summary {
   position: absolute;
   inset-block: 3px;
-  inset-inline: -1.25em 0;
+  inset-inline: -1.5rem 0;
+  list-style: none;
   cursor: pointer;
+}
+
+.teaching-item > details > summary::-webkit-details-marker {
+  display: none;
 }
 
 .teaching-item__label,

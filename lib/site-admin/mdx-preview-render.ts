@@ -247,7 +247,7 @@ function renderTeachingEntry(attrs: Record<string, string>, notes = ""): string 
     : renderInline(title);
   const summary = `<strong>${titleHtml}</strong>${detail ? `<br /><span>${renderInline(detail)}</span>` : ""}`;
   return notes
-    ? `<div class="mdx-preview-entry teaching-item"><div class="teaching-item__label">${summary}</div><details><summary aria-label="Course notes for ${escapeAttr(title)}"></summary><div class="teaching-item__notes">${notes}</div></details></div>`
+    ? `<div class="mdx-preview-entry teaching-item"><div class="teaching-item__label">${summary}</div><details><summary aria-label="Course notes for ${escapeAttr(title)}"><span class="notion-toggle__trigger_icon" aria-hidden="true"><span>‣</span></span></summary><div class="teaching-item__notes">${notes}</div></details></div>`
     : `<p class="notion-text notion-text__content notion-semantic-string">${summary}</p>`;
 }
 

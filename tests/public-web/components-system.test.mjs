@@ -115,6 +115,7 @@ test("teaching notes stay with their course across an editor save and preview", 
     const [summary, body] = disclosure.childNodes;
     assert.equal(summary.tagName, "summary");
     assert.match(summary.attrs.find(({ name }) => name === "aria-label").value, course);
+    assert.match(serialize(summary), /<span class="notion-toggle__trigger_icon" aria-hidden="true"><span>‣<\/span><\/span>/);
     assert.match(serialize(body), notes);
   }
 });

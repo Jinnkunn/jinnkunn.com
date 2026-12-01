@@ -4485,12 +4485,16 @@ h3 .notion-page__icon span {
 }
 
 .notion-toggle.open > .notion-toggle__summary > .notion-toggle__trigger .notion-toggle__trigger_icon > span,
-.notion-collection-group__section.open > .notion-collection-group__section-header > .notion-toggle__trigger .notion-toggle__trigger_icon > span {
+.notion-collection-group__section.open > .notion-collection-group__section-header > .notion-toggle__trigger .notion-toggle__trigger_icon > span,
+details[open] > summary > .notion-toggle__trigger_icon > span {
   transform: rotate(90deg);
 }
 
-.notion-toggle__trigger .notion-toggle__trigger_icon > span {
-  transition: 250ms;
+@media (prefers-reduced-motion: no-preference) {
+  .notion-toggle__trigger .notion-toggle__trigger_icon > span,
+  summary > .notion-toggle__trigger_icon > span {
+    transition: transform 250ms ease;
+  }
 }
 
 .notion-toggle__summary > .notion-toggle__trigger {

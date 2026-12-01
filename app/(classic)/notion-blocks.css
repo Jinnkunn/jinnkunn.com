@@ -89,7 +89,8 @@
 
 /* Toggles: subtle content entrance (no height animation). */
 @media (prefers-reduced-motion: no-preference) {
-  .notion-toggle.open > .notion-toggle__content {
+  .notion-toggle.open > .notion-toggle__content,
+  .teaching-item > details[open] > .teaching-item__notes {
     animation: toggle-content-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
     will-change: transform, opacity;
   }
