@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parsePublicationsEntries } from "../../lib/components/parse.ts";
+import { parseNewsEntries, parsePublicationsEntries, parseTeachingEntries } from "../../lib/components/parse.ts";
 
 const ROOT = process.cwd();
 const ICON_LINK_REGISTRY = JSON.parse(
@@ -384,10 +384,9 @@ test("public-web-style-guardrails: data-page files split between pages (shortcod
   assertIncludes(news, "<NewsBlock", "news.mdx embeds the NewsBlock shortcode");
   assertIncludes(news, 'title: "News"', "news.mdx frontmatter title");
   const newsComponent = await read("content/components/news.mdx");
-  assertIncludes(
-    newsComponent,
-    "<NewsEntry date=",
-    "components/news.mdx contains NewsEntry blocks",
+  assert.ok(
+    parseNewsEntries(newsComponent).length > 0,
+    "components/news.mdx contains dated NewsEntry blocks",
   );
 
   const works = await read("content/pages/works.mdx");
@@ -425,10 +424,9 @@ test("public-web-style-guardrails: data-page files split between pages (shortcod
     "teaching-block wraps entries in the legacy <ul>",
   );
   const teachingComponent = await read("content/components/teaching.mdx");
-  assertIncludes(
-    teachingComponent,
-    "<TeachingEntry term=",
-    "components/teaching.mdx contains TeachingEntry blocks",
+  assert.ok(
+    parseTeachingEntries(teachingComponent).length > 0,
+    "components/teaching.mdx contains readable TeachingEntry blocks",
   );
 
   const publications = await read("content/pages/publications.mdx");
