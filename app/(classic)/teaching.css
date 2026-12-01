@@ -73,12 +73,8 @@
 
 .teaching-terms {
   display: grid;
-  gap: 24px;
+  gap: 16px;
   margin-block: 20px;
-}
-
-.teaching-term + .teaching-term {
-  margin-block-start: 16px;
 }
 
 #latest-term {
