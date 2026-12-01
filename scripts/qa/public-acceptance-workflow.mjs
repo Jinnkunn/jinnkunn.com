@@ -228,6 +228,9 @@ async function main() {
       const toggle = row.getByRole("button", { name: `Authors of ${paperTitle}`, exact: true });
       const authors = row.locator(".notion-toggle__content");
       await authors.waitFor({ state: "visible" });
+      const authorMarker = toggle.locator(".notion-toggle__trigger_icon > span");
+      const authorMotion = await authorMarker.evaluate((marker) => [marker.textContent, getComputedStyle(marker).transition]);
+      assert.match(authorMotion[1], /^transform 0\.25s(?: |$)/);
       await page.waitForFunction((id) => {
         const box = document.getElementById(id)?.getBoundingClientRect();
         return box && box.top >= -4 && box.top < window.innerHeight / 2;
@@ -299,13 +302,22 @@ async function main() {
       await evaluation.getByRole("link", { name: "CSCI3141", exact: true }).click({ trial: true });
       const labHeading = labs.locator("#evaluating-language-models-in-the-nlp-lab");
       const sleq = evaluation.locator("#csci-3141-course-evaluation");
+      const labMarker = labs.locator("summary .notion-toggle__trigger_icon > span");
+      const labRotation = () => labMarker.evaluate(async (marker) => {
+        await Promise.all(marker.getAnimations().map((animation) => animation.finished));
+        return getComputedStyle(marker).transform;
+      });
+      assert.deepEqual(await labMarker.evaluate((marker) => [marker.textContent, getComputedStyle(marker).transition]), authorMotion);
+      assert.equal(await labRotation(), "none");
       assert.equal(await labHeading.isVisible(), false);
       assert.equal(await sleq.isVisible(), false);
       await labs.locator("summary").press("Enter");
       await labs.getByText(/November 27 · Can a model predict random tokens/).waitFor();
+      assert.equal(await labRotation(), "matrix(0, 1, -1, 0, 0, 0)");
       assert.equal(await sleq.isVisible(), false);
       await labs.locator("summary").press("Space");
       await labHeading.waitFor({ state: "hidden" });
+      assert.equal(await labRotation(), "none");
       await evaluation.locator("summary").click({ position: { x: 6, y: 10 } });
       await sleq.waitFor();
       await evaluation.locator("summary").press("Enter");
