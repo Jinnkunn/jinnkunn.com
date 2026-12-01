@@ -12,7 +12,7 @@ import { normalizeWorksAffiliation } from "../../lib/shared/works-affiliation.ts
 import { venueSummaryText } from "../../components/publications/labels.ts";
 
 import { DEFAULT_SITE_CONFIG } from "../../lib/shared/default-site-config.mjs";
-import { canonicalizeRoutePath, normalizeRoutePath } from "../../lib/shared/route-utils.mjs";
+import { canonicalizeRoutePath, pageAccessPath } from "../../lib/shared/route-utils.mjs";
 
 function run(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
@@ -426,7 +426,7 @@ function readProtectedRoutePrefixes(root) {
     const mode = String(rule.mode || "");
     if (mode !== "exact" && mode !== "prefix") continue;
     if (!String(rule.token || "").trim()) continue;
-    const prefix = normalizeRoutePath(String(rule.path || ""));
+    const prefix = pageAccessPath(String(rule.path || ""));
     if (!prefix || prefix === "/") continue;
     out.push(prefix);
   }
@@ -434,7 +434,8 @@ function readProtectedRoutePrefixes(root) {
 }
 
 function isProtectedRoute(routePath, prefixes) {
-  return prefixes.some((prefix) => routePath === prefix || routePath.startsWith(`${prefix}/`));
+  const pathname = pageAccessPath(routePath);
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
 function readHomeContentEntry(root) {

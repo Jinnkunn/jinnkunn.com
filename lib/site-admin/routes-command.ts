@@ -19,6 +19,7 @@ export type SiteAdminRoutesCommand =
       path: string;
       authKind: AccessMode;
       password: string;
+      mode?: "exact" | "prefix";
       expectedProtectedRoutesSha: string;
     };
 
@@ -88,6 +89,7 @@ export function parseSiteAdminRoutesCommand(
       path,
       authKind,
       password,
+      ...(command.mode ? { mode: command.mode } : {}),
       expectedProtectedRoutesSha,
     },
   };

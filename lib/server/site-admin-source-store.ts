@@ -467,6 +467,9 @@ class LocalSiteAdminSourceStore implements SiteAdminSourceStore {
     const auth = normalizeProtectedAccessMode(input.auth, "password");
     const password = String(input.password || "").trim();
 
+    const dir = localContentOverridesEnabled() ? CONTENT_LOCAL_DIR : CONTENT_FILESYSTEM_DIR;
+    const relPath = `${dir}/${PROTECTED_ROUTES_REL_PATH}`;
+    const file = await this.backend.readTextFile(relPath);
     const source = await this.loadSourceSnapshot();
     assertExpectedSha({
       expected: input.expectedProtectedRoutesSha,
@@ -481,7 +484,11 @@ class LocalSiteAdminSourceStore implements SiteAdminSourceStore {
       password,
       delete: input.delete,
     });
-    await this.writeFilesystemJson(PROTECTED_ROUTES_REL_PATH, next);
+    await this.writeTextFile({
+      relPath,
+      expectedSha: file?.sha ?? "",
+      content: `${JSON.stringify(next, null, 2)}\n`,
+    });
 
     const refreshed = await this.loadSourceSnapshot();
     return refreshed.version;

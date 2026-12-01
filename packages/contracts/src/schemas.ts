@@ -113,6 +113,7 @@ export const siteAdminRoutesCommandInputSchema = z.discriminatedUnion("kind", [
       path: z.unknown().optional(),
       auth: z.unknown().optional(),
       password: z.unknown().optional(),
+      mode: z.enum(["exact", "prefix"]).optional(),
       expectedProtectedRoutesSha: z.unknown().optional(),
     })
     .passthrough(),

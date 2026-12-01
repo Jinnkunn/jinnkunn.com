@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describePublicationChange } from "../../lib/shared/publication-review-details.ts";
+import { describePublicationChange, PAGE_ACCESS_SOURCE, reviewPageAccessChange } from "../../lib/shared/publication-review-details.ts";
 import { publicationSnapshot, publicationReview } from "../../lib/shared/publication-snapshot.mjs";
 
 function describe(path, before, after, extra = {}) {
@@ -12,6 +12,16 @@ test("home and document review exposes field differences, not raw JSON", () => {
   const details = describe("home.json", JSON.stringify({ title: "Home", bodyMdx: "Old biography" }), JSON.stringify({ title: "Home", bodyMdx: "New biography" }));
   assert.deepEqual(details.fields, [{ label: "Content", before: "Old biography", after: "New biography" }]);
   assert.deepEqual(details.routes, ["/"]);
+});
+test("page access review shows rotation and excludes password verifiers", () => {
+  const rule = { id: "guide", path: "/private-guide", auth: "password", mode: "prefix" };
+  const snapshot = (token) => publicationSnapshot({ [PAGE_ACCESS_SOURCE]: JSON.stringify([{ ...rule, token }]) });
+  const raw = publicationReview(snapshot("fixture-updated-verifier"), snapshot("fixture-prior-verifier")).changes[0];
+  const review = reviewPageAccessChange(raw);
+  assert.equal(review.title, "Page access");
+  assert.deepEqual(review.details.routes, ["/private-guide"]);
+  assert.deepEqual(review.details.entries[0].fields, [{ label: "Password", before: "Set", after: "Updated" }]);
+  assert.doesNotMatch(JSON.stringify(review), /fixture-(?:updated|prior)-verifier/);
 });
 test("new News rows are additions even when they share dates with legacy rows", () => {
   const old = '<NewsEntry date="2026-10-24">Existing news</NewsEntry>';

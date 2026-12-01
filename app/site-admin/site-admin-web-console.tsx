@@ -90,13 +90,9 @@ import { SiteAdminEditorPublicationControl, SiteAdminPublicationStatus, type Pub
 import { changedCollectionEntries, editorPublicationAction } from "./site-admin-editor-publication";
 import { SiteAdminSettingsPanel } from "./site-admin-settings-panel";
 import { SiteAdminVersionHistory } from "./site-admin-version-history";
+import { readJson, SiteAdminRequestError, writeJson } from "./site-admin-http";
+import { SiteAdminPageAccess } from "./site-admin-page-access";
 import styles from "./site-admin-dashboard.module.css";
-
-type ApiErrorPayload = {
-  ok: false;
-  error: string;
-  code?: string;
-};
 
 type SourceVersion = {
   fileSha: string;
@@ -399,67 +395,6 @@ function titleForKind(kind: EditableKind) {
   return "Components";
 }
 
-
-class SiteAdminRequestError extends Error {
-  status: number;
-  code: string;
-  payload: unknown;
-
-  constructor(message: string, status: number, code = "", payload: unknown = null) {
-    super(message);
-    this.name = "SiteAdminRequestError";
-    this.status = status;
-    this.code = code;
-    this.payload = payload;
-  }
-}
-
-async function readJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    cache: "no-store",
-    credentials: "same-origin",
-    headers: {
-      accept: "application/json",
-      ...(init?.body ? { "content-type": "application/json" } : {}),
-      ...(init?.headers || {}),
-    },
-  });
-  const text = await response.text();
-  let payload: unknown = null;
-  try {
-    payload = text ? JSON.parse(text) : null;
-  } catch {
-    payload = null;
-  }
-  const maybeError = payload as Partial<ApiErrorPayload> | null;
-  if (!response.ok || maybeError?.ok === false) {
-    throw new SiteAdminRequestError(
-      maybeError?.error ||
-        `${response.status} ${response.statusText || "Request failed"}`,
-      response.status,
-      maybeError?.code || "",
-      payload,
-    );
-  }
-  if (
-    payload &&
-    typeof payload === "object" &&
-    !Array.isArray(payload) &&
-    (payload as { ok?: unknown }).ok === true &&
-    Object.prototype.hasOwnProperty.call(payload, "data")
-  ) {
-    return (payload as { data: T }).data;
-  }
-  return payload as T;
-}
-
-function writeJson<T>(path: string, method: string, body: unknown): Promise<T> {
-  return readJson<T>(path, {
-    method,
-    body: JSON.stringify(body),
-  });
-}
 
 function readScopedPublicationReview(scope: string, signal: AbortSignal) {
   return readJson<PublicationReview>(`/api/site-admin/publication-review?${new URLSearchParams({ scope })}`, { signal });
@@ -2974,6 +2909,10 @@ export function SiteAdminWebConsole({
                     <SiteAdminPublishingProgress progress={originatingProgress} compact />
                   ) : null}
                 </section>
+
+                {inspectorOpen && selectedIsStructured && selected.kind !== "components" && selected.href ? (
+                  <SiteAdminPageAccess key={selected.href} href={selected.href} disabled={blockingMutation} onSaved={recordSavedContent} />
+                ) : null}
 
                 {selectedIsStructured ? (
                   <section className={styles.inspectorSection}>

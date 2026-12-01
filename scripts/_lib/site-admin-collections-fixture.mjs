@@ -83,12 +83,14 @@ export function createCollectionsFixture({ includePost = false } = {}) {
           validation: publicationValidation(current.sources), inventory: contentInventory(current.sources, Object.fromEntries(Object.keys(current.sources).map((path) => [path, Date.now()]))), changes: review.changes.map((change) => ({ ...change, details: describePublicationChange(change, current, baseline) })) });
       }
       if (path === "/api/site-admin/mobile/summary") return json({ summary: summary() });
+      if (path === "/api/site-admin/status") return json({ source: { storeKind: "db", pendingDeploy: null } });
       if (path === "/api/site-admin/home") return json({ data: { title: "Home", bodyMdx: "Fixture home" }, sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/now") return json({ data: { current: { text: "", context: "", location: "", updatedAt: "" }, updates: [] }, sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/posts") return json({ count: includePost ? 1 : 0, posts: includePost ? [postDetail()] : [] });
       if (includePost && path === `/api/site-admin/posts/${POST_SLUG}`) return json(postDetail());
       if (path === "/api/site-admin/pages") return json({ count: 0, pages: [] });
       if (path === "/api/site-admin/pages/tree") return json({ slugs: [], sourceVersion: { fileSha: "fixture" } });
+      if (path === "/api/site-admin/routes") return json({ protectedRoutes: [], sourceVersion: { protectedRoutesSha: "fixture" } });
       if (path === "/api/site-admin/versions") return json({ path: url.searchParams.get("path"), sourceVersion: { fileSha: "fixture" }, history: [] });
       if (path === "/api/site-admin/components") return json({ components: SITE_COMPONENT_DEFINITIONS, summaries: summaries(), usage: {} });
       const name = path.match(/^\/api\/site-admin\/components\/([^/]+)$/)?.[1];

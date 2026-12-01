@@ -247,7 +247,7 @@ export type VisibilityLabel = {
 export function visibilityLabel(draft: boolean): VisibilityLabel {
   return draft
     ? { label: "Hidden", actionLabel: "Show on the public site", state: "smart-release" }
-    : { label: "Public", actionLabel: "Hide from the public site", state: "noop" };
+    : { label: "Visible", actionLabel: "Hide from the public site", state: "noop" };
 }
 
 /**

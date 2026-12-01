@@ -11,7 +11,7 @@ import { publicationSnapshot, publicationReview } from "../../lib/shared/publica
 import { publicationCandidate, publicationScopeOptions } from "../../lib/shared/publication-scope.ts";
 import { contentInventory } from "../../lib/shared/content-inventory.ts";
 import { publicationValidation } from "../../lib/shared/publication-validation.ts";
-import { describePublicationChange } from "../../lib/shared/publication-review-details.ts";
+import { describePublicationChange, PAGE_ACCESS_SOURCE, reviewPageAccessChange } from "../../lib/shared/publication-review-details.ts";
 
 const log = (message) => console.log(`[followup-workflow] ${message}`);
 async function eventually(check, label, timeout = 15_000) {
@@ -52,13 +52,15 @@ async function main() {
     let noticeVersion = 1, previewFailure = false, documentFailure = false, documentDelay = 0;
     const historySource = '---\ntitle: Earlier post\ndate: 2026-10-24\ndescription: ""\n---\nEarlier body.';
     const writes = [], previews = [], blocked = [], errors = [], consoleWarnings = [];
+    let protectionVersion = 0;
+    let protectionRules = [];
     let staleAssetReference = true;
     const media = [
       { key: "used", filename: "Used portrait.png", usageVerified: true, references: [{ path: "home.json", environment: "production", state: "published" }] },
       { key: "unused", filename: "Reusable diagram.png", usageVerified: true, references: [] },
       { key: "unknown", filename: "Unverified image.png", usageVerified: false, references: [] },
     ].map((asset) => ({ ...asset, size: 500, contentType: "image/png", version: "fixture", uploadedAt: "2026-10-26T12:00:00Z", url: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="#ddd"/><circle cx="80" cy="50" r="30" fill="#555"/></svg>') }));
-    const sources = () => ({ ...Object.fromEntries(docs), ...Object.fromEntries([...fixture.saved].map(([name, source]) => [`components/${name}.mdx`, source])), "filesystem/announcements.json": JSON.stringify({ version: 1, items: [notice] }) });
+    const sources = () => ({ ...Object.fromEntries(docs), ...Object.fromEntries([...fixture.saved].map(([name, source]) => [`components/${name}.mdx`, source])), "filesystem/announcements.json": JSON.stringify({ version: 1, items: [notice] }), [PAGE_ACCESS_SOURCE]: JSON.stringify(protectionRules) });
     const baseline = publicationSnapshot({ ...sources(), "posts/pending.mdx": docs.get("posts/pending.mdx").replace("Changed", "Original") });
     function detail(path) {
       const { data, content } = matter(docs.get(path), {}), slug = path.replace(/^(posts|pages)\//, "").replace(/\.mdx$/, "");
@@ -99,7 +101,31 @@ async function main() {
         const current = publicationCandidate(saved, baseline, scope), review = publicationReview(current, baseline);
         return json({ ...review, scope, availableScopes: publicationScopeOptions(saved, baseline),
           validation: publicationValidation(current.sources), inventory: contentInventory(saved.sources, modified),
-          changes: review.changes.map((change) => ({ ...change, details: describePublicationChange(change, current, baseline) })) });
+          changes: review.changes.map((change) => change.path === PAGE_ACCESS_SOURCE ? reviewPageAccessChange(change) : ({ ...change, details: describePublicationChange(change, current, baseline) })) });
+      }
+      if (url.pathname === "/api/site-admin/routes") {
+        const version = () => ({ protectedRoutesSha: `protection-${protectionVersion}` });
+        if (req.method() === "GET") return json({
+          protectedRoutes: protectionRules.map(({ id, path, auth, mode }) => ({ rowId: id, path, auth, mode, pageId: "", enabled: true })),
+          sourceVersion: version(),
+        });
+        assert.equal(req.method(), "POST");
+        const body = req.postDataJSON();
+        assert.equal(body.kind, "protected");
+        assert.equal(body.path, "/docs/start");
+        assert.equal(body.mode, "prefix");
+        assert.equal(body.pageId, "");
+        if (body.expectedProtectedRoutesSha !== version().protectedRoutesSha) return json({ error: "Fixture version conflict", code: "SOURCE_CONFLICT" }, 409);
+        protectionVersion++;
+        if (body.auth === "public") {
+          assert.equal(body.password, "");
+          protectionRules = [];
+        } else {
+          assert.equal(body.auth, "password");
+          assert.match(body.password, /^fixture-password-/);
+          protectionRules = [{ id: "access-fixture", path: body.path, auth: body.auth, mode: body.mode, token: `fixture-verifier-${protectionVersion}` }];
+        }
+        return json({ ok: true, sourceVersion: version() });
       }
       if (url.pathname === "/api/site-admin/announcements") {
         if (req.method() === "POST") { const body = req.postDataJSON(); writes.push(body); assert.equal(body.action, "upsert"); notice = body.announcement; noticeVersion++; }
@@ -395,6 +421,54 @@ async function main() {
     await page.goto(`${origin}/site-admin?area=content&view=pages&kind=pages&id=docs%2Fstart`);
     const savedParagraph = await checkWriteBlockStability(page);
     assert.ok(docs.get("pages/docs/start.mdx").includes(savedParagraph));
+
+    log("Page access: passwords are write-only, changes are reviewed, and stale saves are rejected");
+    const openAccess = async () => {
+      await page.getByRole("button", { name: "Inspector", exact: true }).click();
+      const access = page.getByRole("region", { name: "Page access", exact: true });
+      await access.getByRole("combobox", { name: "Auth mode", exact: true }).waitFor();
+      return access;
+    };
+    let access = await openAccess();
+    const authMode = () => access.getByRole("combobox", { name: "Auth mode", exact: true });
+    const saveAccess = () => access.getByRole("button", { name: "Save access", exact: true });
+    const newPassword = () => access.getByLabel("New password", { exact: true });
+    assert.equal(await authMode().inputValue(), "public");
+    await authMode().selectOption("password");
+    assert.equal(await saveAccess().isDisabled(), true);
+    await access.getByLabel("Password", { exact: true }).fill("fixture-password-first");
+    await saveAccess().click();
+    await access.getByText("Access saved to Draft. Review Page access in Publish.").waitFor();
+    assert.equal(await newPassword().inputValue(), "");
+    await newPassword().fill("fixture-password-stale");
+    protectionVersion++;
+    await saveAccess().click();
+    await access.getByRole("alert").getByText("Access rules changed. Reload page access before saving.").waitFor();
+    assert.equal(await saveAccess().isDisabled(), true);
+    await access.getByRole("button", { name: "Reload access", exact: true }).click();
+    assert.equal(await newPassword().inputValue(), "");
+    await newPassword().fill("fixture-password-updated");
+    await saveAccess().click();
+    await access.getByText("Access saved to Draft. Review Page access in Publish.").waitFor();
+    await page.goto(`${origin}/site-admin?area=release`);
+    await page.getByRole("button", { name: "Publish live", exact: true }).click();
+    const accessReview = page.getByRole("dialog", { name: "Review publication", exact: true });
+    const accessChange = accessReview.locator("li").filter({ has: page.getByRole("heading", { name: /^Page access/ }) }).last();
+    await accessChange.getByRole("link", { name: "/docs/start", exact: true }).waitFor();
+    await accessChange.getByText("Advanced source comparison", { exact: true }).click();
+    assert.doesNotMatch(await accessChange.innerText(), /fixture-(?:verifier|password)/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${origin}/site-admin?area=content&view=pages&kind=pages&id=docs%2Fstart`);
+    access = await openAccess();
+    assert.equal(await authMode().inputValue(), "password");
+    assert.equal(await newPassword().inputValue(), "");
+    await page.screenshot({ path: "/tmp/followup-page-access-mobile.png", animations: "disabled" });
+    await authMode().selectOption("public");
+    await access.getByRole("button", { name: "Remove protection", exact: true }).click();
+    await access.getByText("Access saved to Draft. Review Page access in Publish.").waitFor();
+    assert.equal(await authMode().inputValue(), "public");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+
     assert.deepEqual(errors, []);
     assert.deepEqual(fixture.unexpected, []);
     assert.equal(fixture.jobs.length, 0, "These flows never publish");

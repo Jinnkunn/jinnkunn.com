@@ -126,10 +126,10 @@ async function main() {
     const saved = async (name, check) => {
       await eventually(() => check(fixture.entries(name)), `${name} saved`);
       await eventually(async () => {
-        assert.equal(await page.getByRole("button", { name: "Saving draft", exact: true }).count(), 0);
-        for (const button of await page.getByRole("button", { name: "Save draft", exact: true }).all()) {
-          assert.ok(!(await button.isVisible()) || await button.isDisabled());
-        }
+        const saving = page.getByRole("button", { name: "Saving draft", exact: true });
+        const readyToSave = page.getByRole("button", { name: "Save draft", exact: true })
+          .and(page.locator("button:enabled"));
+        assert.equal(await saving.or(readyToSave).count(), 0);
       }, `${name} save reconciled`);
     };
 

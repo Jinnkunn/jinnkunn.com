@@ -68,7 +68,7 @@ async function main() {
       outboundService: () => new Response("External network is disabled for local publication QA", { status: 502 }),
     });
     const db = await worker.getD1Database("SITE_ADMIN_DB");
-    for (const file of ["001_content_files.sql", "003_calendar_public.sql", "004_static_shell_overlays.sql",
+    for (const file of ["001_content_files.sql", "002_content_files_history.sql", "003_calendar_public.sql", "004_static_shell_overlays.sql",
       "007_calendar_observations.sql", "009_release_control_plane.sql", "010_static_shell_overlay_active.sql", "011_calendar_observation_revision.sql",
       "012_calendar_projection_exclusions.sql"]) {
       // D1.exec executes a statement per line; preserve the migration's multi-line DDL.
@@ -80,6 +80,12 @@ async function main() {
     const request = (route, authenticated = true, headers = {}, method = "GET") => worker.dispatchFetch(`${origin}${route}`, {
       method, redirect: "manual", headers: { ...(authenticated ? { cookie: auth.cookie } : {}), ...headers },
     });
+    async function adminPayload(path) {
+      const response = await request(path);
+      const payload = await response.json();
+      assert.equal(response.status, 200, payload.error ?? path);
+      return payload.data ?? payload;
+    }
     const anonymous = await request("/", false);
     assert.equal(anonymous.status, 302, `Anonymous staging request: ${(await anonymous.text()).slice(0, 480)}`);
     assert.match(anonymous.headers.get("location") || "", /\/api\/auth\/signin/);
@@ -110,6 +116,24 @@ async function main() {
       assert.equal(head.headers.get("x-calendar-verified-at"), futureAt(0));
       assert.equal(await head.text(), "");
     }
+    const accessEndpoint = "/api/site-admin/routes";
+    const accessBefore = await adminPayload(accessEndpoint);
+    const accessSave = await worker.dispatchFetch(`${origin}${accessEndpoint}`, {
+      method: "POST",
+      headers: { cookie: auth.cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "protected", path: "/fixture-private-guide", pageId: "", mode: "prefix", auth: "password",
+        password: "isolated-test-password",
+        expectedProtectedRoutesSha: accessBefore.sourceVersion.protectedRoutesSha,
+      }),
+    });
+    assert.equal(accessSave.status, 200, await accessSave.text());
+    const accessDraft = await adminPayload(accessEndpoint);
+    const accessRule = accessDraft.protectedRoutes.find((rule) => rule.path === "/fixture-private-guide");
+    assert.equal(accessRule?.auth, "password");
+    assert.equal(Object.hasOwn(accessRule, "token"), false);
+    assert.notEqual(accessDraft.sourceVersion.protectedRoutesSha, accessBefore.sourceVersion.protectedRoutesSha);
+
     const start = Date.now() + 2_500, end = start + 2_000;
     const notice = { id: "fixture-notice", title: "Timed update", status: "published", bodyMdx: "Public only during the schedule.",
       startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString() };
@@ -136,6 +160,10 @@ async function main() {
     }
     assert.equal((await (await request("/api/site-announcement")).json()).announcement, null);
     await assertLive(old);
+    const accessReview = await adminPayload("/api/site-admin/publication-review");
+    const accessChange = accessReview.changes.find((change) => change.title === "Page access");
+    assert.ok(accessChange?.details.routes.includes("/fixture-private-guide"));
+    assert.doesNotMatch(JSON.stringify(accessChange), /"token"|isolated-test-password/);
     const next = fixture({ ...notice, title: "Not live", status: "draft" }, "Candidate content");
     const candidate = await prepareOverlayGeneration({ query, env, git: code, ...next, note: "fixture candidate" });
     await assertLive(old);
