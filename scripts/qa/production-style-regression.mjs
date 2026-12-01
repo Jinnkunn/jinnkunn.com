@@ -175,7 +175,7 @@ const LINK_STYLE_PROBES = [
   {
     route: "/news",
     name: "News inline link",
-    selector: 'a[href="https://icml.cc/Conferences/2026"].notion-link.link',
+    selector: '.news-entry__body a.notion-link.link[href]:not([data-link-style="icon"] > a)',
     icon: false,
   },
   {
