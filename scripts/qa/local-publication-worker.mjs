@@ -31,8 +31,11 @@ function run(command, args, env = localEnv) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed.`);
 }
 
-function fixture(announcement, text, passwordRule) {
-  const sources = { "filesystem/announcements.json": JSON.stringify({ version: 1, items: [announcement] }) };
+function fixture(announcement, text, { passwordRule, monochrome = false } = {}) {
+  const sources = {
+    "filesystem/announcements.json": JSON.stringify({ version: 1, items: announcement ? [announcement] : [] }),
+    "filesystem/site-config.json": JSON.stringify({ appearance: { monochrome: { enabled: monochrome, scope: "all-public" } } }),
+  };
   const policy = JSON.parse(fs.readFileSync(".open-next/assets/__static/protected-routes-policy.json", "utf8"));
   if (passwordRule) {
     sources[PAGE_ACCESS_SOURCE] = JSON.stringify([passwordRule]);
@@ -222,7 +225,7 @@ async function main() {
       body: new URLSearchParams({ next: returnPath, rid: savedRule.id, password }),
     });
     assert.equal((await submitPassword(guidePassword)).headers.has("set-cookie"), false, "Draft rules cannot unlock a published page.");
-    const protectedPublication = fixture(notice, "Protected guide publication", savedRule);
+    const protectedPublication = fixture(null, "Protected guide publication", { passwordRule: savedRule });
     const protectedCandidate = await prepareOverlayGeneration({ query, env, git: code, ...protectedPublication, note: "fixture password-only publication" });
     await switchOverlayPointer({ query, env, workerVersionId, expectedId: previous.id, nextId: protectedCandidate.id });
 
@@ -237,6 +240,7 @@ async function main() {
     const promptHtml = await promptResponse.text();
     assert.match(promptHtml, /Password required/);
     assert.match(promptHtml, /<input[^>]*type="password"/);
+    assert.doesNotMatch(promptHtml, /data-announcement-active="true"|data-monochrome-mode="true"|Shigatse · Gyirong/);
     assert.ok(!promptHtml.includes(savedRule.token));
     assert.ok(!promptHtml.includes(privateGuide));
     const wrong = await submitPassword("wrong-fixture-password");
@@ -261,7 +265,21 @@ async function main() {
     assert.equal((await request(returnPath, true, { rsc: "1" })).status, 409);
     assert.equal((await request(privatePasswordShellPath(guidePath), true, { cookie: browserCookie })).status, 404);
     assert.equal((await request(returnPath)).status, 302);
-    console.log("Local Worker QA passed: versioned HTML/assets/search, rollback, calendar, announcements, and passwords published independently of the Worker build.");
+
+    const themedPublication = fixture({
+      id: "fixture-published-presentation", title: "Published test announcement", status: "published",
+      scope: "all-public", bodyMdx: "Presentation updated without a Worker release.",
+    }, "Published appearance", { passwordRule: savedRule, monochrome: true });
+    const themedCandidate = await prepareOverlayGeneration({ query, env, git: code, ...themedPublication, note: "fixture appearance update" });
+    await switchOverlayPointer({ query, env, workerVersionId, expectedId: protectedCandidate.id, nextId: themedCandidate.id });
+    const themedPrompt = await (await request(`${prompt.pathname}${prompt.search}`)).text();
+    assert.match(themedPrompt, /data-monochrome-mode="true"/);
+    assert.match(themedPrompt, /data-announcement-active="true"/);
+    assert.match(themedPrompt, /Published test announcement/);
+    await switchOverlayPointer({ query, env, workerVersionId, expectedId: themedCandidate.id, nextId: protectedCandidate.id });
+    const freshPrompt = await (await request(`${prompt.pathname}${prompt.search}`)).text();
+    assert.doesNotMatch(freshPrompt, /data-announcement-active="true"|data-monochrome-mode="true"|Published test announcement/);
+    console.log("Local Worker QA passed: versioned HTML/assets/search, rollback, calendar, announcements, and password pages reflecting current published presentation settings.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });

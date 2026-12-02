@@ -69,10 +69,12 @@ test("announcements remain editable content, independent of appearance configura
   assert.ok(["home", "all-public"].includes(monochrome.scope));
 });
 
-test("an explicitly empty announcement document does not revive the legacy notice", () => {
-  const document = normalizeAnnouncementsDocument({ version: 1, items: [] });
-  assert.deepEqual(document.items, []);
-  assert.equal(getActiveAnnouncement(document), null);
+test("missing, malformed, and empty announcement documents have no active notice", () => {
+  for (const input of [null, {}, { version: 1, items: [] }]) {
+    const document = normalizeAnnouncementsDocument(input);
+    assert.deepEqual(document.items, []);
+    assert.equal(getActiveAnnouncement(document), null);
+  }
 });
 
 test("monochrome appearance has its own independent schedule", () => {

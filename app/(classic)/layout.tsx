@@ -6,10 +6,9 @@ import NotionBlockBehavior from "@/components/notion-block-behavior";
 import ViewportCssVars from "@/components/viewport-css-vars";
 import { announcementFrameData, SiteAnnouncement } from "@/components/site-announcement";
 import { MonochromeSchedule, ScheduledSiteAnnouncement } from "@/components/site-presentation-schedule";
-import { getAnnouncementsDocument } from "@/lib/announcements";
 import { getActiveMonochromeAppearance } from "@/lib/appearance";
+import { getClassicPresentation } from "@/lib/server/classic-presentation";
 import { getAnnouncementSchedule } from "@/lib/shared/announcements";
-import { getSiteConfig } from "@/lib/site-config";
 
 // Route-scoped global CSS for the classic (1:1) version.
 // Next.js v16 no longer reliably applies `head.tsx` link tags in route groups,
@@ -40,9 +39,9 @@ export default async function ClassicLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const config = getSiteConfig();
-  const { announcement, refreshAt } = getAnnouncementSchedule(getAnnouncementsDocument());
-  const monochrome = getActiveMonochromeAppearance(config.appearance.monochrome);
+  const { announcements, monochrome: monochromeSettings } = await getClassicPresentation();
+  const { announcement, refreshAt } = getAnnouncementSchedule(announcements);
+  const monochrome = getActiveMonochromeAppearance(monochromeSettings);
   return (
     <>
       <div
@@ -63,7 +62,7 @@ export default async function ClassicLayout({
         {refreshAt !== null ? <ScheduledSiteAnnouncement initial={announcement ? announcementFrameData(announcement) : null} refreshAt={refreshAt}>
           {announcement ? <SiteAnnouncement announcement={announcement} /> : null}
         </ScheduledSiteAnnouncement> : announcement ? <SiteAnnouncement announcement={announcement} /> : null}
-        {config.appearance.monochrome.enabled && (config.appearance.monochrome.startsAt || config.appearance.monochrome.endsAt) ? <MonochromeSchedule config={config.appearance.monochrome} /> : null}
+        {monochromeSettings.enabled && (monochromeSettings.startsAt || monochromeSettings.endsAt) ? <MonochromeSchedule config={monochromeSettings} /> : null}
         <div id="content-wrapper" className="super-content-wrapper">
           {children}
         </div>
