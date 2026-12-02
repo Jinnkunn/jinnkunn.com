@@ -141,24 +141,30 @@ async function checkStaticRoute({
   protected: isProtected = false,
 }) {
   const url = `${origin}${path}`;
-  const res = await fetch(url, {
-    redirect: "manual",
-    cache: "no-store",
-    headers: { cookie },
-  });
-  const text = await res.text();
+  const options = { redirect: "manual", cache: "no-store", headers: { cookie } };
+  const res = await fetch(url, options);
+  let page = res;
+  if (isProtected && res.status === 302) {
+    await res.body?.cancel();
+    const prompt = new URL(res.headers.get("location") || "", url);
+    assert(prompt.origin === new URL(url).origin && prompt.pathname === "/auth" && prompt.searchParams.get("next") === path,
+      "protected route did not redirect to its password prompt", { path, status: res.status });
+    page = await fetch(prompt, options);
+  }
+  const text = await page.text();
   const staticShell = res.headers.get("x-static-shell") || "";
   const staticPath = res.headers.get("x-static-shell-path") || "";
   console.log(
-    `[staging-authenticated-qa] ${path}: ${res.status} x-static-shell=${staticShell} ${staticPath}`,
+    `[staging-authenticated-qa] ${path}: ${res.status}${page === res ? "" : ` → ${page.status}`} x-static-shell=${staticShell} ${staticPath}`,
   );
-  assert(res.status === 200, "route returned wrong status", { path, status: res.status });
+  assert(page.status === 200, "route returned wrong status", { path, status: page.status });
   if (isProtected) {
-    assert(staticShell !== "1", "protected route bypassed middleware via static shell", {
+    assert(staticShell !== "1" && page.headers.get("x-static-shell") !== "1", "protected route bypassed access checks via static shell", {
       path,
       staticShell,
       staticPath,
     });
+    assert(/<input\b[^>]*\btype="password"/.test(text), "protected route is missing its password input", { path });
   }
   if (contains) {
     assert(text.includes(contains), "route content check failed", { path, contains });
