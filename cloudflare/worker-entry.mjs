@@ -8,7 +8,7 @@ import {
   pickStaticProtectedRule,
 } from "./static-shell-protection.mjs";
 import { handleMobileSummaryRequest } from "./mobile-summary-direct.mjs";
-import { workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
+import { privatePasswordShellPath, workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
 import { withBaselineSecurityHeaders } from "../lib/shared/security-headers.mjs";
 import {
   isInternalStaticAssetPath,
@@ -40,6 +40,7 @@ let staticProtectionPolicyLoadedAt = 0;
 let staticOverlayManifest = null;
 let staticOverlayManifestLoadedAt = 0;
 const STATIC_OVERLAY_MANIFEST_TTL_MS = 5_000;
+const RSC_VARY = "RSC, Next-Router-Prefetch, Next-Router-State-Tree";
 
 function staticOverlayEnabled(env) {
   return String(env?.STATIC_SHELL_OVERLAY || "") === "1";
@@ -186,13 +187,30 @@ function overlayShellResponse(request, overlay, protectedRoute) {
     "x-static-shell-path": overlay.asset_path,
     "x-static-overlay": "1",
     "x-publication-snapshot": overlay.publication_sha,
-    vary: "RSC, Next-Router-Prefetch, Next-Router-State-Tree",
+    vary: RSC_VARY,
+  } });
+}
+
+function requireDocumentNavigation() {
+  return new Response(null, { status: 409, headers: { "cache-control": "no-store", vary: RSC_VARY } });
+}
+
+function redirectToPasswordPrompt(request, ruleId) {
+  const url = new URL(request.url);
+  const next = url.pathname + url.search;
+  url.pathname = "/auth";
+  url.search = "";
+  url.searchParams.set("next", next);
+  url.searchParams.set("rid", ruleId);
+  return new Response(null, { status: 302, headers: {
+    location: url.toString(), "cache-control": "private, no-store", vary: RSC_VARY,
   } });
 }
 
 async function tryServeVersionedShell(request, env, key, pathname) {
   if (shouldBypassStatic(pathname)) return null;
   const [html, index, raw] = staticAssetPathForRoute(pathname);
+  const passwordAsset = privatePasswordShellPath(pathname);
   // One statement pins policy, route HTML, and bundled compatibility to the
   // same generation, even if a publication activates during this request.
   const row = await staticOverlayDb(env).prepare(`SELECT route.asset_path, route.body, route.content_type, route.content_sha,
@@ -201,13 +219,20 @@ async function tryServeVersionedShell(request, env, key, pathname) {
     FROM static_shell_overlay_active a
     LEFT JOIN static_shell_overlay_versions policy ON policy.snapshot_id = a.snapshot_id AND policy.asset_path = ?
     LEFT JOIN static_shell_overlay_versions status ON status.snapshot_id = a.snapshot_id AND status.asset_path = '/__static/content-overlay-status.json'
-    LEFT JOIN static_shell_overlay_versions route ON route.snapshot_id = a.snapshot_id AND route.asset_path IN (?, ?, ?)
-    WHERE a.worker_version_id = ? ORDER BY CASE route.asset_path WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END LIMIT 1`)
-    .bind(STATIC_POLICY_PATH, html, index, raw, key, html, index).first();
+    LEFT JOIN static_shell_overlay_versions route ON route.snapshot_id = a.snapshot_id AND route.asset_path IN (?, ?, ?, ?)
+    WHERE a.worker_version_id = ? ORDER BY CASE route.asset_path WHEN ? THEN 0 WHEN ? THEN 1 WHEN ? THEN 2 ELSE 3 END LIMIT 1`)
+    .bind(STATIC_POLICY_PATH, html, index, raw, passwordAsset, key, passwordAsset, html, index).first();
   const policy = row?.policy ? JSON.parse(row.policy) : null;
   if (!Array.isArray(policy?.rules) || !/^[a-f0-9]{64}$/.test(row.publication_sha)) throw new Error("Active publication is unavailable.");
   const rule = pickStaticProtectedRule(pathname, policy);
-  if (rule && !await isStaticProtectionSatisfied(rule, request.headers.get("cookie") || "", parseCookieHeader, resolveProtectedRouteSecret(env))) {
+  if (row.asset_path === passwordAsset && rule?.auth !== "password") throw new Error("Protected publication is unavailable.");
+  if (rule?.auth === "password") {
+    // Versioned password pages use document navigation so the challenge and
+    // the protected HTML never enter the client router's prefetch cache.
+    if (isRscRequest(request)) return requireDocumentNavigation();
+    const unlocked = await isStaticProtectionSatisfied(rule, request.headers.get("cookie") || "", parseCookieHeader, resolveProtectedRouteSecret(env));
+    if (!unlocked) return redirectToPasswordPrompt(request, rule.id);
+  } else if (rule) {
     const bundled = await loadBundledProtectionPolicy(request, env);
     const bundledRule = bundled && pickStaticProtectedRule(pathname, bundled);
     if (bundledRule?.id === rule.id && bundledRule.auth === rule.auth && bundledRule.token === rule.token) return null;
@@ -226,7 +251,7 @@ async function tryServeVersionedShell(request, env, key, pathname) {
     if (row.bundled_build) return null;
     // A content-only publication has no corresponding runtime RSC tree.
     // A non-RSC response makes Next fall back to a fresh document navigation.
-    return new Response(null, { status: 409, headers: { "cache-control": "no-store", vary: "RSC, Next-Router-Prefetch, Next-Router-State-Tree" } });
+    return requireDocumentNavigation();
   }
   return overlayShellResponse(request, row, Boolean(rule));
 }
@@ -255,7 +280,7 @@ async function tryServeStaticShell(request, env) {
       headers.set("x-static-shell-path", assetPath);
       headers.set("x-static-overlay", "1");
       // The same URL yields HTML here and an RSC payload from OpenNext.
-      headers.set("vary", "RSC, Next-Router-Prefetch, Next-Router-State-Tree");
+      headers.set("vary", RSC_VARY);
       return new Response(request.method === "HEAD" ? null : overlay.body, {
         status: 200,
         headers,
@@ -268,7 +293,7 @@ async function tryServeStaticShell(request, env) {
     const headers = new Headers(res.headers);
     headers.set("x-static-shell", "1");
     headers.set("x-static-shell-path", assetPath);
-    headers.set("vary", "RSC, Next-Router-Prefetch, Next-Router-State-Tree");
+    headers.set("vary", RSC_VARY);
     return new Response(request.method === "HEAD" ? null : res.body, {
       status: res.status,
       statusText: res.statusText,

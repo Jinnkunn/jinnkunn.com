@@ -1,5 +1,10 @@
 export const VERSIONED_OVERLAY_TAG = "overlay=versioned";
 export const STATIC_POLICY_PATH = "/__static/protected-routes-policy.json";
+export const PRIVATE_PASSWORD_SHELL_PREFIX = "/__admin/password-pages";
+
+export function privatePasswordShellPath(pathname: string) {
+  return `${PRIVATE_PASSWORD_SHELL_PREFIX}${pathname}.html`;
+}
 
 export function versionedOverlay(message: unknown) {
   return String(message || "").split(/\s+/).includes(VERSIONED_OVERLAY_TAG);

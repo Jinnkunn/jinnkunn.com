@@ -13,7 +13,8 @@ import { effectiveCodeSha } from "../_lib/deploy-metadata.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
 import { d1DatabaseIdForEnv } from "../_lib/wrangler-d1.mjs";
 import { verifyOverlayContent, verifyStaticAssetResponses } from "../_lib/overlay-serving-verification.mjs";
-import { activeOverlayTable, versionedOverlay } from "../../lib/shared/static-release.ts";
+import { activeOverlayTable, PRIVATE_PASSWORD_SHELL_PREFIX, STATIC_POLICY_PATH, versionedOverlay } from "../../lib/shared/static-release.ts";
+import { listPasswordShellFiles } from "../build/export-static-shell-assets.mjs";
 import { activateVerifiedOverlay, prepareOverlayGeneration, readOverlayPointer, switchOverlayPointer, validateOverlayCandidate } from "../_lib/versioned-overlay.mjs";
 import { materializePublicationSnapshot, readPublicationSnapshot, validatePublishedSnapshot } from "../_lib/publication-snapshot-files.mjs";
 import { assertPublicationReady } from "../../lib/shared/publication-validation.ts";
@@ -1490,6 +1491,12 @@ let heldReleaseLock = null;
 async function buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId, bundledBuild = false }) {
   const shellFiles = walkStaticOverlayFiles(staticRootFor(releaseRoot));
   if (shellFiles.length === 0) throw new Error("No static shell files found to publish.");
+  if (targetWorker.overlayKey) {
+    const policyFile = shellFiles.find((file) => file.assetPath === STATIC_POLICY_PATH);
+    if (!policyFile) throw new Error("Missing exported protection policy.");
+    const policy = JSON.parse(fs.readFileSync(policyFile.abs, "utf8"));
+    shellFiles.push(...listPasswordShellFiles(releaseRoot, policy));
+  }
   const nextStaticFiles = collectReferencedNextStaticFiles({ files: shellFiles, root: releaseRoot });
   const files = [...shellFiles, ...nextStaticFiles].sort((a, b) => a.assetPath.localeCompare(b.assetPath));
   const snapshotSha = overlaySnapshot(files);
@@ -1579,6 +1586,10 @@ export function assertPackagedReleaseAssets({ releaseRoot = ROOT, shellFiles = w
     const bundled = file.assetPath.startsWith("/_next/static/")
       ? path.join(assetsRoot, "_next", decodeNextStaticAssetPath(file.assetPath))
       : path.join(assetsRoot, file.assetPath);
+    if (file.assetPath.startsWith(`${PRIVATE_PASSWORD_SHELL_PREFIX}/`)) {
+      if (fs.existsSync(bundled)) throw new Error(`Private password page was bundled as a public asset: ${file.assetPath}`);
+      continue;
+    }
     if (!fs.existsSync(bundled) || !fs.readFileSync(bundled).equals(fs.readFileSync(file.abs))) {
       throw new Error(`Worker artifact does not contain the verified release asset: ${file.assetPath}`);
     }

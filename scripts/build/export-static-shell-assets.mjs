@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { pickStaticProtectedRule } from "../../cloudflare/static-shell-protection.mjs";
 import { BASELINE_SECURITY_HEADERS } from "../../lib/shared/security-headers.mjs";
+import { privatePasswordShellPath } from "../../lib/shared/static-release.ts";
 
 const cwd = process.cwd();
 const appHtmlRoot = path.join(cwd, ".next", "server", "app");
@@ -83,6 +84,26 @@ function routeFromRelHtml(relHtmlPath) {
   return `/${rel.slice(0, -".html".length)}`;
 }
 
+function* prerenderedPages(appRoot) {
+  for (const abs of walkHtmlFiles(appRoot)) {
+    const rel = path.relative(appRoot, abs).replace(/\\/g, "/");
+    if (!rel || rel.startsWith("_")) continue;
+    const route = routeFromRelHtml(rel);
+    if (route) yield { abs, rel, route };
+  }
+}
+
+// Store these documents only in the private part of a versioned publication.
+export function listPasswordShellFiles(root, policy) {
+  const files = new Map();
+  for (const { abs, rel, route } of prerenderedPages(path.join(root, ".next/server/app"))) {
+    if (pickStaticProtectedRule(route, policy)?.auth !== "password") continue;
+    if (files.has(route) && rel !== `${route.slice(1)}.html`) continue;
+    files.set(route, { abs, assetPath: privatePasswordShellPath(route), contentType: "text/html; charset=utf-8" });
+  }
+  return [...files.values()];
+}
+
 function ensureCleanDir(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -157,16 +178,10 @@ function main() {
   ensureCleanDir(outRoot);
 
   const policy = buildProtectedPolicy();
-  const htmlFiles = walkHtmlFiles(appHtmlRoot);
   const routes = [];
   const skippedProtected = [];
 
-  for (const src of htmlFiles) {
-    const rel = path.relative(appHtmlRoot, src);
-    if (!rel || rel.startsWith("_")) continue;
-    const route = routeFromRelHtml(rel);
-    if (!route) continue;
-
+  for (const { abs: src, rel, route } of prerenderedPages(appHtmlRoot)) {
     // Defence in depth alongside `run_worker_first`: a protected route's
     // prerendered HTML must never exist as a deployable asset at all. Matching
     // uses the same resolver the Worker runs, so the two cannot drift.

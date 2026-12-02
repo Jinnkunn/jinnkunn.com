@@ -27,9 +27,11 @@ function normalizeRoute(x: unknown): ProtectedRoute | null {
 
 export function getProtectedRoutes(): ProtectedRoute[] {
   const data = readContentJsonWithStat("protected-routes.json");
-  const parsed = data?.parsed ?? filesystemProtectedRoutes ?? generatedProtectedRoutes;
+  return parseProtectedRoutes(data?.parsed ?? filesystemProtectedRoutes ?? generatedProtectedRoutes);
+}
 
-  return Array.isArray(parsed)
-    ? parsed.map(normalizeRoute).filter((x): x is ProtectedRoute => Boolean(x))
+export function parseProtectedRoutes(value: unknown): ProtectedRoute[] {
+  return Array.isArray(value)
+    ? value.map(normalizeRoute).filter((x): x is ProtectedRoute => Boolean(x))
     : [];
 }
