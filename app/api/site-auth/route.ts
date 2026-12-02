@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
-import { getProtectedRoutes } from "@/lib/protected-routes";
-import type { ProtectedRoute } from "@/lib/shared/protected-route";
+import { getProtectedRoutes, parseProtectedRoutes } from "@/lib/protected-routes";
+import { loadPublishedSource, publicationStoreContext } from "@/lib/server/active-publication";
+import { PAGE_ACCESS_SOURCE, protectedRouteReturnPath, type ProtectedRoute } from "@/lib/shared/protected-route";
 import { getFormString, readFormBody } from "@/lib/server/validate";
 import { verifyProtectedRoutePassword } from "@/lib/server/protected-route-password";
 import { computeProtectedRouteCookie } from "@/lib/shared/protected-route-cookie";
@@ -17,13 +18,13 @@ function resolveProtectedRouteSecret(): string {
   );
 }
 
-function normalizeNextPath(p: unknown): string {
-  const raw = String(p ?? "").trim();
-  if (!raw) return "/";
-  if (!raw.startsWith("/")) return "/";
-  if (raw.startsWith("//")) return "/";
-  return raw;
+async function readPasswordRules() {
+  if (!publicationStoreContext()?.overlayKey) return getProtectedRoutes();
+  const { source } = await loadPublishedSource(PAGE_ACCESS_SOURCE);
+  return parseProtectedRoutes(source === null ? null : JSON.parse(source));
 }
+
+const redirectOptions = { status: 302, headers: { "cache-control": "private, no-store" } };
 
 function redirectToAuth(
   req: Request,
@@ -35,17 +36,22 @@ function redirectToAuth(
   url.searchParams.set("next", next);
   if (rid) url.searchParams.set("rid", rid);
   if (error) url.searchParams.set("error", error);
-  return NextResponse.redirect(url, { status: 302 });
+  return NextResponse.redirect(url, redirectOptions);
 }
 
 export async function POST(req: Request) {
   const form = await readFormBody(req);
   const f = form ?? new FormData();
-  const next = normalizeNextPath(getFormString(f, "next", { maxLen: 2048 }));
+  const next = protectedRouteReturnPath(getFormString(f, "next", { maxLen: 2048 }));
   const rid = getFormString(f, "rid", { maxLen: 128 });
   const password = getFormString(f, "password", { trim: false, maxLen: 2048 });
 
-  const routes: ProtectedRoute[] = getProtectedRoutes();
+  let routes: ProtectedRoute[];
+  try {
+    routes = await readPasswordRules();
+  } catch {
+    return redirectToAuth(req, { next, rid, error: "unavailable" });
+  }
   const route = routes.find((r) => r.id === rid);
   if (!route) return redirectToAuth(req, { next, rid, error: "1" });
 
@@ -68,10 +74,10 @@ export async function POST(req: Request) {
   const cookieValue = await computeProtectedRouteCookie(route.id, cookieSecret);
   if (!cookieValue) {
     // No secret configured: refuse to issue a cookie rather than fail open.
-    return redirectToAuth(req, { next, rid, error: "2" });
+    return redirectToAuth(req, { next, rid, error: "unavailable" });
   }
 
-  const res = NextResponse.redirect(new URL(next, req.url), { status: 302 });
+  const res = NextResponse.redirect(new URL(next, req.url), redirectOptions);
 
   const proto = req.headers.get("x-forwarded-proto") || "";
   const secure = proto.includes("https") || process.env.NODE_ENV === "production";

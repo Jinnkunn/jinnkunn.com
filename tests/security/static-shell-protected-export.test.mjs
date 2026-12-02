@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { pickStaticProtectedRule } from "../../cloudflare/static-shell-protection.mjs";
 import { isInternalStaticAssetPath } from "../../cloudflare/worker-entry-guards.mjs";
-import { publishableProtectedPolicy } from "../../scripts/build/export-static-shell-assets.mjs";
+import { privatePasswordShellPath } from "../../lib/shared/static-release.ts";
+import { listPasswordShellFiles, publishableProtectedPolicy } from "../../scripts/build/export-static-shell-assets.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -81,6 +83,22 @@ test("preview shells exclude both addresses of a protected page", () => {
   assert.equal(pickStaticProtectedRule("/guides/private", policy)?.id, "private-guide");
   assert.equal(pickStaticProtectedRule("/pages/guides/private", policy)?.id, "private-guide");
   assert.equal(pickStaticProtectedRule("/pages/guides/public", policy), null);
+});
+
+test("versioned publications collect password pages under private asset keys", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "jinnkunn-password-shells-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const page of ["resources.html", "pages/resources.html", "resources/notes.html", "news.html", "staff.html"]) {
+    const file = path.join(root, ".next/server/app", page);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, page);
+  }
+  const files = listPasswordShellFiles(root, { rules: [
+    { id: "resources", path: "/resources", auth: "password", mode: "prefix" },
+    { id: "staff", path: "/staff", auth: "github", mode: "exact" },
+  ] });
+  assert.deepEqual(files.map((file) => file.assetPath).sort(),
+    ["/pages/resources", "/resources", "/resources/notes"].map(privatePasswordShellPath).sort());
 });
 
 test("the internal /__static key space is not addressable from outside", () => {

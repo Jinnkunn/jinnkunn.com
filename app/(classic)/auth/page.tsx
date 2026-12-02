@@ -3,22 +3,15 @@ import { SpecialStatePage } from "@/components/special-state-page";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { StatusNotice } from "@/components/ui/status-notice";
+import { protectedRouteReturnPath } from "@/lib/shared/protected-route";
 
 export const metadata: Metadata = {
   title: "Protected",
   description: "Password required",
+  robots: { index: false, follow: false },
 };
 
 export const dynamic = "force-dynamic";
-
-function normalizeNextPath(p: string | null): string {
-  const raw = String(p || "").trim();
-  if (!raw) return "/";
-  if (!raw.startsWith("/")) return "/";
-  // Basic hardening: keep it a path, not a full URL.
-  if (raw.startsWith("//")) return "/";
-  return raw;
-}
 
 export default async function AuthPage({
   searchParams,
@@ -26,7 +19,7 @@ export default async function AuthPage({
   searchParams: Promise<{ next?: string; rid?: string; error?: string }>;
 }) {
   const sp = await searchParams;
-  const nextPath = normalizeNextPath(sp.next ?? null);
+  const nextPath = protectedRouteReturnPath(sp.next);
   const rid = String(sp.rid ?? "").trim();
   const error = String(sp.error ?? "").trim();
 
@@ -49,7 +42,9 @@ export default async function AuthPage({
     >
       {error ? (
         <StatusNotice tone="danger">
-          Incorrect password. Please try again.
+          {error === "unavailable"
+            ? "Password verification is temporarily unavailable. Please try again."
+            : "Incorrect password. Please try again."}
         </StatusNotice>
       ) : null}
 

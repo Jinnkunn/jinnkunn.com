@@ -137,7 +137,9 @@ export function SiteAdminPageAccess({ href, disabled, onSaved }: {
               {saving ? "Saving…" : auth === "public" && rule ? "Remove protection" : "Save access"}
             </Button>
           </div>
-          <p className={styles.editorHint}>Access changes take effect after publication and a Worker release.</p>
+          <p className={styles.editorHint}>{auth === "github"
+            ? "GitHub sign-in changes take effect after publication and a Worker release."
+            : "Access changes take effect after publication."}</p>
         </form>
       ) : null}
     </section>

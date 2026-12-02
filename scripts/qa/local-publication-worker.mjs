@@ -7,8 +7,10 @@ import path from "node:path";
 import { Log, LogLevel, Miniflare } from "miniflare";
 import { toContentDocumentPath } from "@jinnkunn/document-repository/path";
 import { PUBLICATION_BASELINE_PATH, publicationSearchSnapshot, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
+import { PAGE_ACCESS_SOURCE } from "../../lib/shared/protected-route.ts";
 import { BASELINE_SECURITY_HEADERS } from "../../lib/shared/security-headers.mjs";
-import { STATIC_POLICY_PATH } from "../../lib/shared/static-release.ts";
+import { privatePasswordShellPath, STATIC_POLICY_PATH } from "../../lib/shared/static-release.ts";
+import { publishableProtectedPolicy } from "../build/export-static-shell-assets.mjs";
 import { activateVerifiedOverlay, prepareOverlayGeneration, switchOverlayPointer, validateOverlayCandidate } from "../_lib/versioned-overlay.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
 import { assertPackagedReleaseAssets } from "../content/publish-content.mjs";
@@ -19,6 +21,9 @@ const origin = "https://staging.publication-fixture.test";
 const code = { sha: "a".repeat(40), branch: "main" };
 const workerVersionId = "fixture-worker";
 const env = "staging";
+const guidePath = "/fixture-private-guide";
+const guidePassword = "isolated-test-password";
+const privateGuide = "Private guide from the active publication";
 const localEnv = { ...process.env, SITE_ADMIN_STORAGE: "local", CONTENT_SYNC_MODE: "stubs", SKIP_SYNC: "0", WRANGLER_SEND_METRICS: "false" };
 
 function run(command, args, env = localEnv) {
@@ -26,17 +31,26 @@ function run(command, args, env = localEnv) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed.`);
 }
 
-function fixture(announcement, text) {
-  const baseline = publicationSnapshot({ "filesystem/announcements.json": JSON.stringify({ version: 1, items: [announcement] }) });
+function fixture(announcement, text, passwordRule) {
+  const sources = { "filesystem/announcements.json": JSON.stringify({ version: 1, items: [announcement] }) };
+  const policy = JSON.parse(fs.readFileSync(".open-next/assets/__static/protected-routes-policy.json", "utf8"));
+  if (passwordRule) {
+    sources[PAGE_ACCESS_SOURCE] = JSON.stringify([passwordRule]);
+    policy.rules.push(passwordRule);
+  }
+  const baseline = publicationSnapshot(sources);
   const index = [{ id: "fixture", routePath: "/news", title: text, kind: "page" }];
   const assetPath = `/_next/static/${text.toLowerCase().replace(/[^a-z]+/g, "-")}.js`;
   const rows = [
     ["/__static/index.html", `<h1>${text}</h1><script src="${assetPath}"></script>`, "text/html"],
     ["/__static/news.html", `<h1>${text}</h1>`, "text/html"],
     [assetPath, `/* ${text} */`, "text/javascript"],
-    [STATIC_POLICY_PATH, fs.readFileSync(".open-next/assets/__static/protected-routes-policy.json", "utf8"), "application/json"],
+    passwordRule
+      ? [privatePasswordShellPath(guidePath), `<h1>${privateGuide}</h1>`, "text/html"]
+      : [`/__static${guidePath}.html`, "<h1>Public guide before the rule is published</h1>", "text/html"],
+    [STATIC_POLICY_PATH, JSON.stringify(publishableProtectedPolicy(policy)), "application/json"],
     [PUBLICATION_BASELINE_PATH, JSON.stringify({ ...baseline, search: publicationSearchSnapshot(baseline, index) }), "application/json"],
-    ["/__static/content-overlay-status.json", JSON.stringify({ ok: true, env, workerCodeSha: code.sha, fileCount: 4,
+    ["/__static/content-overlay-status.json", JSON.stringify({ ok: true, env, workerCodeSha: code.sha, fileCount: 5,
       snapshotSha: "b".repeat(40), publicationSnapshotSha: baseline.sha, bundledBuild: false }), "application/json"],
   ].map(([asset_path, body, content_type]) => ({ asset_path, body, content_type, updated_at: Date.now(), content_sha: createHash("sha1").update(body).digest("hex") }));
   return { rows, baseline, assetPath, status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
@@ -122,14 +136,14 @@ async function main() {
       method: "POST",
       headers: { cookie: auth.cookie, origin, "content-type": "application/json" },
       body: JSON.stringify({
-        kind: "protected", path: "/fixture-private-guide", pageId: "", mode: "prefix", auth: "password",
-        password: "isolated-test-password",
+        kind: "protected", path: guidePath, pageId: "", mode: "prefix", auth: "password",
+        password: guidePassword,
         expectedProtectedRoutesSha: accessBefore.sourceVersion.protectedRoutesSha,
       }),
     });
     assert.equal(accessSave.status, 200, await accessSave.text());
     const accessDraft = await adminPayload(accessEndpoint);
-    const accessRule = accessDraft.protectedRoutes.find((rule) => rule.path === "/fixture-private-guide");
+    const accessRule = accessDraft.protectedRoutes.find((rule) => rule.path === guidePath);
     assert.equal(accessRule?.auth, "password");
     assert.equal(Object.hasOwn(accessRule, "token"), false);
     assert.notEqual(accessDraft.sourceVersion.protectedRoutesSha, accessBefore.sourceVersion.protectedRoutesSha);
@@ -162,7 +176,7 @@ async function main() {
     await assertLive(old);
     const accessReview = await adminPayload("/api/site-admin/publication-review");
     const accessChange = accessReview.changes.find((change) => change.title === "Page access");
-    assert.ok(accessChange?.details.routes.includes("/fixture-private-guide"));
+    assert.ok(accessChange?.details.routes.includes(guidePath));
     assert.doesNotMatch(JSON.stringify(accessChange), /"token"|isolated-test-password/);
     const next = fixture({ ...notice, title: "Not live", status: "draft" }, "Candidate content");
     const candidate = await prepareOverlayGeneration({ query, env, git: code, ...next, note: "fixture candidate" });
@@ -196,7 +210,58 @@ async function main() {
     assert.deepEqual(await liveReceipt(), { workerVersionId, snapshotSha: old.baseline.sha, verifiedAt: null });
     await record("verified-pair", workerVersionId, old.baseline.sha, recordedAt);
     assert.deepEqual(await liveReceipt(), { workerVersionId, snapshotSha: old.baseline.sha, verifiedAt: new Date(recordedAt).toISOString() });
-    console.log("Local Worker QA passed: real middleware, versioned HTML/assets/search, calendar GET/HEAD, rollback, and timed announcements.");
+
+    assert.match(await (await request(guidePath)).text(), /Public guide before the rule is published/);
+    const stored = await db.prepare("SELECT hex(body) AS body_hex FROM content_files WHERE rel_path = ?")
+      .bind(toContentDocumentPath(`content/${PAGE_ACCESS_SOURCE}`)).first();
+    const savedRule = JSON.parse(Buffer.from(stored.body_hex, "hex").toString("utf8")).find((rule) => rule.path === guidePath);
+    assert.ok(savedRule.token);
+    const returnPath = `${guidePath}?topic=teaching`;
+    const submitPassword = (password) => worker.dispatchFetch(`${origin}/api/site-auth`, {
+      method: "POST", redirect: "manual",
+      body: new URLSearchParams({ next: returnPath, rid: savedRule.id, password }),
+    });
+    assert.equal((await submitPassword(guidePassword)).headers.has("set-cookie"), false, "Draft rules cannot unlock a published page.");
+    const protectedPublication = fixture(notice, "Protected guide publication", savedRule);
+    const protectedCandidate = await prepareOverlayGeneration({ query, env, git: code, ...protectedPublication, note: "fixture password-only publication" });
+    await switchOverlayPointer({ query, env, workerVersionId, expectedId: previous.id, nextId: protectedCandidate.id });
+
+    const challenge = await request(returnPath);
+    assert.equal(challenge.status, 302);
+    assert.equal(challenge.headers.get("cache-control"), "private, no-store");
+    const prompt = new URL(challenge.headers.get("location"));
+    assert.equal(prompt.pathname, "/auth");
+    assert.equal(prompt.searchParams.get("next"), returnPath);
+    const promptResponse = await request(`${prompt.pathname}${prompt.search}`);
+    assert.equal(promptResponse.status, 200);
+    const promptHtml = await promptResponse.text();
+    assert.match(promptHtml, /Password required/);
+    assert.match(promptHtml, /<input[^>]*type="password"/);
+    assert.ok(!promptHtml.includes(savedRule.token));
+    assert.ok(!promptHtml.includes(privateGuide));
+    const wrong = await submitPassword("wrong-fixture-password");
+    assert.equal(wrong.headers.has("set-cookie"), false);
+    const retry = new URL(wrong.headers.get("location"));
+    assert.match(await (await request(`${retry.pathname}${retry.search}`)).text(), /Incorrect password/);
+
+    const unlock = await submitPassword(guidePassword);
+    assert.equal(unlock.status, 302);
+    const destination = new URL(unlock.headers.get("location"));
+    assert.equal(destination.origin, retry.origin);
+    assert.equal(destination.pathname + destination.search, returnPath);
+    const cookie = unlock.headers.get("set-cookie");
+    assert.match(cookie, /;\s*HttpOnly\b/i);
+    assert.match(cookie, /;\s*Secure\b/i);
+    const browserCookie = `${auth.cookie}; ${cookie.split(";", 1)[0]}`;
+    const unlocked = await request(returnPath, true, { cookie: browserCookie });
+    assert.equal(unlocked.status, 200);
+    assert.equal(unlocked.headers.get("cache-control"), "private, no-store");
+    assert.equal(unlocked.headers.get("x-publication-snapshot"), protectedPublication.baseline.sha);
+    assert.equal(await unlocked.text(), `<h1>${privateGuide}</h1>`);
+    assert.equal((await request(returnPath, true, { rsc: "1" })).status, 409);
+    assert.equal((await request(privatePasswordShellPath(guidePath), true, { cookie: browserCookie })).status, 404);
+    assert.equal((await request(returnPath)).status, 302);
+    console.log("Local Worker QA passed: versioned HTML/assets/search, rollback, calendar, announcements, and passwords published independently of the Worker build.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });

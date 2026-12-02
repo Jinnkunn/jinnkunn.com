@@ -13,7 +13,7 @@ export type PublicationChangeDetails = {
   siteWide: boolean;
 };
 
-export const PAGE_ACCESS_SOURCE = "filesystem/protected-routes.json";
+export { PAGE_ACCESS_SOURCE } from "./protected-route.ts";
 
 type AccessRule = {
   id: string;
