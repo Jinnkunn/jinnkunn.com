@@ -135,6 +135,11 @@ test("wrangler routes /__static/* through the Worker instead of the asset server
     "[assets] must set run_worker_first, or the asset server answers /__static/* before the Worker runs",
   );
   assert.match(runWorkerFirst[1], /"\/__static\/\*"/);
+  assert.match(
+    assetsBlock,
+    /^html_handling\s*=\s*"none"\s*$/m,
+    '[assets] must set html_handling = "none", or the asset server maps /foo to foo.html before the Worker runs',
+  );
 });
 
 test("password-protected routes stay out of the public sitemap and search index", () => {
