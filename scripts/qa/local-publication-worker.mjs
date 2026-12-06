@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Log, LogLevel, Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Log, LogLevel, Miniflare } from "miniflare";
 import { toContentDocumentPath } from "@jinnkunn/document-repository/path";
 import { PUBLICATION_BASELINE_PATH, publicationSearchSnapshot, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
 import { PAGE_ACCESS_SOURCE } from "../../lib/shared/protected-route.ts";
@@ -77,13 +77,17 @@ async function main() {
       NEXTAUTH_SECRET: "local-publication-fixture-not-a-real-secret", NEXTAUTH_URL: origin,
       SITE_WORKER_VERSION: { id: workerVersionId }, STAGING_GATE: "1", STATIC_SHELL_OVERLAY: "1",
     };
-    worker = new Miniflare({ modulesRoot: tmp, modules: [{ type: "ESModule", path: path.join(tmp, "worker-entry.js") }], compatibilityDate: "2026-04-22",
+    // wrangler 4.171 ships Miniflare 5, which takes a new options shape; keep
+    // the v4 shape here and convert it rather than tracking a beta schema.
+    worker = new Miniflare(convertV4MiniflareOptions({ modulesRoot: tmp, modules: [{ type: "ESModule", path: path.join(tmp, "worker-entry.js") }], compatibilityDate: "2026-04-22",
       compatibilityFlags: ["nodejs_compat"], host: "127.0.0.1", port: 0,
       log: new Log(LogLevel.WARN),
-      assets: { directory: path.join(root, ".open-next/assets"), binding: "ASSETS", routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true } },
+      // Mirror wrangler.toml [assets]: exact-path HTML only, no 404 fallback.
+      assets: { directory: path.join(root, ".open-next/assets"), binding: "ASSETS", routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true },
+        assetConfig: { html_handling: "none", not_found_handling: "none" } },
       bindings, d1Databases: { SITE_ADMIN_DB: "local-publication-fixture" }, cf: false,
       outboundService: () => new Response("External network is disabled for local publication QA", { status: 502 }),
-    });
+    }));
     const db = await worker.getD1Database("SITE_ADMIN_DB");
     for (const file of ["001_content_files.sql", "002_content_files_history.sql", "003_calendar_public.sql", "004_static_shell_overlays.sql",
       "007_calendar_observations.sql", "009_release_control_plane.sql", "010_static_shell_overlay_active.sql", "011_calendar_observation_revision.sql",
