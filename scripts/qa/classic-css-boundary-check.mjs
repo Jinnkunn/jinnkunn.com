@@ -4,6 +4,11 @@ import path from "node:path";
 const ROOT = process.cwd();
 const CLASSIC_LAYOUT = path.join(ROOT, "app", "(classic)", "layout.tsx");
 const CLASSIC_CSS = path.join(ROOT, "app", "(classic)", "classic.css");
+// Route-scoped sheets: imported by their own segment layout instead of the
+// classic layout, so other public pages do not load them.
+const ROUTE_SCOPED_CSS = [
+  { layout: path.join(ROOT, "app", "(classic)", "calendar", "layout.tsx"), file: "calendar.css" },
+];
 
 const EXPECTED_LAYOUT_IMPORTS = [
   "classic.css",
@@ -12,7 +17,6 @@ const EXPECTED_LAYOUT_IMPORTS = [
   "toc.css",
   "lightbox.css",
   "publications.css",
-  "calendar.css",
   "blog-index.css",
   "news.css",
   "teaching.css",
@@ -95,6 +99,14 @@ function main() {
     "announcement and monochrome CSS must stay after the regular classic CSS layers",
     { layoutImports },
   );
+
+  for (const { layout, file } of ROUTE_SCOPED_CSS) {
+    assert(!layoutImports.includes(file), `${file} is route-scoped; do not import it from the classic layout`);
+    assert(
+      read(layout).includes(`import "../${file}";`),
+      `${path.relative(ROOT, layout)} must import ../${file}`,
+    );
+  }
 
   console.log("[classic-css-boundary-check] passed");
 }
