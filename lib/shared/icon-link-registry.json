@@ -35,7 +35,7 @@
     "id": "dalhousie",
     "label": "Dalhousie",
     "route": "/",
-    "asset": "/web_image/dal-seal.svg",
+    "asset": "/web_image/dal-seal.png",
     "backgroundSize": "20px 20px",
     "matchers": [
       { "kind": "exact", "value": "https://dal.ca/" },
