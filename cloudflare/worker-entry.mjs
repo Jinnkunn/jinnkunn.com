@@ -11,6 +11,9 @@ import { handleMobileSummaryRequest } from "./mobile-summary-direct.mjs";
 import { privatePasswordShellPath, workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
 import { withBaselineSecurityHeaders } from "../lib/shared/security-headers.mjs";
 import {
+  edgeFeedCacheKey,
+  isEdgeCacheableFeedResponse,
+  isEdgeCachedFeedRequest,
   isInternalStaticAssetPath,
   isRscRequest,
   normalizePathname,
@@ -394,6 +397,55 @@ async function respondAtEdge(request, env) {
   return null;
 }
 
+/**
+ * Cache API key for a feed request, or `null` to render it uncached. Feeds are
+ * cached only for the versioned public publication: never behind the staging
+ * gate (an authenticated render must not be replayed to anonymous visitors)
+ * and never without an active publication snapshot to key on.
+ */
+async function feedCacheKeyFor(request, env) {
+  if (!isEdgeCachedFeedRequest(request)) return null;
+  if (String(env?.STAGING_GATE || "") === "1") return null;
+  const workerVersion = workerOverlayKey(env);
+  const db = staticOverlayDb(env);
+  if (!workerVersion || !db) return null;
+  try {
+    const row = await db.prepare(`SELECT json_extract(status.body, '$.publicationSnapshotSha') AS publication_sha
+      FROM static_shell_overlay_active a
+      JOIN static_shell_overlay_versions status
+        ON status.snapshot_id = a.snapshot_id AND status.asset_path = '/__static/content-overlay-status.json'
+      WHERE a.worker_version_id = ? LIMIT 1`).bind(workerVersion).first();
+    return edgeFeedCacheKey(request, { workerVersion, publicationSha: row?.publication_sha });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The single place the OpenNext runtime renders a request. Feed responses
+ * (see `feedCacheKeyFor`) are kept in the colo's Cache API and replayed on the
+ * next request; `x-edge-cache` says which one a response was.
+ */
+async function renderWithOpenNext(request, env, ctx) {
+  const feedKey = await feedCacheKeyFor(request, env);
+  const cache = feedKey ? globalThis.caches?.default : null;
+  const cacheRequest = cache ? new Request(feedKey, { method: "GET" }) : null;
+  if (cache) {
+    const hit = await cache.match(cacheRequest).catch(() => null);
+    if (hit) {
+      const response = new Response(hit.body, hit);
+      response.headers.set("x-edge-cache", "HIT");
+      return response;
+    }
+  }
+  const rendered = await openNextWorker.fetch(request, env, ctx);
+  if (!cache || !isEdgeCacheableFeedResponse(rendered)) return rendered;
+  const response = new Response(rendered.body, rendered);
+  response.headers.set("x-edge-cache", "MISS");
+  ctx?.waitUntil?.(cache.put(cacheRequest, response.clone()).catch(() => {}));
+  return response;
+}
+
 const worker = {
   async fetch(request, env, ctx) {
     const edgeResponse = await respondAtEdge(request, env);
@@ -403,7 +455,7 @@ const worker = {
     // X-Frame-Options/Permissions-Policy. Every edge response leaves through
     // this one exit, which adds whichever baseline headers are missing.
     if (edgeResponse) return withBaselineSecurityHeaders(edgeResponse);
-    return openNextWorker.fetch(request, env, ctx);
+    return renderWithOpenNext(request, env, ctx);
   },
 };
 

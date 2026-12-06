@@ -61,9 +61,11 @@ test("Worker, Next config, and asset _headers share one baseline list", async ()
 
   // Every response the Worker builds itself (static shells, D1 overlays, edge
   // 404/503s) leaves through a single hardened exit before OpenNext is tried.
+  // OpenNext output (and its edge-cached feeds) already carries next.config
+  // headers, and it is rendered from exactly one call site.
   assert.match(
     worker,
-    /const edgeResponse = await respondAtEdge\(request, env\);[\s\S]*?if \(edgeResponse\) return withBaselineSecurityHeaders\(edgeResponse\);\s*return openNextWorker\.fetch\(request, env, ctx\);/,
+    /const edgeResponse = await respondAtEdge\(request, env\);[\s\S]*?if \(edgeResponse\) return withBaselineSecurityHeaders\(edgeResponse\);\s*return renderWithOpenNext\(request, env, ctx\);/,
   );
   assert.equal(worker.match(/openNextWorker\.fetch\(/g)?.length, 1);
 
