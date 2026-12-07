@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { pickStaticProtectedRule } from "../../cloudflare/static-shell-protection.mjs";
 import { BASELINE_SECURITY_HEADERS } from "../../lib/shared/security-headers.mjs";
+import { staticAssetCacheHeadersFile } from "../../lib/shared/static-asset-cache.mjs";
 import { privatePasswordShellPath } from "../../lib/shared/static-release.ts";
 
 const cwd = process.cwd();
@@ -24,26 +25,10 @@ const headersPath = path.join(assetsRoot, "_headers");
 //
 // Every rule that matches a path contributes its headers, so the baseline set
 // lives only in `/*`: repeating `X-Content-Type-Options` in the specific rules
-// sent it twice on every `/_next/static` and `/assets` response.
-const STATIC_CACHE = "public, max-age=604800, stale-while-revalidate=86400";
-const ASSET_HEADERS = `/_next/static/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/assets/*
-  Cache-Control: ${STATIC_CACHE}
-
-/fonts/*
-  Cache-Control: ${STATIC_CACHE}
-
-/favicon.ico
-  Cache-Control: ${STATIC_CACHE}
-
-/apple-touch-icon.png
-  Cache-Control: ${STATIC_CACHE}
-
-/apple-touch-icon-precomposed.png
-  Cache-Control: ${STATIC_CACHE}
-
+// sent it twice on every `/_next/static` and `/assets` response. The cache
+// rules come from lib/shared/static-asset-cache.mjs, which next.config.mjs
+// also reads, so the two cannot drift apart again.
+export const ASSET_HEADERS = `${staticAssetCacheHeadersFile()}
 /*
 ${BASELINE_SECURITY_HEADERS.map(([name, value]) => `  ${name}: ${value}`).join("\n")}
 `;

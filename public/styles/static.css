@@ -86,10 +86,6 @@ body {
   flex-grow: 1;
 }
 
-.super-content-wrapper.has-sidebar .super-content {
-  max-width: calc(100vw - var(--sidebar-width) - var(--scrollbar-width));
-}
-
 @supports (font: -apple-system-body) and (-webkit-appearance: none) {
   img[loading="lazy"] {
     clip-path: inset(0.6px);
@@ -100,10 +96,6 @@ code {
   /* Use monospace before Courier so font looks better on Android Chrome. */
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace,
     Courier;
-}
-
-.static-tweet {
-  margin: auto;
 }
 
 .color-default-light {
@@ -233,52 +225,6 @@ code {
   background-color: var(--color-bg-red);
 }
 
-.pill-default {
-  background: var(--color-pill-default);
-  color: var(--color-pill-text-default);
-}
-.pill-gray {
-  background: var(--color-pill-gray);
-  color: var(--color-pill-text-gray);
-}
-.pill-brown {
-  background: var(--color-pill-brown);
-  color: var(--color-pill-text-brown);
-}
-.pill-orange {
-  background: var(--color-pill-orange);
-  color: var(--color-pill-text-orange);
-}
-.pill-yellow {
-  background: var(--color-pill-yellow);
-  color: var(--color-pill-text-yellow);
-}
-.pill-green {
-  background: var(--color-pill-green);
-  color: var(--color-pill-text-green);
-}
-.pill-blue {
-  background: var(--color-pill-blue);
-  color: var(--color-pill-text-blue);
-}
-.pill-purple {
-  background: var(--color-pill-purple);
-  color: var(--color-pill-text-purple);
-}
-.pill-pink {
-  background: var(--color-pill-pink);
-  color: var(--color-pill-text-pink);
-}
-.pill-red {
-  background: var(--color-pill-red);
-  color: var(--color-pill-text-pink);
-}
-
 /************/
 /** MOBILE **/
 /************/
-@media (max-width: 860px) {
-  .super-content-wrapper.has-sidebar .super-content {
-    max-width: 100%;
-  }
-}

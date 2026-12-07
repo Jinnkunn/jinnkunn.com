@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import { GeistSans } from "geist/font/sans";
-import { GeistMono } from "geist/font/mono";
+import { GeistMono, GeistSans } from "./fonts";
 import { designViewportThemeColors } from "@/lib/design-system/tokens";
 import { getDesignThemeInitScript } from "@/lib/design-system/theme";
 import {
@@ -56,15 +55,19 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: getDesignThemeInitScript() }}
         />
         <Providers>{children}</Providers>
+        {/* `lazyOnload`: gtag.js is ~170 KB, the largest script on the page, and
+         * it was preloaded and run right after hydration. Loading it once the
+         * browser is idle keeps it off the critical path; gtag's dataLayer
+         * queue still records the page view when it arrives. */}
         {gaId ? (
           <>
             <Script
               src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(
                 gaId,
               )}`}
-              strategy="afterInteractive"
+              strategy="lazyOnload"
             />
-            <Script id="gtag-init" strategy="afterInteractive">
+            <Script id="gtag-init" strategy="lazyOnload">
               {gaInitScript}
             </Script>
           </>

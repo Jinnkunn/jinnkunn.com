@@ -4,6 +4,11 @@ import bundleAnalyzer from "@next/bundle-analyzer";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
 
 import { BASELINE_SECURITY_HEADERS } from "./lib/shared/security-headers.mjs";
+import {
+  PUBLIC_ASSET_CACHE,
+  STATIC_ASSET_CACHE_RULES,
+  toNextHeaderSource,
+} from "./lib/shared/static-asset-cache.mjs";
 
 // Gate the analyzer behind `ANALYZE=1 npm run build` so a normal build
 // stays fast and without HTML-report side effects. The analyzer emits
@@ -36,7 +41,12 @@ const nextConfig = {
   },
 
   images: {
-    formats: ["image/avif", "image/webp"],
+    // The Worker has no image optimizer binding: `/_next/image` ran the
+    // OpenNext runtime only to hand back the original bytes with no
+    // Cache-Control (the footer logo was re-downloaded on every page view).
+    // Local images are pre-sized in `public/`, and CDN media is resized by
+    // Cloudflare Image Transformations (`cdn-cgi/image`), so emit plain URLs.
+    unoptimized: true,
   },
 
   async redirects() {
@@ -96,12 +106,14 @@ const nextConfig = {
   },
 
   async headers() {
-    // Improve caching for static assets under /public.
-    // Use a conservative max-age since these files are not content-hashed.
-    const assetCache = "public, max-age=604800, stale-while-revalidate=86400";
-    // Content-hashed Next build assets under `/_next/static/**` can be held
-    // forever; the hash in the URL is the cache key.
-    const immutableCache = "public, max-age=31536000, immutable";
+    // Static asset caching comes from the same list that generates the
+    // Workers Assets `_headers` file (lib/shared/static-asset-cache.mjs). In
+    // production the asset server answers those paths before the Worker, so
+    // only `_headers` applies there; these rules cover `next dev`/`next start`.
+    const staticAssetCacheRules = STATIC_ASSET_CACHE_RULES.map(([pattern, value]) => ({
+      source: toNextHeaderSource(pattern),
+      headers: [{ key: "Cache-Control", value }],
+    }));
     // Baseline hardening applied to every response. Kept deliberately small:
     // a full CSP is enforced separately for /site-admin below, because the
     // public pages inline KaTeX/Prism styling that a strict policy would break.
@@ -134,29 +146,11 @@ const nextConfig = {
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
       },
+      ...staticAssetCacheRules,
       {
-        source: "/_next/static/:path*",
-        headers: [{ key: "Cache-Control", value: immutableCache }],
-      },
-      {
-        source: "/assets/:path*",
-        headers: [{ key: "Cache-Control", value: assetCache }],
-      },
-      {
-        source: "/fonts/:path*",
-        headers: [{ key: "Cache-Control", value: assetCache }],
-      },
-      {
-        source: "/styles/:path*",
-        headers: [{ key: "Cache-Control", value: assetCache }],
-      },
-      {
-        source: "/web_image/:path*",
-        headers: [{ key: "Cache-Control", value: assetCache }],
-      },
-      {
+        // Local dev only: in production Cloudflare answers `/cdn-cgi/*` itself.
         source: "/cdn-cgi/scripts/:path*",
-        headers: [{ key: "Cache-Control", value: assetCache }],
+        headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }],
       },
     ];
   },

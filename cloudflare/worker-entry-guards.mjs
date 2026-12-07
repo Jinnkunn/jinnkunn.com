@@ -50,3 +50,62 @@ export function isRscRequest(request) {
     return false;
   }
 }
+
+// Machine-readable endpoints that feed readers and crawlers poll. They render
+// the same bytes for every visitor and change only when a publication or a
+// Worker version is activated, but each request otherwise ran the OpenNext
+// runtime (~0.4 s for RSS) against the Workers Free CPU budget.
+export const RSS_FEED_PATHS = Object.freeze(["/rss.xml", "/blog/rss.xml"]);
+
+export const EDGE_CACHED_FEED_PATHS = Object.freeze([
+  ...RSS_FEED_PATHS,
+  "/sitemap.xml",
+  "/sitemap-pages.xml",
+  "/sitemap-blog.xml",
+  "/sitemap-publications.xml",
+  "/sitemap-teaching.xml",
+  "/llms.txt",
+]);
+
+const PUBLICATION_SHA = /^[a-f0-9]{64}$/;
+const WORKER_VERSION = /^[a-z0-9-]{1,80}$/i;
+
+export function isEdgeCachedFeedRequest(request) {
+  if (!request || String(request.method || "GET").toUpperCase() !== "GET") return false;
+  if (isRscRequest(request)) return false;
+  try {
+    return EDGE_CACHED_FEED_PATHS.includes(new URL(request.url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Cache API key for a feed, or `null` when it must not be cached. The Worker
+ * version and the active publication snapshot are part of the key, so a deploy
+ * or a content publication switches to a new entry instead of serving the old
+ * one until it expires. The query string is dropped so `?<random>` cannot
+ * force a fresh render on every request.
+ */
+export function edgeFeedCacheKey(request, { workerVersion, publicationSha } = {}) {
+  if (!isEdgeCachedFeedRequest(request)) return null;
+  if (!WORKER_VERSION.test(String(workerVersion || ""))) return null;
+  if (!PUBLICATION_SHA.test(String(publicationSha || ""))) return null;
+  const url = new URL(request.url);
+  return `${url.origin}/__edge-cache/feed/${workerVersion}/${publicationSha}${url.pathname}`;
+}
+
+/** Only a plain public 200, from the expected snapshot when supplied, is stored. */
+export function isEdgeCacheableFeedResponse(response, publicationSha) {
+  if (!response || response.status !== 200) return false;
+  const headers = response.headers;
+  if (!headers || typeof headers.get !== "function") return false;
+  if (publicationSha && headers.get("x-publication-snapshot") !== publicationSha) return false;
+  if (headers.get("set-cookie")) return false;
+  if (String(headers.get("vary") || "").trim() === "*") return false;
+  const cacheControl = String(headers.get("cache-control") || "").toLowerCase();
+  if (!/\bpublic\b/.test(cacheControl)) return false;
+  if (/\b(private|no-store|no-cache)\b/.test(cacheControl)) return false;
+  const maxAge = /\bmax-age=(\d+)/.exec(cacheControl);
+  return Boolean(maxAge && Number(maxAge[1]) > 0);
+}

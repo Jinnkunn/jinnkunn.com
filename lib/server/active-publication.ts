@@ -18,8 +18,7 @@ export function publicationStoreContext({ allowMissingRuntime = false } = {}) {
   return { db: env.SITE_ADMIN_DB, overlayKey: workerOverlayKey(env) };
 }
 
-export async function loadPublishedSnapshot() {
-  const context = publicationStoreContext();
+export async function loadPublishedSnapshot(context = publicationStoreContext()) {
   if (context) {
     const { db, overlayKey } = context;
     let row: { body: string } | null;

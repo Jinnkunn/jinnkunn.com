@@ -1,12 +1,11 @@
 {
   "source": ".next/server/app/(classic)/page_client-reference-manifest.js",
   "stylesheets": [
-    "/_next/static/css/b5c7fbbcf0e3fe1c.css",
+    "/_next/static/css/e4f6d929771b78f8.css",
     "/_next/static/css/2f46e0db0d4a3aed.css",
-    "/_next/static/css/6f8c61c9de1e1091.css",
-    "/_next/static/css/b2ad1543ad5d9b73.css",
-    "/_next/static/css/1ddc9dc1453c9fb7.css",
-    "/_next/static/css/cbb9528292ce1f13.css",
-    "/_next/static/css/8d12c2b69e474364.css"
+    "/_next/static/css/75c201ee3f6ffb2e.css",
+    "/_next/static/css/8da54a80275de663.css",
+    "/_next/static/css/c69e3b4eee979a1e.css",
+    "/_next/static/css/0d6889e69b91890b.css"
   ]
 }

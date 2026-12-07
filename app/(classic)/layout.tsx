@@ -19,7 +19,6 @@ import "./search.css";
 import "./toc.css";
 import "./lightbox.css";
 import "./publications.css";
-import "./calendar.css";
 import "./blog-index.css";
 import "./news.css";
 import "./teaching.css";
