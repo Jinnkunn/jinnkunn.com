@@ -23,6 +23,13 @@ binding = "ASSETS"
 # `run_worker_first` forces those requests through the Worker, which rejects
 # them (internal `env.ASSETS.fetch()` calls do not re-enter the Worker).
 run_worker_first = ["/__static/*"]
+# Serve assets only at their exact path. The default "auto-trailing-slash"
+# lets the asset server map `/foo` to `foo.html` / `foo/index.html` before the
+# Worker runs, which is a middleware bypass for any HTML asset; OpenNext
+# >= 1.20 refuses to build with `run_worker_first` unless this is "none".
+# worker-entry.mjs already asks for the exact `/__static/<route>.html` key.
+html_handling = "none"
+not_found_handling = "none"
 
 [[r2_buckets]]
 binding = "SITE_ASSETS"
