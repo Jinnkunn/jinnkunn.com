@@ -195,7 +195,7 @@ jobs:
         env:
           PERF_SKIP_BUILD: "1"
           PERF_STRICT: "1"
-          PERF_PATHS: "/,/blog,/publications"
+          PERF_PATHS: "/,/blog,/publications,/teaching"
           PERF_BUDGET_LCP_MS: "4500"
           PERF_BUDGET_CLS: "0.12"
           PERF_BUDGET_INP_MS: "300"
