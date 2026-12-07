@@ -6,6 +6,7 @@ import JsonLdScript from "@/components/seo/json-ld-script";
 import { getBlogPostNavigation } from "@/lib/blog";
 import { getPostEntry, getPostSlugs, readPostSource } from "@/lib/posts/index";
 import { buildPageMetadata } from "@/lib/seo/metadata";
+import { loadPersonProfile } from "@/lib/seo/person-profile";
 import { buildBlogPostStructuredData } from "@/lib/seo/structured-data";
 import { getSiteConfig } from "@/lib/site-config";
 
@@ -66,7 +67,7 @@ export default async function BlogPostPage({
     description: entry.description ?? cfg.seo.description,
     publishedTime: entry.dateIso,
     modifiedTime: entry.dateIso,
-  });
+  }, await loadPersonProfile());
   return (
     <>
       <JsonLdScript id={`ld-blog-${slug}`} data={jsonLd} />

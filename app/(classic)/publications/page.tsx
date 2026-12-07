@@ -7,6 +7,7 @@ import { parsePublicationsEntries } from "@/lib/components/parse";
 import { readComponentSource } from "@/lib/components/source";
 import { getPageEntry, readPageSource } from "@/lib/pages/index";
 import { buildPageMetadata } from "@/lib/seo/metadata";
+import { loadPersonProfile } from "@/lib/seo/person-profile";
 import { buildPublicationsStructuredData } from "@/lib/seo/structured-data";
 import { getSiteConfig } from "@/lib/site-config";
 
@@ -48,7 +49,7 @@ export default async function PublicationsPage() {
     title: entry.title,
     description: entry.description ?? cfg.seo.description,
     items,
-  });
+  }, await loadPersonProfile());
 
   return (
     <>

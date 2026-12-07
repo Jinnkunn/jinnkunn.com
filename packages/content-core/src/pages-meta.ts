@@ -3,10 +3,9 @@
 import matter from "gray-matter";
 
 import type { PageEntry, PageFrontmatter } from "./pages-types.ts";
+import { extractDescriptionFromBody } from "./mdx-description.ts";
 
 const WORDS_PER_MINUTE = 220;
-const DESC_MIN_LEN = 60;
-const DESC_MAX_LEN = 200;
 
 function toIsoDate(value: string): string | null {
   const t = Date.parse(value);
@@ -27,30 +26,6 @@ function countWordsInMdxBody(body: string): number {
     .trim();
   if (!text) return 0;
   return text.split(/\s+/).length;
-}
-
-function extractDescriptionFromBody(body: string, explicit?: string): string | null {
-  if (explicit && explicit.trim()) return explicit.trim();
-  const lines = body.split(/\n+/);
-  for (const line of lines) {
-    const raw = line
-      .replace(/^\s*[>#*_-]\s*/, "")
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/`([^`]+)`/g, "$1")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (raw.length < DESC_MIN_LEN) continue;
-    if (raw.length <= DESC_MAX_LEN) return raw;
-    const slice = raw.slice(0, DESC_MAX_LEN);
-    const lastSpace = slice.lastIndexOf(" ");
-    const trimmed = (lastSpace > DESC_MIN_LEN ? slice.slice(0, lastSpace) : slice).replace(
-      /[,;:\s]+$/,
-      "",
-    );
-    return `${trimmed}…`;
-  }
-  return null;
 }
 
 function validateFrontmatter(data: Record<string, unknown>, allowIncomplete = false): PageFrontmatter {
