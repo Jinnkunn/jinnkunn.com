@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 
 import { startNextServer } from "../_lib/local-next.mjs";
@@ -76,9 +77,9 @@ function round(n, digits = 2) {
 
 // Byte budgets catch what an unthrottled local LCP cannot: a 292 KB SVG drawn
 // as an icon, a glyph that pulls a 160 KB fallback font, a new client bundle.
-// Sizes are Brotli-compressed bodies (what Cloudflare serves), computed here
-// so they do not depend on the local server's compression. Analytics and
-// Cloudflare-injected scripts are not part of the build and are excluded.
+// Bodies are normalized with Brotli, with the encoded transfer size as a
+// fallback when Playwright cannot read a body. Analytics and Cloudflare's
+// injected scripts are outside the build and are excluded.
 const BYTE_BUDGET_TYPES = ["document", "script", "stylesheet", "font", "image"];
 // Calibrated 2026-12 at ~20 % above the heaviest of /, /blog, /publications,
 // /teaching (script 146, stylesheet 40, font 77.5, image 29, total 333 KB).
@@ -99,23 +100,38 @@ function brotliBytes(buffer) {
   }).length;
 }
 
-function trackPageBytes(page) {
+async function responseBytes(response) {
+  const request = response.request();
+  const status = response.status();
+  if (request.method() === "HEAD" || status === 204 || status === 205 || status === 304) return 0;
+  try {
+    const body = await response.body();
+    return body.length ? brotliBytes(body) : 0;
+  } catch {
+    const { responseBodySize } = await request.sizes();
+    if (Number.isSafeInteger(responseBodySize) && responseBodySize >= 0) return responseBodySize;
+    throw new Error("The encoded response size is unavailable.");
+  }
+}
+
+export function trackPageBytes(page) {
   const pending = [];
-  page.on("response", (response) => {
+  const onResponse = (response) => {
     const url = new URL(response.url());
     if (EXCLUDED_HOSTS.test(url.hostname) || url.pathname.startsWith("/cdn-cgi/scripts/")) return;
     const type = response.request().resourceType();
-    const status = response.status();
-    if (status < 200 || status >= 300) return;
     pending.push(
-      response
-        .body()
-        .then((body) => ({ url: response.url(), type, bytes: brotliBytes(body) }))
-        .catch(() => null),
+      responseBytes(response)
+        .then((bytes) => ({ url: url.href, type, bytes }))
+        .catch((error) => ({ url: url.href, error })),
     );
-  });
+  };
+  page.on("response", onResponse);
   return async () => {
-    const entries = (await Promise.all(pending)).filter(Boolean);
+    page.off("response", onResponse);
+    const entries = await Promise.all(pending);
+    const failed = entries.find((entry) => "error" in entry);
+    if (failed) throw new Error(`Unable to measure the response for ${failed.url}.`, { cause: failed.error });
     const kb = { total: 0 };
     for (const t of BYTE_BUDGET_TYPES) kb[t] = 0;
     for (const e of entries) {
@@ -301,7 +317,7 @@ async function main() {
         checks,
         pass,
       });
-      console.log(`[perf] ${routePath}: ${JSON.stringify(bytes.kb)} (KB, brotli)`);
+      console.log(`[perf] ${routePath}: ${JSON.stringify(bytes.kb)} (KB, Brotli or encoded transfer)`);
       await page.close();
     }
 
@@ -325,7 +341,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err?.stack || String(err));
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err?.stack || String(err));
+    process.exit(1);
+  });
+}

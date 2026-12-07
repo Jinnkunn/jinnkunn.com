@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import type { PostFrontmatter } from "../posts/types.ts";
 import type { SiteConfig } from "../site-config.ts";
 import { canonicalizePublicRoute } from "../routes/strategy.ts";
 import { normalizeRoutePath } from "../shared/route-utils.ts";
@@ -101,12 +102,30 @@ function readPageOverride(cfg: SiteConfig, pathname: string): SeoPageOverride | 
   return raw as SeoPageOverride;
 }
 
+export type ArticleImages = Pick<PostFrontmatter, "cover" | "ogImage">;
+
+export function resolvePageImage(cfg: SiteConfig, pathname: string, article?: ArticleImages): string | null {
+  const candidates = [readPageOverride(cfg, pathname)?.ogImage, article?.ogImage, article?.cover];
+  for (const candidate of candidates) {
+    const image = normalizeImagePath(candidate || "");
+    if (!image) continue;
+    try {
+      const { protocol } = new URL(image, getMetadataBase());
+      if (protocol === "http:" || protocol === "https:") return image;
+    } catch {
+      // Try the next configured image when a URL is malformed.
+    }
+  }
+  return null;
+}
+
 type BuildPageMetadataInput = {
   cfg: SiteConfig;
   title: string;
   description?: string | null;
   pathname: string;
   type?: "website" | "article";
+  articleImages?: ArticleImages;
   publishedTime?: string;
   modifiedTime?: string;
 };
@@ -127,7 +146,7 @@ export function buildPageMetadata(input: BuildPageMetadataInput): Metadata {
     : canonicalPath(input.pathname);
   const siteName = cfg.siteName || cfg.seo.title || title;
   const ogType = input.type === "article" ? "article" : "website";
-  const socialImage = normalizeImagePath(pageOverride?.ogImage || "") || defaultSocialImage(cfg);
+  const socialImage = resolvePageImage(cfg, input.pathname, input.articleImages) || defaultSocialImage(cfg);
   const openGraphImages = [{ url: socialImage }];
 
   const openGraphBase = {
