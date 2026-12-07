@@ -55,9 +55,10 @@ export function isRscRequest(request) {
 // the same bytes for every visitor and change only when a publication or a
 // Worker version is activated, but each request otherwise ran the OpenNext
 // runtime (~0.4 s for RSS) against the Workers Free CPU budget.
+export const RSS_FEED_PATHS = Object.freeze(["/rss.xml", "/blog/rss.xml"]);
+
 export const EDGE_CACHED_FEED_PATHS = Object.freeze([
-  "/rss.xml",
-  "/blog/rss.xml",
+  ...RSS_FEED_PATHS,
   "/sitemap.xml",
   "/sitemap-pages.xml",
   "/sitemap-blog.xml",
@@ -94,11 +95,12 @@ export function edgeFeedCacheKey(request, { workerVersion, publicationSha } = {}
   return `${url.origin}/__edge-cache/feed/${workerVersion}/${publicationSha}${url.pathname}`;
 }
 
-/** Only a plain public 200 with an explicit max-age is stored. */
-export function isEdgeCacheableFeedResponse(response) {
+/** Only a plain public 200, from the expected snapshot when supplied, is stored. */
+export function isEdgeCacheableFeedResponse(response, publicationSha) {
   if (!response || response.status !== 200) return false;
   const headers = response.headers;
   if (!headers || typeof headers.get !== "function") return false;
+  if (publicationSha && headers.get("x-publication-snapshot") !== publicationSha) return false;
   if (headers.get("set-cookie")) return false;
   if (String(headers.get("vary") || "").trim() === "*") return false;
   const cacheControl = String(headers.get("cache-control") || "").toLowerCase();

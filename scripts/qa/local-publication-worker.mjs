@@ -24,6 +24,8 @@ const env = "staging";
 const guidePath = "/fixture-private-guide";
 const guidePassword = "isolated-test-password";
 const privateGuide = "Private guide from the active publication";
+const rssPostPath = "posts/release-qa-feed.mdx";
+const unpublishedHeadline = "Saved article with no publication";
 const localEnv = { ...process.env, SITE_ADMIN_STORAGE: "local", CONTENT_SYNC_MODE: "stubs", SKIP_SYNC: "0", WRANGLER_SEND_METRICS: "false" };
 
 function run(command, args, env = localEnv) {
@@ -31,15 +33,21 @@ function run(command, args, env = localEnv) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed.`);
 }
 
-function fixture(announcement, text, { passwordRule, monochrome = false } = {}) {
+function rssPostSource(title) {
+  return ["---", `title: ${title}`, "date: 2026-04-22", "draft: false", "---", "", "Local release QA article.", ""].join("\n");
+}
+
+function fixture(announcement, text, { passwordRule, feedRule, monochrome = false } = {}) {
   const sources = {
+    [rssPostPath]: rssPostSource(text),
     "filesystem/announcements.json": JSON.stringify({ version: 1, items: announcement ? [announcement] : [] }),
     "filesystem/site-config.json": JSON.stringify({ appearance: { monochrome: { enabled: monochrome, scope: "all-public" } } }),
   };
   const policy = JSON.parse(fs.readFileSync(".open-next/assets/__static/protected-routes-policy.json", "utf8"));
-  if (passwordRule) {
-    sources[PAGE_ACCESS_SOURCE] = JSON.stringify([passwordRule]);
-    policy.rules.push(passwordRule);
+  const rules = [passwordRule, feedRule].filter(Boolean);
+  if (rules.length) {
+    sources[PAGE_ACCESS_SOURCE] = JSON.stringify(rules);
+    policy.rules.push(...rules);
   }
   const baseline = publicationSnapshot(sources);
   const index = [{ id: "fixture", routePath: "/news", title: text, kind: "page" }];
@@ -56,7 +64,7 @@ function fixture(announcement, text, { passwordRule, monochrome = false } = {}) 
     ["/__static/content-overlay-status.json", JSON.stringify({ ok: true, env, workerCodeSha: code.sha, fileCount: 5,
       snapshotSha: "b".repeat(40), publicationSnapshotSha: baseline.sha, bundledBuild: false }), "application/json"],
   ].map(([asset_path, body, content_type]) => ({ asset_path, body, content_type, updated_at: Date.now(), content_sha: createHash("sha1").update(body).digest("hex") }));
-  return { rows, baseline, assetPath, status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
+  return { rows, baseline, assetPath, rssTitle: text, status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
 }
 
 async function waitUntil(time) {
@@ -161,6 +169,10 @@ async function main() {
     const old = fixture(notice, "Verified live news");
     const previous = await prepareOverlayGeneration({ query, env, git: code, ...old, note: "fixture live" });
     await switchOverlayPointer({ query, env, workerVersionId, expectedId: "", nextId: previous.id });
+    const savedArticle = rssPostSource(unpublishedHeadline);
+    await db.prepare(`INSERT INTO content_files (rel_path, body, sha, size, updated_at)
+      VALUES (?, CAST(? AS BLOB), ?, ?, ?)`)
+      .bind(rssPostPath, savedArticle, createHash("sha1").update(savedArticle).digest("hex"), Buffer.byteLength(savedArticle), Date.now()).run();
     async function assertLive(expected) {
       const home = await request("/");
       assert.equal(home.status, 200);
@@ -178,6 +190,14 @@ async function main() {
       const search = await request("/api/search?q=news");
       assert.equal(search.status, 200);
       assert.equal(search.headers.get("x-publication-snapshot"), expected.baseline.sha);
+      for (const path of ["/rss.xml", "/blog/rss.xml"]) {
+        const feed = await request(path);
+        assert.equal(feed.status, 200, path);
+        assert.equal(feed.headers.get("x-publication-snapshot"), expected.baseline.sha, path);
+        const body = await feed.text();
+        assert.ok(body.includes(`<title>${expected.rssTitle}</title>`), path);
+        assert.ok(!body.includes(unpublishedHeadline), path);
+      }
     }
     assert.equal((await (await request("/api/site-announcement")).json()).announcement, null);
     await assertLive(old);
@@ -283,7 +303,19 @@ async function main() {
     await switchOverlayPointer({ query, env, workerVersionId, expectedId: themedCandidate.id, nextId: protectedCandidate.id });
     const freshPrompt = await (await request(`${prompt.pathname}${prompt.search}`)).text();
     assert.doesNotMatch(freshPrompt, /data-announcement-active="true"|data-monochrome-mode="true"|Published test announcement/);
-    console.log("Local Worker QA passed: versioned HTML/assets/search, rollback, calendar, announcements, and password pages reflecting current published presentation settings.");
+    const restricted = fixture(null, "Published restricted article", {
+      feedRule: { ...savedRule, id: "fixture-blog-rule", path: "/blog", mode: "prefix" },
+    });
+    const restrictedCandidate = await prepareOverlayGeneration({ query, env, git: code, ...restricted, note: "fixture restricted feed" });
+    await switchOverlayPointer({ query, env, workerVersionId, expectedId: protectedCandidate.id, nextId: restrictedCandidate.id });
+    const blockedFeed = await request("/blog/rss.xml");
+    assert.equal(blockedFeed.status, 302);
+    assert.equal(blockedFeed.headers.get("cache-control"), "private, no-store");
+    assert.equal(new URL(blockedFeed.headers.get("location")).pathname, "/auth");
+    const publicFeed = await request("/rss.xml");
+    assert.equal(publicFeed.status, 200);
+    assert.ok(!(await publicFeed.text()).includes(restricted.rssTitle));
+    console.log("Local Worker QA passed: versioned HTML/assets/search, RSS, rollback, calendar, announcements, and password pages reflecting current published presentation settings.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });

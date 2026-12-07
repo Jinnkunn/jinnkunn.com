@@ -70,3 +70,9 @@ test("feed edge cache: only plain public 200 responses with a max-age are stored
   assert.equal(isEdgeCacheableFeedResponse(feedResponse({ "cache-control": "" })), false);
   assert.equal(isEdgeCacheableFeedResponse(null), false);
 });
+
+test("feed edge cache: an RSS response must match the publication in the cache key", () => {
+  assert.equal(isEdgeCacheableFeedResponse(feedResponse(), SHA), false);
+  assert.equal(isEdgeCacheableFeedResponse(feedResponse({ "x-publication-snapshot": "b".repeat(64) }), SHA), false);
+  assert.equal(isEdgeCacheableFeedResponse(feedResponse({ "x-publication-snapshot": SHA }), SHA), true);
+});

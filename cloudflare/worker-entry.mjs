@@ -11,9 +11,10 @@ import { handleMobileSummaryRequest } from "./mobile-summary-direct.mjs";
 import { privatePasswordShellPath, workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
 import { withBaselineSecurityHeaders } from "../lib/shared/security-headers.mjs";
 import {
+  EDGE_CACHED_FEED_PATHS,
+  RSS_FEED_PATHS,
   edgeFeedCacheKey,
   isEdgeCacheableFeedResponse,
-  isEdgeCachedFeedRequest,
   isInternalStaticAssetPath,
   isRscRequest,
   normalizePathname,
@@ -210,6 +211,20 @@ function redirectToPasswordPrompt(request, ruleId) {
   } });
 }
 
+async function enforceVersionedRouteAccess(request, env, pathname, rule) {
+  if (!rule) return null;
+  if (rule.auth === "password") {
+    // Do not hand a password challenge to a client router prefetch.
+    if (isRscRequest(request)) return requireDocumentNavigation();
+    const unlocked = await isStaticProtectionSatisfied(rule, request.headers.get("cookie") || "", parseCookieHeader, resolveProtectedRouteSecret(env));
+    return unlocked ? null : redirectToPasswordPrompt(request, rule.id);
+  }
+  const bundled = await loadBundledProtectionPolicy(request, env);
+  const bundledRule = bundled && pickStaticProtectedRule(pathname, bundled);
+  if (bundledRule?.id === rule.id && bundledRule.auth === rule.auth && bundledRule.token === rule.token) return null;
+  return new Response("This page requires access.", { status: 403, headers: { "cache-control": "private, no-store" } });
+}
+
 async function tryServeVersionedShell(request, env, key, pathname) {
   if (shouldBypassStatic(pathname)) return null;
   const [html, index, raw] = staticAssetPathForRoute(pathname);
@@ -229,18 +244,9 @@ async function tryServeVersionedShell(request, env, key, pathname) {
   if (!Array.isArray(policy?.rules) || !/^[a-f0-9]{64}$/.test(row.publication_sha)) throw new Error("Active publication is unavailable.");
   const rule = pickStaticProtectedRule(pathname, policy);
   if (row.asset_path === passwordAsset && rule?.auth !== "password") throw new Error("Protected publication is unavailable.");
-  if (rule?.auth === "password") {
-    // Versioned password pages use document navigation so the challenge and
-    // the protected HTML never enter the client router's prefetch cache.
-    if (isRscRequest(request)) return requireDocumentNavigation();
-    const unlocked = await isStaticProtectionSatisfied(rule, request.headers.get("cookie") || "", parseCookieHeader, resolveProtectedRouteSecret(env));
-    if (!unlocked) return redirectToPasswordPrompt(request, rule.id);
-  } else if (rule) {
-    const bundled = await loadBundledProtectionPolicy(request, env);
-    const bundledRule = bundled && pickStaticProtectedRule(pathname, bundled);
-    if (bundledRule?.id === rule.id && bundledRule.auth === rule.auth && bundledRule.token === rule.token) return null;
-    return new Response("This page requires access.", { status: 403, headers: { "cache-control": "private, no-store" } });
-  }
+  const accessResponse = await enforceVersionedRouteAccess(request, env, pathname, rule);
+  // A matching bundled GitHub rule still requires Next.js session checks.
+  if (accessResponse || rule?.auth === "github") return accessResponse;
   if (!row.asset_path) {
     // An omitted document must not reappear from the older bundled build.
     for (const assetPath of [html, index, raw]) {
@@ -397,37 +403,54 @@ async function respondAtEdge(request, env) {
   return null;
 }
 
-/**
- * Cache API key for a feed request, or `null` to render it uncached. Feeds are
- * cached only for the versioned public publication: never behind the staging
- * gate (an authenticated render must not be replayed to anonymous visitors)
- * and never without an active publication snapshot to key on.
- */
-async function feedCacheKeyFor(request, env) {
-  if (!isEdgeCachedFeedRequest(request)) return null;
-  if (String(env?.STAGING_GATE || "") === "1") return null;
+// Feed routes skip the static HTML shell. Resolve the active access policy
+// before consulting the shared cache, including for uncached methods.
+async function feedPublicationFor(request, env) {
+  const pathname = normalizePathname(new URL(request.url).pathname);
+  if (!EDGE_CACHED_FEED_PATHS.includes(pathname)) return null;
   const workerVersion = workerOverlayKey(env);
-  const db = staticOverlayDb(env);
-  if (!workerVersion || !db) return null;
+  if (!workerVersion) return null;
+  const stagingGate = String(env?.STAGING_GATE || "") === "1";
   try {
-    const row = await db.prepare(`SELECT json_extract(status.body, '$.publicationSnapshotSha') AS publication_sha
+    if (stagingGate && !(await isStagingStaticShellAuthorized(request, env))) {
+      return { requiresPrivateResponse: true };
+    }
+    const row = await staticOverlayDb(env).prepare(`SELECT policy.body AS policy,
+        json_extract(status.body, '$.publicationSnapshotSha') AS publication_sha
       FROM static_shell_overlay_active a
+      JOIN static_shell_overlay_versions policy ON policy.snapshot_id = a.snapshot_id AND policy.asset_path = ?
       JOIN static_shell_overlay_versions status
         ON status.snapshot_id = a.snapshot_id AND status.asset_path = '/__static/content-overlay-status.json'
-      WHERE a.worker_version_id = ? LIMIT 1`).bind(workerVersion).first();
-    return edgeFeedCacheKey(request, { workerVersion, publicationSha: row?.publication_sha });
+      WHERE a.worker_version_id = ? LIMIT 1`).bind(STATIC_POLICY_PATH, workerVersion).first();
+    const policy = row?.policy ? JSON.parse(row.policy) : null;
+    if (!Array.isArray(policy?.rules) || !/^[a-f0-9]{64}$/.test(row?.publication_sha)) {
+      throw new Error("Active publication is unavailable.");
+    }
+    const rule = pickStaticProtectedRule(pathname, policy);
+    const response = await enforceVersionedRouteAccess(request, env, pathname, rule);
+    if (response) return { response };
+    if (rule || stagingGate) return { requiresPrivateResponse: true };
+
+    // A rule in the deployed middleware may still require authentication.
+    const bundled = await loadBundledProtectionPolicy(request, env);
+    if (!Array.isArray(bundled?.rules) || pickStaticProtectedRule(pathname, bundled)) {
+      return { requiresPrivateResponse: true };
+    }
+    return {
+      cacheKey: edgeFeedCacheKey(request, { workerVersion, publicationSha: row.publication_sha }),
+      rssSnapshotSha: RSS_FEED_PATHS.includes(pathname) ? row.publication_sha : undefined,
+    };
   } catch {
-    return null;
+    return { response: new Response("Publication temporarily unavailable", {
+      status: 503, headers: { "cache-control": "no-store" },
+    }) };
   }
 }
 
-/**
- * The single place the OpenNext runtime renders a request. Feed responses
- * (see `feedCacheKeyFor`) are kept in the colo's Cache API and replayed on the
- * next request; `x-edge-cache` says which one a response was.
- */
 async function renderWithOpenNext(request, env, ctx) {
-  const feedKey = await feedCacheKeyFor(request, env);
+  const feed = await feedPublicationFor(request, env);
+  if (feed?.response) return withBaselineSecurityHeaders(feed.response);
+  const feedKey = feed?.cacheKey;
   const cache = feedKey ? globalThis.caches?.default : null;
   const cacheRequest = cache ? new Request(feedKey, { method: "GET" }) : null;
   if (cache) {
@@ -439,7 +462,14 @@ async function renderWithOpenNext(request, env, ctx) {
     }
   }
   const rendered = await openNextWorker.fetch(request, env, ctx);
-  if (!cache || !isEdgeCacheableFeedResponse(rendered)) return rendered;
+  if (feed?.requiresPrivateResponse) {
+    const response = new Response(rendered.body, rendered);
+    response.headers.set("cache-control", "private, no-store");
+    return response;
+  }
+  // A publication may activate while OpenNext renders RSS. Cache the
+  // response only when it was rendered from the generation in the key.
+  if (!cache || !isEdgeCacheableFeedResponse(rendered, feed.rssSnapshotSha)) return rendered;
   const response = new Response(rendered.body, rendered);
   response.headers.set("x-edge-cache", "MISS");
   ctx?.waitUntil?.(cache.put(cacheRequest, response.clone()).catch(() => {}));
