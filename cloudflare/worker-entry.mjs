@@ -14,7 +14,6 @@ import {
   EDGE_CACHED_FEED_PATHS,
   RSS_FEED_PATHS,
   edgeFeedCacheKey,
-  httpDate,
   isEdgeCacheableFeedResponse,
   isInternalStaticAssetPath,
   isNotModified,
@@ -185,24 +184,18 @@ async function fetchStaticAssetWithRedirects(request, env, assetPath) {
 }
 
 function overlayShellResponse(request, overlay, protectedRoute) {
-  const etag = `"${overlay.content_sha}"`;
   const headers = {
     "cache-control": protectedRoute ? "private, no-store" : "public, max-age=0, must-revalidate",
-    etag,
     "x-static-shell": "1",
     "x-static-shell-path": overlay.asset_path,
     "x-static-overlay": "1",
     "x-publication-snapshot": overlay.publication_sha,
     vary: RSC_VARY,
   };
-  if (!protectedRoute) {
-    // Every activation (publication, rollback, or a new Worker version's
-    // pointer) rewrites `activated_at`, so it is a valid second validator.
-    // Cloudflare drops the ETag on HTML while zone HTML-rewriting features
-    // are enabled; Last-Modified keeps revalidation working regardless.
-    const lastModified = httpDate(overlay.activated_at);
-    if (lastModified) headers["last-modified"] = lastModified;
-    if (isNotModified(request, { etag, lastModifiedMs: overlay.activated_at })) {
+  if (!protectedRoute && overlay.content_sha) {
+    const etag = `"${overlay.content_sha}"`;
+    headers.etag = etag;
+    if (isNotModified(request, { etag })) {
       return new Response(null, { status: 304, headers });
     }
   }
@@ -249,7 +242,7 @@ async function tryServeVersionedShell(request, env, key, pathname) {
   // One statement pins policy, route HTML, and bundled compatibility to the
   // same generation, even if a publication activates during this request.
   const row = await staticOverlayDb(env).prepare(`SELECT route.asset_path, route.body, route.content_type, route.content_sha,
-    policy.body AS policy, a.updated_at AS activated_at, json_extract(status.body, '$.bundledBuild') AS bundled_build,
+    policy.body AS policy, json_extract(status.body, '$.bundledBuild') AS bundled_build,
     json_extract(status.body, '$.publicationSnapshotSha') AS publication_sha
     FROM static_shell_overlay_active a
     LEFT JOIN static_shell_overlay_versions policy ON policy.snapshot_id = a.snapshot_id AND policy.asset_path = ?

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { extractDescriptionFromBody } from "../../packages/content-core/src/mdx-description.ts";
 import { parsePageFile } from "../../lib/pages/meta.ts";
 import { parsePostFile } from "../../lib/posts/meta.ts";
+import { buildPageMetadata } from "../../lib/seo/metadata.ts";
 import { extractProfileLinks } from "../../lib/seo/profile-links.ts";
 import {
   buildBlogPostStructuredData,
@@ -103,8 +104,36 @@ test("person structured data: sameAs and portrait image, omitted sameAs when emp
   assert.equal("sameAs" in bare, false);
 });
 
-test("blog posting structured data carries an image", () => {
+test("blog posting structured data uses the same article image as Open Graph", () => {
+  const { frontmatter } = parsePostFile("x", [
+    "---",
+    "title: An example article",
+    "date: 2025-06-17",
+    "cover: /assets/article-cover.png",
+    "ogImage: /assets/article-social.png",
+    "---",
+    "Article text.",
+  ].join("\n"));
+  const input = {
+    slug: "x", pathname: "/blog/x", type: "article", title: frontmatter.title, description: "",
+  };
+  const overriddenCfg = { ...cfg, seo: { ...cfg.seo, pageOverrides: { "/blog/x": { ogImage: "/assets/override.png" } } } };
+  for (const [settings, articleImages, expected] of [
+    [overriddenCfg, frontmatter, "/assets/override.png"],
+    [cfg, frontmatter, "/assets/article-social.png"],
+    [cfg, { cover: frontmatter.cover }, "/assets/article-cover.png"],
+  ]) {
+    const metadata = buildPageMetadata({ ...input, cfg: settings, articleImages });
+    const article = buildBlogPostStructuredData(settings, { ...input, articleImages }).find((obj) => obj["@type"] === "BlogPosting");
+    assert.equal(metadata.openGraph.images[0].url, expected);
+    assert.equal(article.image, new URL(expected, metadata.metadataBase).href);
+  }
+});
+
+test("blog posting omits the article image when only the site portrait is configured", () => {
   const data = buildBlogPostStructuredData(cfg, { slug: "x", title: "X", description: "D" });
-  const post = data.find((obj) => obj["@type"] === "BlogPosting");
-  assert.match(post.image, /\/assets\/profile\.png$/);
+  const person = data.find((obj) => obj["@type"] === "Person");
+  const article = data.find((obj) => obj["@type"] === "BlogPosting");
+  assert.match(person.image, /\/assets\/profile\.png$/);
+  assert.equal("image" in article, false);
 });

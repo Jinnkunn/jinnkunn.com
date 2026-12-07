@@ -37,14 +37,21 @@ function rssPostSource(title) {
   return ["---", `title: ${title}`, "date: 2026-04-22", "draft: false", "---", "", "Local release QA article.", ""].join("\n");
 }
 
-function fixture(announcement, text, { passwordRule, feedRule, monochrome = false } = {}) {
+function profileSource(title, url, draft = false) {
+  return ["---", `title: ${title}`, `draft: ${draft}`, "---", "", `[GitHub](${url})`, ""].join("\n");
+}
+
+function fixture(announcement, text, {
+  passwordRule, additionalRules = [], monochrome = false, documents = {}, bundledBuild = false,
+} = {}) {
   const sources = {
+    ...documents,
     [rssPostPath]: rssPostSource(text),
     "filesystem/announcements.json": JSON.stringify({ version: 1, items: announcement ? [announcement] : [] }),
     "filesystem/site-config.json": JSON.stringify({ appearance: { monochrome: { enabled: monochrome, scope: "all-public" } } }),
   };
   const policy = JSON.parse(fs.readFileSync(".open-next/assets/__static/protected-routes-policy.json", "utf8"));
-  const rules = [passwordRule, feedRule].filter(Boolean);
+  const rules = [passwordRule, ...additionalRules].filter(Boolean);
   if (rules.length) {
     sources[PAGE_ACCESS_SOURCE] = JSON.stringify(rules);
     policy.rules.push(...rules);
@@ -52,17 +59,21 @@ function fixture(announcement, text, { passwordRule, feedRule, monochrome = fals
   const baseline = publicationSnapshot(sources);
   const index = [{ id: "fixture", routePath: "/news", title: text, kind: "page" }];
   const assetPath = `/_next/static/${text.toLowerCase().replace(/[^a-z]+/g, "-")}.js`;
-  const rows = [
+  const assets = [
     ["/__static/index.html", `<h1>${text}</h1><script src="${assetPath}"></script>`, "text/html"],
     ["/__static/news.html", `<h1>${text}</h1>`, "text/html"],
+    ...(bundledBuild ? [["/__static/blog.html", "<main>Published blog</main>", "text/html"]] : []),
     [assetPath, `/* ${text} */`, "text/javascript"],
     passwordRule
       ? [privatePasswordShellPath(guidePath), `<h1>${privateGuide}</h1>`, "text/html"]
       : [`/__static${guidePath}.html`, "<h1>Public guide before the rule is published</h1>", "text/html"],
     [STATIC_POLICY_PATH, JSON.stringify(publishableProtectedPolicy(policy)), "application/json"],
+  ];
+  const rows = [
+    ...assets,
     [PUBLICATION_BASELINE_PATH, JSON.stringify({ ...baseline, search: publicationSearchSnapshot(baseline, index) }), "application/json"],
-    ["/__static/content-overlay-status.json", JSON.stringify({ ok: true, env, workerCodeSha: code.sha, fileCount: 5,
-      snapshotSha: "b".repeat(40), publicationSnapshotSha: baseline.sha, bundledBuild: false }), "application/json"],
+    ["/__static/content-overlay-status.json", JSON.stringify({ ok: true, env, workerCodeSha: code.sha, fileCount: assets.length,
+      snapshotSha: "b".repeat(40), publicationSnapshotSha: baseline.sha, bundledBuild }), "application/json"],
   ].map(([asset_path, body, content_type]) => ({ asset_path, body, content_type, updated_at: Date.now(), content_sha: createHash("sha1").update(body).digest("hex") }));
   return { rows, baseline, assetPath, rssTitle: text, status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
 }
@@ -169,6 +180,18 @@ async function main() {
     const old = fixture(notice, "Verified live news");
     const previous = await prepareOverlayGeneration({ query, env, git: code, ...old, note: "fixture live" });
     await switchOverlayPointer({ query, env, workerVersionId, expectedId: "", nextId: previous.id });
+    const activationSecond = 1_765_000_000_000;
+    const activationDate = new Date(activationSecond).toUTCString();
+    const setActivationTime = (ms) => db.prepare("UPDATE static_shell_overlay_active SET updated_at = ? WHERE worker_version_id = ?")
+      .bind(activationSecond + ms, workerVersionId).run();
+    await setActivationTime(100);
+    const versionedHome = await request("/");
+    const earlierEtag = versionedHome.headers.get("etag");
+    assert.ok(earlierEtag);
+    assert.equal(versionedHome.headers.get("last-modified"), null);
+    await versionedHome.body?.cancel();
+    const unchangedHome = await request("/", true, { "if-none-match": earlierEtag });
+    assert.equal(unchangedHome.status, 304);
     const savedArticle = rssPostSource(unpublishedHeadline);
     await db.prepare(`INSERT INTO content_files (rel_path, body, sha, size, updated_at)
       VALUES (?, CAST(? AS BLOB), ?, ?, ?)`)
@@ -209,9 +232,18 @@ async function main() {
     const candidate = await prepareOverlayGeneration({ query, env, git: code, ...next, note: "fixture candidate" });
     await assertLive(old);
     await assert.rejects(activateVerifiedOverlay({ query, env, workerVersionId, candidateId: candidate.id, verify: async () => {
+      await setActivationTime(400);
+      const dateRecheck = await request("/", true, { "if-modified-since": activationDate });
+      assert.equal(dateRecheck.status, 200);
+      assert.notEqual(dateRecheck.headers.get("etag"), earlierEtag);
+      assert.equal(await dateRecheck.text(), next.rows[0].body);
       await assertLive(next);
       throw new Error("Injected verification failure after activation");
-    } }), /previous staging overlay was restored/);
+    } }), /previous staging overlay was restored: Injected verification failure after activation/);
+    await setActivationTime(750);
+    const rolledBackHome = await request("/", true, { "if-modified-since": activationDate });
+    assert.equal(rolledBackHome.status, 200);
+    assert.equal(await rolledBackHome.text(), old.rows[0].body);
     await assertLive(old);
     await waitUntil(start);
     const visible = await (await request("/api/site-announcement")).json();
@@ -284,6 +316,7 @@ async function main() {
     const unlocked = await request(returnPath, true, { cookie: browserCookie });
     assert.equal(unlocked.status, 200);
     assert.equal(unlocked.headers.get("cache-control"), "private, no-store");
+    assert.equal(unlocked.headers.get("etag"), null);
     assert.equal(unlocked.headers.get("x-publication-snapshot"), protectedPublication.baseline.sha);
     assert.equal(await unlocked.text(), `<h1>${privateGuide}</h1>`);
     assert.equal((await request(returnPath, true, { rsc: "1" })).status, 409);
@@ -304,7 +337,7 @@ async function main() {
     const freshPrompt = await (await request(`${prompt.pathname}${prompt.search}`)).text();
     assert.doesNotMatch(freshPrompt, /data-announcement-active="true"|data-monochrome-mode="true"|Published test announcement/);
     const restricted = fixture(null, "Published restricted article", {
-      feedRule: { ...savedRule, id: "fixture-blog-rule", path: "/blog", mode: "prefix" },
+      additionalRules: [{ ...savedRule, id: "fixture-blog-rule", path: "/blog", mode: "prefix" }],
     });
     const restrictedCandidate = await prepareOverlayGeneration({ query, env, git: code, ...restricted, note: "fixture restricted feed" });
     await switchOverlayPointer({ query, env, workerVersionId, expectedId: protectedCandidate.id, nextId: restrictedCandidate.id });
@@ -315,7 +348,41 @@ async function main() {
     const publicFeed = await request("/rss.xml");
     assert.equal(publicFeed.status, 200);
     assert.ok(!(await publicFeed.text()).includes(restricted.rssTitle));
-    console.log("Local Worker QA passed: versioned HTML/assets/search, RSS, rollback, calendar, announcements, and password pages reflecting current published presentation settings.");
+    const publishedProfile = "https://github.com/fixture-published-profile";
+    const savedProfile = "https://github.com/fixture-saved-profile";
+    const protectedProfile = "https://github.com/fixture-protected-profile";
+    const documents = {
+      "pages/connect.mdx": profileSource("Connect", publishedProfile),
+      "pages/publications.mdx": profileSource("Publications", protectedProfile),
+    };
+    const savedConnect = profileSource("Connect", savedProfile, true);
+    await db.prepare(`INSERT INTO content_files (rel_path, body, sha, size, updated_at)
+      VALUES (?, CAST(? AS BLOB), ?, ?, ?)`)
+      .bind("pages/connect.mdx", savedConnect, createHash("sha1").update(savedConnect).digest("hex"), Buffer.byteLength(savedConnect), Date.now()).run();
+    async function getBlogNavigation() {
+      const headers = { rsc: "1" };
+      let response = await request("/blog", true, headers);
+      if (response.status === 307) {
+        const target = new URL(response.headers.get("location"), origin);
+        assert.equal(target.origin, origin);
+        assert.equal(target.pathname, "/blog");
+        response = await request(target.pathname + target.search, true, headers);
+      }
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /^text\/x-component/);
+      return response.text();
+    }
+    const profilePublication = fixture(null, "Published profile links", {
+      documents, bundledBuild: true,
+      additionalRules: [{ ...savedRule, id: "fixture-profile-rule", path: "/publications", mode: "prefix" }],
+    });
+    const profileCandidate = await prepareOverlayGeneration({ query, env, git: code, ...profilePublication, note: "fixture published profile" });
+    await switchOverlayPointer({ query, env, workerVersionId, expectedId: restrictedCandidate.id, nextId: profileCandidate.id });
+    const navigation = await getBlogNavigation();
+    assert.ok(navigation.includes(publishedProfile));
+    assert.ok(!navigation.includes(savedProfile));
+    assert.ok(!navigation.includes(protectedProfile));
+    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, SEO profiles, rollback, calendar, announcements, and password pages.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });

@@ -1,7 +1,7 @@
 import type { SiteConfig } from "@/lib/site-config";
 import type { PublicationStructuredEntry } from "@/lib/seo/publications-items";
 
-import { canonicalAbsolute, detectSiteOrigin, getMetadataBase } from "./metadata.ts";
+import { canonicalAbsolute, detectSiteOrigin, getMetadataBase, resolvePageImage, type ArticleImages } from "./metadata.ts";
 
 type JsonLdObject = Record<string, unknown>;
 
@@ -133,6 +133,7 @@ export function buildBlogPostStructuredData(
     slug: string;
     title: string;
     description: string;
+    articleImages?: ArticleImages;
     publishedTime?: string | null;
     modifiedTime?: string | null;
   },
@@ -140,6 +141,7 @@ export function buildBlogPostStructuredData(
 ): JsonLdObject[] {
   const ids = baseIds();
   const pathname = `/blog/${input.slug}`;
+  const articleImage = resolvePageImage(cfg, pathname, input.articleImages);
   const person = buildPersonStructuredData(cfg, profile);
   const website = buildWebsiteStructuredData(cfg);
   const article: JsonLdObject = {
@@ -149,7 +151,7 @@ export function buildBlogPostStructuredData(
     url: canonicalAbsolute(pathname),
     headline: input.title,
     description: input.description,
-    image: siteImageUrl(cfg),
+    ...(articleImage ? { image: new URL(articleImage, getMetadataBase()).href } : {}),
     author: { "@id": ids.personId },
     publisher: { "@id": ids.personId },
     mainEntityOfPage: { "@type": "WebPage", "@id": canonicalAbsolute(pathname) },
