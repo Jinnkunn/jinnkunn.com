@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import zlib from "node:zlib";
 
 import { startNextServer } from "../_lib/local-next.mjs";
 import { launchBrowser } from "../_lib/playwright.mjs";
@@ -71,6 +72,64 @@ function ensureBuild() {
 function round(n, digits = 2) {
   const m = Math.pow(10, digits);
   return Math.round(Number(n || 0) * m) / m;
+}
+
+// Byte budgets catch what an unthrottled local LCP cannot: a 292 KB SVG drawn
+// as an icon, a glyph that pulls a 160 KB fallback font, a new client bundle.
+// Sizes are Brotli-compressed bodies (what Cloudflare serves), computed here
+// so they do not depend on the local server's compression. Analytics and
+// Cloudflare-injected scripts are not part of the build and are excluded.
+const BYTE_BUDGET_TYPES = ["document", "script", "stylesheet", "font", "image"];
+// Calibrated 2026-12 at ~20 % above the heaviest of /, /blog, /publications,
+// /teaching (script 146, stylesheet 40, font 77.5, image 29, total 333 KB).
+// Quality-11 Brotli runs ~20 % smaller than Cloudflare's on-the-wire bytes.
+const DEFAULT_BYTE_BUDGET_KB = {
+  document: 25,
+  script: 175,
+  stylesheet: 50,
+  font: 95,
+  image: 80,
+  total: 400,
+};
+const EXCLUDED_HOSTS = /(^|\.)(googletagmanager\.com|google-analytics\.com|cloudflareinsights\.com)$/;
+
+function brotliBytes(buffer) {
+  return zlib.brotliCompressSync(buffer, {
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 },
+  }).length;
+}
+
+function trackPageBytes(page) {
+  const pending = [];
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    if (EXCLUDED_HOSTS.test(url.hostname) || url.pathname.startsWith("/cdn-cgi/scripts/")) return;
+    const type = response.request().resourceType();
+    const status = response.status();
+    if (status < 200 || status >= 300) return;
+    pending.push(
+      response
+        .body()
+        .then((body) => ({ url: response.url(), type, bytes: brotliBytes(body) }))
+        .catch(() => null),
+    );
+  });
+  return async () => {
+    const entries = (await Promise.all(pending)).filter(Boolean);
+    const kb = { total: 0 };
+    for (const t of BYTE_BUDGET_TYPES) kb[t] = 0;
+    for (const e of entries) {
+      const bucket = BYTE_BUDGET_TYPES.includes(e.type) ? e.type : null;
+      if (bucket) kb[bucket] += e.bytes / 1024;
+      kb.total += e.bytes / 1024;
+    }
+    for (const k of Object.keys(kb)) kb[k] = round(kb[k], 1);
+    const largest = entries
+      .sort((a, b) => b.bytes - a.bytes)
+      .slice(0, 5)
+      .map((e) => ({ url: e.url, type: e.type, kb: round(e.bytes / 1024, 1) }));
+    return { kb, largest };
+  };
 }
 
 async function collectRouteVitals(page, baseURL, routePath) {
@@ -165,9 +224,15 @@ async function main() {
     lcpMs: Math.max(1, envNumber("PERF_BUDGET_LCP_MS", 4500)),
     cls: Math.max(0.001, envNumber("PERF_BUDGET_CLS", 0.12)),
     inpMs: Math.max(1, envNumber("PERF_BUDGET_INP_MS", 300)),
+    kb: Object.fromEntries(
+      Object.entries(DEFAULT_BYTE_BUDGET_KB).map(([type, kb]) => [
+        type,
+        Math.max(1, envNumber(`PERF_BUDGET_${type.toUpperCase()}_KB`, kb)),
+      ]),
+    ),
   };
 
-  const paths = parsePaths(process.env.PERF_PATHS || "/,/blog,/publications");
+  const paths = parsePaths(process.env.PERF_PATHS || "/,/blog,/publications,/teaching");
   if (!paths.length) throw new Error("No PERF_PATHS selected.");
 
   const stamp = isoStampForPath();
@@ -201,13 +266,24 @@ async function main() {
 
     for (const routePath of paths) {
       const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+      const readBytes = trackPageBytes(page);
       const metrics = await collectRouteVitals(page, baseURL, routePath);
+      const bytes = await readBytes();
       const checks = {
         lcp: metrics.lcp <= budget.lcpMs,
         cls: metrics.cls <= budget.cls,
         inp: metrics.inp <= budget.inpMs,
       };
-      const pass = checks.lcp && checks.cls && checks.inp;
+      for (const [type, limit] of Object.entries(budget.kb)) {
+        checks[`${type}KB`] = bytes.kb[type] <= limit;
+      }
+      const pass = Object.values(checks).every(Boolean);
+      if (!pass) {
+        const over = Object.entries(budget.kb)
+          .filter(([type, limit]) => bytes.kb[type] > limit)
+          .map(([type, limit]) => `${type} ${bytes.kb[type]}KB > ${limit}KB`);
+        if (over.length) console.error(`[perf] ${routePath}: ${over.join(", ")}; largest: ${JSON.stringify(bytes.largest)}`);
+      }
       if (!pass) {
         report.summary.failingPages += 1;
         await page.screenshot({
@@ -221,9 +297,11 @@ async function main() {
       report.pages.push({
         path: routePath,
         metrics,
+        bytes,
         checks,
         pass,
       });
+      console.log(`[perf] ${routePath}: ${JSON.stringify(bytes.kb)} (KB, brotli)`);
       await page.close();
     }
 

@@ -5,7 +5,6 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants.js";
 
 import { BASELINE_SECURITY_HEADERS } from "./lib/shared/security-headers.mjs";
 import {
-  PUBLIC_ASSET_CACHE,
   STATIC_ASSET_CACHE_RULES,
   toNextHeaderSource,
 } from "./lib/shared/static-asset-cache.mjs";
@@ -147,11 +146,6 @@ const nextConfig = {
         ],
       },
       ...staticAssetCacheRules,
-      {
-        // Local dev only: in production Cloudflare answers `/cdn-cgi/*` itself.
-        source: "/cdn-cgi/scripts/:path*",
-        headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }],
-      },
     ];
   },
 };

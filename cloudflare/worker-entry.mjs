@@ -14,8 +14,10 @@ import {
   EDGE_CACHED_FEED_PATHS,
   RSS_FEED_PATHS,
   edgeFeedCacheKey,
+  httpDate,
   isEdgeCacheableFeedResponse,
   isInternalStaticAssetPath,
+  isNotModified,
   isRscRequest,
   normalizePathname,
   shouldBypassStatic,
@@ -183,15 +185,30 @@ async function fetchStaticAssetWithRedirects(request, env, assetPath) {
 }
 
 function overlayShellResponse(request, overlay, protectedRoute) {
-  return new Response(request.method === "HEAD" ? null : overlay.body, { headers: {
-    "content-type": overlay.content_type || "text/html; charset=utf-8",
+  const etag = `"${overlay.content_sha}"`;
+  const headers = {
     "cache-control": protectedRoute ? "private, no-store" : "public, max-age=0, must-revalidate",
-    etag: `"${overlay.content_sha}"`,
+    etag,
     "x-static-shell": "1",
     "x-static-shell-path": overlay.asset_path,
     "x-static-overlay": "1",
     "x-publication-snapshot": overlay.publication_sha,
     vary: RSC_VARY,
+  };
+  if (!protectedRoute) {
+    // Every activation (publication, rollback, or a new Worker version's
+    // pointer) rewrites `activated_at`, so it is a valid second validator.
+    // Cloudflare drops the ETag on HTML while zone HTML-rewriting features
+    // are enabled; Last-Modified keeps revalidation working regardless.
+    const lastModified = httpDate(overlay.activated_at);
+    if (lastModified) headers["last-modified"] = lastModified;
+    if (isNotModified(request, { etag, lastModifiedMs: overlay.activated_at })) {
+      return new Response(null, { status: 304, headers });
+    }
+  }
+  return new Response(request.method === "HEAD" ? null : overlay.body, { headers: {
+    "content-type": overlay.content_type || "text/html; charset=utf-8",
+    ...headers,
   } });
 }
 
@@ -232,7 +249,7 @@ async function tryServeVersionedShell(request, env, key, pathname) {
   // One statement pins policy, route HTML, and bundled compatibility to the
   // same generation, even if a publication activates during this request.
   const row = await staticOverlayDb(env).prepare(`SELECT route.asset_path, route.body, route.content_type, route.content_sha,
-    policy.body AS policy, json_extract(status.body, '$.bundledBuild') AS bundled_build,
+    policy.body AS policy, a.updated_at AS activated_at, json_extract(status.body, '$.bundledBuild') AS bundled_build,
     json_extract(status.body, '$.publicationSnapshotSha') AS publication_sha
     FROM static_shell_overlay_active a
     LEFT JOIN static_shell_overlay_versions policy ON policy.snapshot_id = a.snapshot_id AND policy.asset_path = ?
@@ -290,6 +307,10 @@ async function tryServeStaticShell(request, env) {
       headers.set("x-static-overlay", "1");
       // The same URL yields HTML here and an RSC payload from OpenNext.
       headers.set("vary", RSC_VARY);
+      if (overlay.content_sha && isNotModified(request, { etag: headers.get("etag") })) {
+        headers.delete("content-type");
+        return new Response(null, { status: 304, headers });
+      }
       return new Response(request.method === "HEAD" ? null : overlay.body, {
         status: 200,
         headers,
@@ -297,6 +318,16 @@ async function tryServeStaticShell(request, env) {
     }
 
     const res = await fetchStaticAssetWithRedirects(request, env, assetPath);
+    // The client's validators are forwarded, so the asset server may answer
+    // 304 for the shell it already holds. That is a hit, not a miss to hand
+    // to OpenNext.
+    if (res?.status === 304) {
+      const headers = new Headers(res.headers);
+      headers.set("x-static-shell", "1");
+      headers.set("x-static-shell-path", assetPath);
+      headers.set("vary", RSC_VARY);
+      return new Response(null, { status: 304, headers });
+    }
     if (!res || !res.ok) continue;
 
     const headers = new Headers(res.headers);

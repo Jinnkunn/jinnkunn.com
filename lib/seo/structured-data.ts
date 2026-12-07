@@ -1,9 +1,15 @@
 import type { SiteConfig } from "@/lib/site-config";
 import type { PublicationStructuredEntry } from "@/lib/seo/publications-items";
 
-import { canonicalAbsolute, detectSiteOrigin } from "./metadata.ts";
+import { canonicalAbsolute, detectSiteOrigin, getMetadataBase } from "./metadata.ts";
 
 type JsonLdObject = Record<string, unknown>;
+
+/** Facts about the site owner that come from content, not from site config. */
+export type PersonProfile = {
+  /** Profile URLs (Scholar, ORCID, LinkedIn, …); see `extractProfileLinks`. */
+  sameAs?: string[];
+};
 
 function personName(cfg: SiteConfig): string {
   const site = String(cfg.siteName || "").trim();
@@ -20,14 +26,27 @@ function baseIds() {
   };
 }
 
-export function buildPersonStructuredData(cfg: SiteConfig): JsonLdObject {
+/** Absolute URL of the site's share image, which is the owner's portrait. */
+export function siteImageUrl(cfg: SiteConfig): string {
+  const raw = String(cfg.seo?.ogImage || "").trim() || "/assets/profile.png";
+  try {
+    return new URL(raw, getMetadataBase()).toString();
+  } catch {
+    return new URL("/assets/profile.png", getMetadataBase()).toString();
+  }
+}
+
+export function buildPersonStructuredData(cfg: SiteConfig, profile?: PersonProfile): JsonLdObject {
   const ids = baseIds();
+  const sameAs = Array.from(new Set((profile?.sameAs || []).filter((href) => /^https:\/\//.test(href))));
   return {
     "@context": "https://schema.org",
     "@type": "Person",
     "@id": ids.personId,
     name: personName(cfg),
     url: canonicalAbsolute("/"),
+    image: siteImageUrl(cfg),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 }
 
@@ -59,9 +78,9 @@ export function buildBreadcrumbStructuredData(
   };
 }
 
-export function buildHomeStructuredData(cfg: SiteConfig): JsonLdObject[] {
+export function buildHomeStructuredData(cfg: SiteConfig, profile?: PersonProfile): JsonLdObject[] {
   const ids = baseIds();
-  const person = buildPersonStructuredData(cfg);
+  const person = buildPersonStructuredData(cfg, profile);
   const website = buildWebsiteStructuredData(cfg);
   const webpage: JsonLdObject = {
     "@context": "https://schema.org",
@@ -79,9 +98,10 @@ export function buildHomeStructuredData(cfg: SiteConfig): JsonLdObject[] {
 export function buildBlogIndexStructuredData(
   cfg: SiteConfig,
   posts: Array<{ title: string; pathname: string; dateIso?: string | null }>,
+  profile?: PersonProfile,
 ): JsonLdObject[] {
   const ids = baseIds();
-  const person = buildPersonStructuredData(cfg);
+  const person = buildPersonStructuredData(cfg, profile);
   const website = buildWebsiteStructuredData(cfg);
   const blog: JsonLdObject = {
     "@context": "https://schema.org",
@@ -116,10 +136,11 @@ export function buildBlogPostStructuredData(
     publishedTime?: string | null;
     modifiedTime?: string | null;
   },
+  profile?: PersonProfile,
 ): JsonLdObject[] {
   const ids = baseIds();
   const pathname = `/blog/${input.slug}`;
-  const person = buildPersonStructuredData(cfg);
+  const person = buildPersonStructuredData(cfg, profile);
   const website = buildWebsiteStructuredData(cfg);
   const article: JsonLdObject = {
     "@context": "https://schema.org",
@@ -128,6 +149,7 @@ export function buildBlogPostStructuredData(
     url: canonicalAbsolute(pathname),
     headline: input.title,
     description: input.description,
+    image: siteImageUrl(cfg),
     author: { "@id": ids.personId },
     publisher: { "@id": ids.personId },
     mainEntityOfPage: { "@type": "WebPage", "@id": canonicalAbsolute(pathname) },
@@ -145,11 +167,12 @@ export function buildBlogPostStructuredData(
 export function buildPublicationsStructuredData(
   cfg: SiteConfig,
   input: { title: string; description: string; items?: PublicationStructuredEntry[] },
+  profile?: PersonProfile,
 ): JsonLdObject[] {
   const ids = baseIds();
   const pathname = "/publications";
   const pageId = canonicalAbsolute(pathname);
-  const person = buildPersonStructuredData(cfg);
+  const person = buildPersonStructuredData(cfg, profile);
   const website = buildWebsiteStructuredData(cfg);
   const page: JsonLdObject = {
     "@context": "https://schema.org",

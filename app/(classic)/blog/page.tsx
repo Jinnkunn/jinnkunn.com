@@ -4,6 +4,7 @@ import { BlogIndexView } from "@/components/blog-index/blog-index-view";
 import JsonLdScript from "@/components/seo/json-ld-script";
 import { getBlogIndex, getReasoningDriftSeries } from "@/lib/blog";
 import { FEED_PATH, buildPageMetadata } from "@/lib/seo/metadata";
+import { loadPersonProfile } from "@/lib/seo/person-profile";
 import { buildBlogIndexStructuredData } from "@/lib/seo/structured-data";
 import { getSiteConfig } from "@/lib/site-config";
 
@@ -39,6 +40,7 @@ export default async function BlogPage() {
       pathname: item.href,
       dateIso: item.dateIso,
     })),
+    await loadPersonProfile(),
   );
   return (
     <>
