@@ -41,7 +41,7 @@ test("static asset cache: every public cache rule reaches the Workers Assets _he
 test("static asset cache: next.config declares no static cache rule that _headers lacks", async () => {
   const cfg = await nextConfig();
   const declared = new Set(STATIC_ASSET_CACHE_RULES.map(([pattern]) => toNextHeaderSource(pattern)));
-  const exempt = new Set(["/:path*", "/site-admin/:path*", "/api/site-admin/:path*", "/cdn-cgi/scripts/:path*"]);
+  const exempt = new Set(["/:path*", "/site-admin/:path*", "/api/site-admin/:path*"]);
   for (const rule of await cfg.headers()) {
     if (exempt.has(rule.source)) continue;
     assert.ok(declared.has(rule.source), `${rule.source} is cached by next.config only; add it to static-asset-cache.mjs`);
@@ -96,5 +96,14 @@ test("fonts: toggle and punctuation glyphs come from the small Noto subset", () 
     if (isSubset) {
       assert.ok(fs.statSync(path.join(repoRoot, "public", src)).size <= 16 * 1024, `${src} stays small`);
     }
+  }
+});
+
+test("static asset delivery: no page loads Cloudflare's email-decode script", () => {
+  // Cloudflare does not obfuscate emails in Worker-generated HTML, and when it
+  // does obfuscate it injects the decoder itself; a hard-coded tag only adds a
+  // request to every page view.
+  for (const file of ["app/layout.tsx", "app/(classic)/layout.tsx", "next.config.mjs"]) {
+    assert.doesNotMatch(read(file), /email-decode|cdn-cgi\/scripts/, file);
   }
 });

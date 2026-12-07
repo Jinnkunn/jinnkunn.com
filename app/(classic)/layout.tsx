@@ -1,5 +1,3 @@
-import Script from "next/script";
-
 import SiteFooter from "@/components/site-footer";
 import SiteNav from "@/components/site-nav";
 import NotionBlockBehavior from "@/components/notion-block-behavior";
@@ -67,13 +65,6 @@ export default async function ClassicLayout({
         </div>
         <SiteFooter />
       </div>
-
-      {/* Cloudflare email decode (used by original HTML for obfuscated email addresses) */}
-      <Script
-        data-cfasync="false"
-        src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"
-        strategy="afterInteractive"
-      />
     </>
   );
 }

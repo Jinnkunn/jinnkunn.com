@@ -109,3 +109,44 @@ export function isEdgeCacheableFeedResponse(response, publicationSha) {
   const maxAge = /\bmax-age=(\d+)/.exec(cacheControl);
   return Boolean(maxAge && Number(maxAge[1]) > 0);
 }
+
+function opaqueTag(tag) {
+  return String(tag || "").trim().replace(/^W\//, "");
+}
+
+/** HTTP-date for a millisecond timestamp, truncated to whole seconds. */
+export function httpDate(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return new Date(Math.floor(n / 1000) * 1000).toUTCString();
+}
+
+/**
+ * Conditional GET/HEAD check for a public HTML response (RFC 9110 §13.1).
+ * `If-None-Match` decides alone when present (weak comparison, `*` matches);
+ * otherwise `If-Modified-Since` must equal `lastModifiedMs` at one-second
+ * precision. Exact match (nginx's default) rather than "not newer than": a
+ * Worker rollback re-serves an older activation whose timestamp is earlier
+ * than the copy the browser holds, and that copy references the newer
+ * build's assets. The caller must only pass validators that change whenever
+ * the response body can change.
+ */
+export function isNotModified(request, { etag, lastModifiedMs } = {}) {
+  const method = String(request?.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return false;
+  const headers = request?.headers;
+  if (!headers || typeof headers.get !== "function") return false;
+  const ifNoneMatch = headers.get("if-none-match");
+  if (ifNoneMatch !== null) {
+    const current = opaqueTag(etag);
+    if (!current || current === '""') return false;
+    return ifNoneMatch.split(",").some((tag) => {
+      const t = tag.trim();
+      return t === "*" || opaqueTag(t) === current;
+    });
+  }
+  const ifModifiedSince = Date.parse(String(headers.get("if-modified-since") || ""));
+  const modified = Number(lastModifiedMs);
+  if (!Number.isFinite(ifModifiedSince) || !Number.isFinite(modified) || modified <= 0) return false;
+  return Math.floor(modified / 1000) * 1000 === ifModifiedSince;
+}
