@@ -8,6 +8,18 @@ type DesignTokenSections = {
   component: Record<string, string>;
 };
 
+const proseTokens = {
+  proseFontSize: "var(--ds-text-base)",
+  proseLineHeight: "1.5",
+  proseParagraphGap: "var(--ds-space-3)",
+  proseListGap: "var(--ds-space-1)",
+  proseHeadingGap: "var(--ds-space-3)",
+  proseSectionGap: "var(--ds-space-6)",
+  proseDividerGap: "var(--ds-space-6)",
+  proseRichBlockGap: "var(--ds-space-4)",
+  proseSpaciousGap: "var(--ds-space-6)",
+};
+
 /**
  * Mirror of the custom properties declared in app/design-system.css. The CSS is
  * the source of truth at runtime — nothing here is injected into the page — so
@@ -75,6 +87,7 @@ export const designThemeTokens: Record<DesignTheme, DesignTokenSections> = {
       infoBorder: "rgba(46, 170, 220, 0.22)",
     },
     component: {
+      ...proseTokens,
       selectionBg: "rgba(216, 191, 131, 0.56)",
       selectionText: "#2f2c26",
       linkUnderline: "rgba(55, 53, 47, 0.55)",
@@ -163,6 +176,7 @@ export const designThemeTokens: Record<DesignTheme, DesignTokenSections> = {
       infoBorder: "rgba(70, 140, 190, 0.32)",
     },
     component: {
+      ...proseTokens,
       selectionBg: "rgba(133, 104, 44, 0.58)",
       selectionText: "#fff8eb",
       linkUnderline: "rgba(242, 235, 223, 0.55)",

@@ -284,7 +284,7 @@
 }
 
 .home-rich-text--variant-classicBody .home-section__body > p {
-  margin: 0 0 32px;
+  margin: 0 0 var(--ds-prose-spacious-gap);
 }
 
 .home-rich-text--variant-classicBody .home-section__body > p:last-child {
@@ -298,12 +298,12 @@
    refactor. Kept narrow to `.page__index` so we don't bleed into other
    surfaces that mount mdx-post__body (post / page editors). */
 .page__index .mdx-post__body {
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
 }
 
 .page__index .mdx-post__body > :is(p, span[data-color]) {
-  margin: 0 0 32px;
+  margin: 0 0 var(--ds-prose-spacious-gap);
 }
 
 .page__index .mdx-post__body > :is(p, span[data-color]):last-child {

@@ -31,6 +31,20 @@ This repo now has a code-first design system built as a compatibility layer on t
 - Body links in public content must keep the `notion-link link` contract so
   color, underline, highlight background, and homepage icon hooks stay stable.
 
+## Document typography
+
+Public posts and pages opt into standard typography with `.mdx-post__body.ds-prose`.
+Use the `--ds-prose-*` tokens for the same metrics in Write and Fragment preview.
+Preview draft renders the public document layout and loads its built stylesheets.
+
+- Standard text uses 16px type, a 24px line height, and 12px between paragraphs.
+  A line break stays inside the current paragraph. Section headings get 32px above
+  and 12px below. A leading heading starts flush with the document.
+- List items and News copy use a compact 4px gap. Paragraphs inside expanded
+  course and work notes use the standard 12px gap.
+- Home body paragraphs use the spacious 32px gap. Set editor spacing by content
+  type independently of the size of the editing panel.
+
 ## Theme Behavior
 
 - Theme is resolved in this order:

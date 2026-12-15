@@ -58,6 +58,7 @@ type MarkdownEditorProps = {
   persistenceKey?: string;
   focusRequest?: number;
   pagePreview?: PagePreviewOptions;
+  proseDensity?: "standard" | "compact" | "spacious";
   bioTemplate?: boolean;
   immediate?: boolean;
 };
@@ -95,6 +96,7 @@ export function SiteAdminMarkdownEditor({
   onEditComponent,
   persistenceKey = label,
   pagePreview,
+  proseDensity = pagePreview?.home ? "spacious" : "standard",
   bioTemplate = false,
   immediate = false,
   focusRequest = 0,
@@ -274,6 +276,7 @@ export function SiteAdminMarkdownEditor({
       className={styles.markdownEditor}
       data-size={size}
       data-layout={previewLayout}
+      data-prose-density={proseDensity}
       onBlurCapture={event => {
         const target = event.target;
         if (!(target instanceof HTMLElement) || !target.isContentEditable) return;

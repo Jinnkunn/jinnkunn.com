@@ -15,6 +15,7 @@ export type StructuredCollectionFieldSchema<T extends { id: string }> = {
   key: string;
   label: string;
   control?: "input" | "textarea" | "select" | "month-range" | "term" | "list" | "markdown" | "combobox";
+  proseDensity?: "standard" | "compact";
   section?: string;
   readList?: (item: T) => string[];
   writeList?: (item: T, values: string[]) => T;
@@ -129,6 +130,7 @@ export const NEWS_ENTRY_FIELDS: readonly StructuredCollectionFieldSchema<NewsDra
   stringField<NewsDraftEntry, "date">("date", "Date", { inputType: "date" }),
   stringField<NewsDraftEntry, "body">("body", "Body", {
     control: "markdown",
+    proseDensity: "compact",
     wide: true,
   }),
 ];
