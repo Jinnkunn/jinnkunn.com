@@ -474,7 +474,7 @@ export function renderHomePreviewShellHtml(data: SiteAdminHomeData): string {
     '<div class="notion-header__title-wrapper">',
     `<h1 class="notion-header__title">${renderInline(title)}</h1>`,
     "</div></div></div>",
-    `<article class="notion-root max-width has-footer"><div class="mdx-post__body">${body}</div></article>`,
+    `<article class="notion-root max-width has-footer"><div class="mdx-post__body ds-prose">${body}</div></article>`,
     "</main>",
   ].join("");
 }

@@ -10,7 +10,7 @@ import {
   startNextServer,
   waitForHttp,
 } from "../_lib/local-next.mjs";
-import { gotoWithFallback, launchBrowser } from "../_lib/playwright.mjs";
+import { gotoWithFallback, launchBrowser, readDocumentParagraphGaps } from "../_lib/playwright.mjs";
 
 const ROOT = process.cwd();
 const ARTIFACT_DIR = path.join(ROOT, "output", "playwright", "classic-style-contract");
@@ -182,7 +182,7 @@ function routeTargets({ homeOnly }) {
 }
 
 async function readRouteContract(page, pageClass) {
-  return await page.evaluate((targetClass) => {
+  const contract = await page.evaluate((targetClass) => {
     const rectOf = (selector) => {
       const node = document.querySelector(selector);
       if (!node) return null;
@@ -229,11 +229,7 @@ async function readRouteContract(page, pageClass) {
         }
       : null;
 
-    const paragraph = document.querySelector(".notion-root > .mdx-post__body > p + p");
     return {
-      paragraphGap: paragraph
-        ? paragraph.getBoundingClientRect().top - paragraph.previousElementSibling.getBoundingClientRect().bottom
-        : null,
       pathname: window.location.pathname,
       viewportWidth: window.innerWidth,
       clientWidth: document.documentElement.clientWidth,
@@ -300,6 +296,7 @@ async function readRouteContract(page, pageClass) {
       breadcrumbCount: document.querySelectorAll(".super-navbar__breadcrumbs .notion-breadcrumb__item").length,
     };
   }, pageClass);
+  return { ...contract, paragraphGaps: await readDocumentParagraphGaps(page) };
 }
 
 async function readHomeContract(page) {
@@ -322,7 +319,6 @@ async function readHomeContract(page) {
       return {
         fontSize: style.fontSize,
         lineHeight: style.lineHeight,
-        marginBottom: style.marginBottom,
       };
     };
     return {
@@ -363,8 +359,10 @@ async function readMobileHomeContract(page) {
 }
 
 function assertParagraphSpacing(route, contract) {
-  if (route.path === BLOG_STABLE_POST || route.path === "/chen") {
-    assert(contract.paragraphGap === 12, `${route.path} should separate consecutive paragraphs by 12px`, contract);
+  if (route.kind === "home" || route.path === BLOG_STABLE_POST || route.path === "/chen") {
+    const gaps = contract.paragraphGaps;
+    assert(gaps.length > 0 && gaps.every((gap) => gap === 12),
+      `${route.path} should separate consecutive paragraphs by 12px`, { gaps });
   }
 }
 
@@ -513,9 +511,8 @@ function assertHomeDesktop(contract) {
   );
   assert(
     contract.bodyParagraph?.fontSize === "16px" &&
-      contract.bodyParagraph?.lineHeight === "24px" &&
-      contract.bodyParagraph?.marginBottom === "32px",
-    "Homepage classic body paragraph rhythm drifted",
+      contract.bodyParagraph?.lineHeight === "24px",
+    "Homepage body typography drifted",
     contract.bodyParagraph,
   );
 }

@@ -17,7 +17,6 @@ const proseTokens = {
   proseSectionGap: "var(--ds-space-6)",
   proseDividerGap: "var(--ds-space-6)",
   proseRichBlockGap: "var(--ds-space-4)",
-  proseSpaciousGap: "var(--ds-space-6)",
 };
 
 /**

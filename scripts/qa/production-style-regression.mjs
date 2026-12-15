@@ -11,7 +11,7 @@ import {
   startNextServer,
   waitForHttp,
 } from "../_lib/local-next.mjs";
-import { launchBrowser } from "../_lib/playwright.mjs";
+import { launchBrowser, readDocumentParagraphGaps } from "../_lib/playwright.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
 
@@ -577,6 +577,7 @@ async function readSnapshot(page, route, origin, viewportName) {
     },
   );
 
+  if (route.kind === "home") data.home.paragraphGaps = await readDocumentParagraphGaps(page);
   return { url, status, viewportName, ...data };
 }
 
@@ -772,6 +773,15 @@ function compareRoute(route, local, production, viewportName) {
     });
   }
 
+  if (route.kind === "home") {
+    const gaps = local.home.paragraphGaps;
+    assert(
+      gaps.length > 0 && gaps.every((gap) => gap === 12),
+      "Homepage body paragraphs should use the standard 12px gap",
+      { viewportName, gaps },
+    );
+  }
+
   if (route.kind === "home" && viewportName === "desktop") {
     if (production.home.intro && production.home.introImage && production.home.introText) {
       assertClose(
@@ -831,11 +841,6 @@ function compareRoute(route, local, production, viewportName) {
           ? MONOCHROME_DEFAULT_TEXT_COLOR
           : route.readableColor,
       },
-    );
-    assert(
-      normalizeStyleValue(local.home.bodyParagraphStyle?.marginBottom) === "32px",
-      "Homepage body paragraph spacing drifted from the classic Notion contract",
-      local.home.bodyParagraphStyle || {},
     );
   }
 }

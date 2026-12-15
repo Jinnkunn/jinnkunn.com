@@ -178,7 +178,7 @@ test("public-web-style-guardrails: visual contracts cover the public route matri
     "LINK_STYLE_PROBES",
     "CLASSIC_LINK_OPACITY",
     "gray text color drifted from the Notion gray mark contract",
-    "Homepage body paragraph spacing drifted from the classic Notion contract",
+    "Homepage body paragraphs should use the standard 12px gap",
     "Text block",
     "Bulleted list item",
     "Toggle block",
@@ -785,9 +785,9 @@ test("public-web-style-guardrails: classic gray text is content-level, not page-
     "MDX direct inline color block",
   );
   assertIncludes(
-    homeCss,
-    ".page__index .mdx-post__body > :is(p, span[data-color])",
-    "Homepage direct inline color rhythm",
+    mdxCss,
+    "p, span[data-color], .notion-text, .notion-color",
+    "Standard prose includes standalone color blocks",
   );
   for (const [label, source] of [
     ["Homepage CSS", homeCss],

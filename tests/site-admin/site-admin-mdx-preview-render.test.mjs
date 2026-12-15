@@ -45,7 +45,7 @@ test("site-admin home preview shell includes classic page frame", () => {
   assert.match(html, /id="main-content"/);
   assert.match(html, /page__index/);
   assert.match(html, /notion-header__title/);
-  assert.match(html, /mdx-post__body/);
+  assert.match(html, /class="mdx-post__body ds-prose"/);
 });
 
 test("site-admin mdx preview renderer detects Cloudflare codegen failures", () => {
