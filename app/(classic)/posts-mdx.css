@@ -99,8 +99,8 @@
 .mdx-post__body li,
 .mdx-post__body blockquote,
 .mdx-post__body > span[data-color] {
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
   overflow-wrap: break-word;
 }
 
@@ -108,158 +108,76 @@
   display: block;
 }
 
-.page__blog-post .mdx-post__body {
-  --mdx-post-block-gap: 0.72em;
-  --mdx-post-section-gap: clamp(28px, 3.4vw, 40px);
-  --mdx-post-rich-block-gap: 1.05em;
+/* Only the document's own blocks participate in the reading flow. An embedded
+ * collection can have its own .mdx-post__body (e.g. a News entry). */
+.notion-root .mdx-post__body.ds-prose {
+  --mdx-post-block-gap: var(--ds-prose-paragraph-gap);
 }
 
-.page__blog-post .mdx-post__body > :where(
-  p,
-  .notion-text,
-  blockquote,
-  ul,
-  ol,
-  pre,
-  figure,
-  .mdx-callout,
-  .mdx-figure,
-  .mdx-toggle,
-  .notion-callout,
-  .notion-code,
-  .notion-bookmark,
-  .notion-file-link,
-  .notion-page-link,
-  .notion-video,
-  .notion-color,
-  span[data-color]
+.notion-root .mdx-post__body.ds-prose > :where(
+  p, span[data-color], .notion-text, .notion-color,
+  ul:not([class*="notion-"]), ol:not([class*="notion-"]), .mdx-toggle
 ) {
-  margin-block-start: 0;
-  margin-block-end: 0;
+  margin-block: 0;
 }
 
-.page__blog-post .mdx-post__body > :where(
-  p,
-  .notion-text,
-  blockquote,
-  ul,
-  ol,
-  pre,
-  figure,
-  .mdx-callout,
-  .mdx-figure,
-  .mdx-toggle,
-  .notion-callout,
-  .notion-code,
-  .notion-bookmark,
-  .notion-file-link,
-  .notion-page-link,
-  .notion-video,
-  .notion-color,
-  span[data-color]
-) + :where(
-  p,
-  .notion-text,
-  blockquote,
-  ul,
-  ol,
-  pre,
-  figure,
-  .mdx-callout,
-  .mdx-figure,
-  .mdx-toggle,
-  .notion-callout,
-  .notion-code,
-  .notion-bookmark,
-  .notion-file-link,
-  .notion-page-link,
-  .notion-video,
-  .notion-color,
-  span[data-color]
-) {
+.notion-root .mdx-post__body.ds-prose > :where(
+  p, span[data-color], .notion-text, .notion-color, ul, ol, .mdx-toggle
+) + :where(p, span[data-color], .notion-text, .notion-color, ul, ol, .mdx-toggle) {
   margin-block-start: var(--mdx-post-block-gap);
 }
 
-.page__blog-post .mdx-post__body > :is(h2, h3, h4, .notion-heading) {
-  margin-block-start: var(--mdx-post-section-gap);
-  margin-block-end: 0.42em;
+/* Legacy exports and the static preview renderer wrap paragraphs in a
+ * padded Notion text block. Use the same line box as native Markdown. */
+.notion-root .mdx-post__body.ds-prose > p.notion-text:not(:empty) {
+  min-height: 0;
+  padding-block: 0;
+}
+
+/* Section headings own the space on either side. Component headings such as
+ * the Works timeline keep their own hierarchy. */
+.notion-root .mdx-post__body.ds-prose > :where(
+  h1, h2, h3, h4, h5, h6
+):not(.works-block__heading) {
+  margin-block: var(--ds-prose-section-gap) var(--ds-prose-heading-gap);
+  padding-block: 0;
   line-height: var(--ds-leading-snug);
 }
 
-.page__blog-post .mdx-post__body > :is(h2, h3, h4, .notion-heading) + :where(
-  p,
-  .notion-text,
-  blockquote,
-  ul,
-  ol,
-  pre,
-  figure,
-  .mdx-callout,
-  .mdx-figure,
-  .mdx-toggle,
-  .notion-callout,
-  .notion-code,
-  .notion-bookmark,
-  .notion-file-link,
-  .notion-page-link,
-  .notion-video,
-  .notion-color,
-  span[data-color]
-) {
+.notion-root .mdx-post__body.ds-prose > :where(
+  h1, h2, h3, h4, h5, h6
+):not(.works-block__heading):first-child {
   margin-block-start: 0;
 }
 
-.page__blog-post .mdx-post__body > :where(
-  blockquote,
-  .notion-quote,
-  pre,
-  .notion-code,
-  figure,
-  .mdx-figure,
-  .mdx-callout,
-  .notion-callout,
-  .notion-bookmark,
-  .notion-file-link,
-  .notion-page-link,
-  .notion-video
-) {
-  margin-block-start: var(--mdx-post-rich-block-gap);
+.notion-root .mdx-post__body.ds-prose > :where(
+  h1, h2, h3, h4, h5
+) + :where(h2, h3, h4, h5, h6):not(.works-block__heading) {
+  margin-block-start: var(--ds-prose-heading-gap);
 }
 
-.page__blog-post .mdx-post__body > :where(
-  blockquote,
-  .notion-quote,
-  pre,
-  .notion-code,
-  figure,
-  .mdx-figure,
-  .mdx-callout,
-  .notion-callout,
-  .notion-bookmark,
-  .notion-file-link,
-  .notion-page-link,
-  .notion-video
-) + :where(
-  p,
-  .notion-text,
-  blockquote,
-  ul,
-  ol,
-  pre,
-  figure,
-  .mdx-callout,
-  .mdx-figure,
-  .mdx-toggle,
-  .notion-callout,
-  .notion-code,
-  .notion-bookmark,
-  .notion-file-link,
-  .notion-page-link,
-  .notion-video,
-  .notion-color,
-  span[data-color]
+.notion-root .mdx-post__body.ds-prose > :where(ul, ol):not([class*="notion-"]) li + li {
+  margin-block-start: var(--ds-prose-list-gap);
+}
+
+.notion-root .mdx-post__body.ds-prose > hr {
+  margin-block: var(--ds-prose-divider-gap);
+}
+
+/* Rich blocks own both margins, so adjacent blocks share one collapsed gap. */
+.notion-root .mdx-post__body.ds-prose > :where(
+  blockquote:not(.works-intro, .works-note), pre, figure, .mdx-figure, .mdx-callout,
+  .notion-code, .notion-callout, .notion-bookmark, .notion-file-link,
+  .notion-page-link, .notion-video, .mdx-post__table-wrap
 ) {
-  margin-block-start: var(--mdx-post-rich-block-gap);
+  margin-block: var(--ds-prose-rich-block-gap);
+}
+
+/* Prose inside a disclosure, quotation or callout has its own first/last
+ * edges. Keep the outer row's padding and margins on the component. */
+:is(.teaching-item__notes, .works-toggle__body, .mdx-toggle > .notion-toggle__content,
+  .mdx-callout__body, .mdx-post__body blockquote) > p + p {
+  margin-block-start: var(--ds-prose-paragraph-gap);
 }
 
 .mdx-post__body strong,
@@ -299,9 +217,7 @@
  * Notion-classed lists are excluded — `.notion-bulleted-list`/`.notion-numbered-list`
  * already declare exactly these values, and `ul.notion-table-of-contents` wants
  * its own flush `padding: 5px 0` that this selector would otherwise outrank.
- * On blog posts the `.page__blog-post .mdx-post__body > :where(…)` rhythm rules
- * are more specific and still own the top-level block margins — this only
- * governs nested lists and the non-blog MDX routes. */
+ * Top-level document margins are handled by the reading flow above. */
 .mdx-post__body :is(ul, ol):not([class*="notion-"]) {
   margin: 2px 0;
   padding-inline-start: calc(1.5em + 4px);

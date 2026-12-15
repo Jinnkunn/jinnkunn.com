@@ -672,7 +672,17 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
         </div>;
         if (field.control === "markdown") return <div key={field.key} data-component-field={field.key} onBlur={common.onBlur}>
           <span className={styles.fieldLabel}>{field.label}</span>
-          <SiteAdminMarkdownEditor label={field.label} persistenceKey={`entry:${item.id}:${field.key}`} value={value} onChange={(next) => onChange(field.write(item, next))} blocking={disabled} minHeight={108} size="compact" allowImageUpload={false} />
+          <SiteAdminMarkdownEditor
+            label={field.label}
+            persistenceKey={`entry:${item.id}:${field.key}`}
+            value={value}
+            onChange={(next) => onChange(field.write(item, next))}
+            blocking={disabled}
+            minHeight={108}
+            size="compact"
+            proseDensity={field.proseDensity}
+            allowImageUpload={false}
+          />
           <StructuredCollectionFieldIssue issue={issue} />
         </div>;
 

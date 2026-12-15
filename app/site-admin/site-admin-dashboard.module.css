@@ -562,6 +562,7 @@ button.statusPill:disabled {
 }
 
 .markdownEditor {
+  --editor-block-gap: var(--ds-prose-paragraph-gap);
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -570,6 +571,14 @@ button.statusPill:disabled {
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-elevated);
   box-shadow: var(--ds-shadow-hairline);
+}
+
+.markdownEditor[data-prose-density="spacious"] {
+  --editor-block-gap: var(--ds-prose-spacious-gap);
+}
+
+.markdownEditor[data-prose-density="compact"] {
+  --editor-block-gap: var(--ds-prose-list-gap);
 }
 
 .markdownEditor:has(.editorOutline[open], .editorOptions[open]) {
@@ -917,8 +926,8 @@ button.statusPill:disabled {
   --crepe-color-hover: var(--ds-surface-soft);
   --crepe-color-selected: var(--ds-selection-bg);
   --crepe-color-inline-area: var(--ds-surface-soft);
-  --crepe-font-title: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, sans-serif;
-  --crepe-font-default: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+  --crepe-font-title: var(--ds-font-heading);
+  --crepe-font-default: var(--ds-font-body);
   --crepe-font-code: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --crepe-shadow-1: var(--ds-shadow-hairline);
   --crepe-shadow-2: var(--ds-shadow-overlay);
@@ -932,8 +941,8 @@ button.statusPill:disabled {
   margin: 0 auto;
   padding: 44px clamp(28px, 7vw, 72px) 88px;
   color: var(--ds-text-primary);
-  font-size: 16px;
-  line-height: 1.68;
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
   outline: none;
 }
 
@@ -943,31 +952,74 @@ button.statusPill:disabled {
   margin-bottom: 0;
 }
 
+/* The Crepe theme adds 4px above and below every paragraph. Let the
+ * document gap be the only source of space between these blocks. */
+.visualEditor :global(.milkdown .ProseMirror p) {
+  padding-block: 0;
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
+}
+
 /* Caret decorations can precede the first block or sit between two blocks. */
 .visualEditor :global(.milkdown .ProseMirror > :where(:not(.ProseMirror-widget, .prosemirror-virtual-cursor)) ~ :where(:not(.ProseMirror-widget, .prosemirror-virtual-cursor))) {
-  margin-top: 16px;
+  margin-top: var(--editor-block-gap);
+}
+
+.visualEditor :global(.milkdown .ProseMirror > :where(:not(.ProseMirror-widget, .prosemirror-virtual-cursor)) ~ :is(h1, h2, h3, h4, h5, h6)),
+.markdownPreview > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: var(--ds-prose-section-gap);
+}
+
+.visualEditor :global(.milkdown .ProseMirror > :is(h1, h2, h3, h4, h5, h6) + :not(hr)),
+.markdownPreview > :is(h1, h2, h3, h4, h5, h6) + :not(hr) {
+  margin-top: var(--ds-prose-heading-gap);
+}
+
+.visualEditor :global(.milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6)),
+.markdownPreview :is(h1, h2, h3, h4, h5, h6),
+.markdownPreview :global(.notion-heading) {
+  padding-block: 0;
+  color: var(--ds-text-primary);
+  font-weight: 600;
+  line-height: var(--ds-leading-snug);
+  letter-spacing: var(--ds-tracking-tight);
+  text-wrap: balance;
 }
 
 .visualEditor :global(.milkdown .ProseMirror h1),
+.markdownPreview h1 {
+  font-size: 1.875rem;
+}
+
 .visualEditor :global(.milkdown .ProseMirror h2),
-.visualEditor :global(.milkdown .ProseMirror h3) {
-  color: var(--ds-text-primary);
-  line-height: 1.16;
-  letter-spacing: 0;
+.markdownPreview h2 {
+  font-size: var(--ds-text-2xl);
 }
 
-.visualEditor :global(.milkdown .ProseMirror h1) {
-  font-size: 34px;
+.visualEditor :global(.milkdown .ProseMirror h3),
+.markdownPreview h3 {
+  font-size: var(--ds-text-xl);
 }
 
-.visualEditor :global(.milkdown .ProseMirror h2) {
-  margin-top: 32px;
-  font-size: 26px;
+.visualEditor :global(.milkdown .ProseMirror h4),
+.markdownPreview h4 {
+  font-size: var(--ds-text-base);
 }
 
-.visualEditor :global(.milkdown .ProseMirror h3) {
-  margin-top: 25px;
-  font-size: 20px;
+.visualEditor :global(.milkdown .ProseMirror :is(h5, h6)),
+.markdownPreview :is(h5, h6) {
+  font-size: var(--ds-text-sm);
+}
+
+.visualEditor :global(.milkdown .ProseMirror .milkdown-list-item-block + .milkdown-list-item-block),
+.markdownPreview li + li {
+  margin-top: var(--ds-prose-list-gap);
+}
+
+.visualEditor :global(.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper),
+.visualEditor :global(.milkdown .ProseMirror .milkdown-list-item-block .label-wrapper .label) {
+  height: calc(var(--ds-prose-font-size) * var(--ds-prose-line-height));
+  padding-block: 0;
 }
 
 .visualEditor :global(.milkdown .ProseMirror blockquote) {
@@ -977,8 +1029,27 @@ button.statusPill:disabled {
   color: var(--ds-text-muted);
 }
 
-.visualEditor :global(.milkdown .ProseMirror hr) {
-  margin-block: 30px;
+.visualEditor :global(.milkdown .ProseMirror > :is(blockquote, pre, figure)),
+.markdownPreview > :is(blockquote, pre, figure) {
+  margin-block: var(--ds-prose-rich-block-gap);
+}
+
+.visualEditor :global(.milkdown .ProseMirror blockquote > p),
+.markdownPreview blockquote > p {
+  margin-block: 0;
+}
+
+.visualEditor :global(.milkdown .ProseMirror blockquote > p + p),
+.markdownPreview blockquote > p + p {
+  margin-block-start: var(--ds-prose-paragraph-gap);
+}
+
+.visualEditor :global(.milkdown .ProseMirror hr),
+.markdownPreview hr,
+.markdownPreview :global(.notion-hr) {
+  margin-block: var(--ds-prose-divider-gap);
+  height: 1px;
+  padding-block: 0;
   border: 0;
   border-top: 1px solid var(--ds-border-subtle);
 }
@@ -1056,28 +1127,7 @@ button.statusPill:disabled {
 .markdownPreview > * + *,
 .markdownPreview :global(.mdx-preview-entry) > * + *,
 .markdownPreview :global(.notion-toggle__content) > * + * {
-  margin-top: 14px;
-}
-
-.markdownPreview h1,
-.markdownPreview h2,
-.markdownPreview h3,
-.markdownPreview :global(.notion-heading) {
-  color: var(--ds-text-primary);
-  line-height: 1.12;
-  letter-spacing: -0.01em;
-}
-
-.markdownPreview h1 {
-  font-size: 34px;
-}
-
-.markdownPreview h2 {
-  font-size: 25px;
-}
-
-.markdownPreview h3 {
-  font-size: 19px;
+  margin-top: var(--editor-block-gap);
 }
 
 .markdownPreview p,
@@ -1085,9 +1135,9 @@ button.statusPill:disabled {
 .markdownPreview blockquote,
 .markdownPreview :global(.notion-text),
 .markdownPreview :global(.notion-list-item) {
-  color: var(--ds-text-secondary);
-  font-size: 15px;
-  line-height: 1.58;
+  color: var(--ds-text-primary);
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
 }
 
 .markdownPreview blockquote,
@@ -1129,12 +1179,6 @@ button.statusPill:disabled {
   text-decoration-thickness: 2px;
   text-decoration-color: var(--ds-link-underline);
   text-underline-offset: 4px;
-}
-
-.markdownPreview hr,
-.markdownPreview :global(.notion-hr) {
-  border: 0;
-  border-top: 1px solid var(--ds-border-subtle);
 }
 
 .markdownPreview img {
@@ -4200,7 +4244,6 @@ button.statusPill:disabled {
 
   .visualEditor :global(.milkdown .ProseMirror) {
     padding: 30px 24px 110px;
-    font-size: 16px;
   }
 
   .visualEditor :global(.milkdown span[data-mdx-component]) {

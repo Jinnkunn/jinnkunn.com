@@ -229,7 +229,11 @@ async function readRouteContract(page, pageClass) {
         }
       : null;
 
+    const paragraph = document.querySelector(".notion-root > .mdx-post__body > p + p");
     return {
+      paragraphGap: paragraph
+        ? paragraph.getBoundingClientRect().top - paragraph.previousElementSibling.getBoundingClientRect().bottom
+        : null,
       pathname: window.location.pathname,
       viewportWidth: window.innerWidth,
       clientWidth: document.documentElement.clientWidth,
@@ -358,7 +362,14 @@ async function readMobileHomeContract(page) {
   });
 }
 
+function assertParagraphSpacing(route, contract) {
+  if (route.path === BLOG_STABLE_POST || route.path === "/chen") {
+    assert(contract.paragraphGap === 12, `${route.path} should separate consecutive paragraphs by 12px`, contract);
+  }
+}
+
 function assertClassicRoute(route, contract) {
+  assertParagraphSpacing(route, contract);
   assert(contract.mainIds === 1, `${route.path} must have exactly one main-content id`, {
     mainIds: contract.mainIds,
   });
@@ -510,6 +521,7 @@ function assertHomeDesktop(contract) {
 }
 
 function assertMobileRoute(route, contract) {
+  assertParagraphSpacing(route, contract);
   assert(
     contract.scrollWidth <= contract.clientWidth + 1,
     `${route.path} overflows horizontally on mobile`,

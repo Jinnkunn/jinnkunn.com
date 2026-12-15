@@ -53,7 +53,10 @@ export async function POST(req: NextRequest) {
       let body: ReactNode;
       let headings: Awaited<ReturnType<typeof compilePostMdx>>["headings"] = [];
       let approximate = false;
-      const fallback = () => <div dangerouslySetInnerHTML={{ __html: renderMdxPreviewHtml(resolvePreviewEmbeds(model.source, model.sources)) }} />;
+      const fallback = () => <div
+        className={model.kind === "home" ? "mdx-post__body" : "mdx-post__body ds-prose"}
+        dangerouslySetInnerHTML={{ __html: renderMdxPreviewHtml(resolvePreviewEmbeds(model.source, model.sources)) }}
+      />;
       try {
         const compiled = await compilePostMdx(model.source);
         headings = compiled.headings;

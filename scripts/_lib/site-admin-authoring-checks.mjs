@@ -3,11 +3,21 @@ import { chooseEditorMode } from "./site-admin-editor-options.mjs";
 
 const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
 
+export async function checkParagraphSpacing(root) {
+  const gap = await root.evaluate(container => {
+    const [first, second] = container.querySelectorAll(":scope > p");
+    return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom
+      + parseFloat(getComputedStyle(first).paddingBottom) + parseFloat(getComputedStyle(second).paddingTop);
+  });
+  assert.equal(gap, 12, "Document paragraphs should have one 12px gap including editor padding");
+}
+
 export async function checkWriteBlockStability(page, { holdLiveReview } = {}) {
   const editor = page.locator('[data-document-field="body"] .ProseMirror[contenteditable="true"]');
   const status = page.locator('#site-admin-editor-panel [role="status"]').filter({ hasText: /matches the published site/ });
   await status.first().waitFor();
   await editor.locator(":scope > p").nth(1).waitFor();
+  await checkParagraphSpacing(editor);
   const original = await editor.evaluate(async root => {
     await document.fonts.ready;
     const p = root.querySelectorAll(":scope > p")[1];

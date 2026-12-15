@@ -43,7 +43,7 @@ export function PostArticle({ entry, headings, children, prev = null, next = nul
         <a href={`#${encodeURIComponent(heading.id)}`} className="notion-link"><span className="notion-semantic-string">{heading.title}</span></a>
       </li>)}</ul></nav>
     </details> : null}
-    <div className="mdx-post__body">{children}</div>
+    <div className="mdx-post__body ds-prose">{children}</div>
     <ReasoningDriftSeries entries={series} current={entry.href} />
     <nav className="notion-text notion-text__content notion-semantic-string mdx-post__nav" aria-label="More blog posts">
       {prev ? <><span className="highlighted-color color-gray">← Previous: </span><ClassicLink href={prev.href} rel="prev">{prev.title}</ClassicLink><br /></> : null}
@@ -60,7 +60,7 @@ export function PageArticle({ entry, trail, children }: { entry: PageEntry; trai
         <span className="notion-property__date-icon" aria-hidden="true" /><span className="date">Updated <time dateTime={entry.updatedIso}>{formatLongDate(entry.updatedIso)}</time></span>
       </div></div>
     </div> : null}
-    <div className="mdx-post__body">{children}</div>
+    <div className="mdx-post__body ds-prose">{children}</div>
   </ClassicPageShell>;
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { chooseEditorMode } from "../_lib/site-admin-editor-options.mjs";
-import { checkDocumentAuthoring, checkWriteBlockStability } from "../_lib/site-admin-authoring-checks.mjs";
+import { checkDocumentAuthoring, checkParagraphSpacing, checkWriteBlockStability } from "../_lib/site-admin-authoring-checks.mjs";
 import matter from "gray-matter";
 import { createCollectionsFixture } from "../_lib/site-admin-collections-fixture.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
@@ -421,6 +421,12 @@ async function main() {
     await page.goto(`${origin}/site-admin?area=content&view=pages&kind=pages&id=docs%2Fstart`);
     const savedParagraph = await checkWriteBlockStability(page);
     assert.ok(docs.get("pages/docs/start.mdx").includes(savedParagraph));
+    await page.getByRole("button", { name: "Preview draft", exact: true }).click();
+    await preview.getByRole("status").filter({ hasText: "Draft in the public page shell" }).waitFor();
+    const draftBody = preview.frameLocator("iframe").locator(".notion-root > .mdx-post__body");
+    await draftBody.getByText(savedParagraph, { exact: true }).waitFor();
+    await checkParagraphSpacing(draftBody);
+    await page.keyboard.press("Escape");
 
     log("Page access: passwords are write-only, changes are reviewed, and stale saves are rejected");
     const openAccess = async () => {

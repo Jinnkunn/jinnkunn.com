@@ -36,6 +36,17 @@
 
   --ds-leading-snug: 1.3;
 
+  /* Document typography, shared by public MDX and the web authoring surfaces. */
+  --ds-prose-font-size: var(--ds-text-base);
+  --ds-prose-line-height: 1.5;
+  --ds-prose-paragraph-gap: var(--ds-space-3);
+  --ds-prose-list-gap: var(--ds-space-1);
+  --ds-prose-heading-gap: var(--ds-space-3);
+  --ds-prose-section-gap: var(--ds-space-6);
+  --ds-prose-divider-gap: var(--ds-space-6);
+  --ds-prose-rich-block-gap: var(--ds-space-4);
+  --ds-prose-spacious-gap: var(--ds-space-6);
+
   /* Geist's variable axis lets weight sit between the classic stops. The two
    * off-stop values (650 / 750) are the ones the UI primitives actually reach
    * for: 650 is a button/link label that needs to out-weigh body copy without
