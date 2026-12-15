@@ -20,6 +20,17 @@ export async function launchBrowser(options = {}) {
   }
 }
 
+// A paragraph containing only colored text can compile to a standalone span.
+// Measure the visible gap across both kinds of siblings, regardless of which
+// one owns the margin. Skip the intro columns and embedded collections.
+export function readDocumentParagraphGaps(page) {
+  const body = ":is(.notion-root > .mdx-post__body, .home-rich-text--variant-classicBody .home-section__body)";
+  const paragraph = ":is(p, span[data-color])";
+  return page.locator(`${body} > ${paragraph} + ${paragraph}`).evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().top - node.previousElementSibling.getBoundingClientRect().bottom),
+  );
+}
+
 export async function gotoWithFallback(page, url, options = {}) {
   const {
     waitUntil = "domcontentloaded",

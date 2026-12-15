@@ -33,7 +33,7 @@ This repo now has a code-first design system built as a compatibility layer on t
 
 ## Document typography
 
-Public posts and pages opt into standard typography with `.mdx-post__body.ds-prose`.
+Home, posts, and pages share standard typography through `.mdx-post__body.ds-prose`.
 Use the `--ds-prose-*` tokens for the same metrics in Write and Fragment preview.
 Preview draft renders the public document layout and loads its built stylesheets.
 
@@ -42,8 +42,8 @@ Preview draft renders the public document layout and loads its built stylesheets
   and 12px below. A leading heading starts flush with the document.
 - List items and News copy use a compact 4px gap. Paragraphs inside expanded
   course and work notes use the standard 12px gap.
-- Home body paragraphs use the spacious 32px gap. Set editor spacing by content
-  type independently of the size of the editing panel.
+- The Home intro and standalone sections own their outer spacing. Consecutive
+  body paragraphs, including standalone color spans, use the standard 12px gap.
 
 ## Theme Behavior
 

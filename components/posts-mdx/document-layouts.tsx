@@ -65,5 +65,5 @@ export function PageArticle({ entry, trail, children }: { entry: PageEntry; trai
 }
 
 export function HomeArticle({ title, children }: { title: string; children: ReactNode }) {
-  return <ClassicPageShell title={title} className="super-content page__index parent-page__index">{children ? <div className="mdx-post__body">{children}</div> : null}</ClassicPageShell>;
+  return <ClassicPageShell title={title} className="super-content page__index parent-page__index">{children ? <div className="mdx-post__body ds-prose">{children}</div> : null}</ClassicPageShell>;
 }

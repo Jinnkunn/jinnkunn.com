@@ -58,7 +58,7 @@ type MarkdownEditorProps = {
   persistenceKey?: string;
   focusRequest?: number;
   pagePreview?: PagePreviewOptions;
-  proseDensity?: "standard" | "compact" | "spacious";
+  proseDensity?: "standard" | "compact";
   bioTemplate?: boolean;
   immediate?: boolean;
 };
@@ -96,7 +96,7 @@ export function SiteAdminMarkdownEditor({
   onEditComponent,
   persistenceKey = label,
   pagePreview,
-  proseDensity = pagePreview?.home ? "spacious" : "standard",
+  proseDensity = "standard",
   bioTemplate = false,
   immediate = false,
   focusRequest = 0,

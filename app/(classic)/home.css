@@ -283,31 +283,14 @@
   margin-block: 28px 20px;
 }
 
-.home-rich-text--variant-classicBody .home-section__body > p {
-  margin: 0 0 var(--ds-prose-spacious-gap);
+/* Legacy sections render outside the shared MDX document wrapper. */
+.home-rich-text--variant-classicBody .home-section__body > :is(p, span[data-color]) + :is(p, span[data-color]) {
+  margin-block-start: var(--ds-prose-paragraph-gap);
 }
 
-.home-rich-text--variant-classicBody .home-section__body > p:last-child {
-  margin-bottom: 0;
-}
-
-/* Notion-mode Home renders bodyMdx through `.mdx-post__body` directly
-   (no enclosing `.home-section__body` wrapper). Restore the same
-   paragraph rhythm + body type the section-builder used to give every
-   classicBody section, so the public Home reads the same after the
-   refactor. Kept narrow to `.page__index` so we don't bleed into other
-   surfaces that mount mdx-post__body (post / page editors). */
 .page__index .mdx-post__body {
   font-size: var(--ds-prose-font-size);
   line-height: var(--ds-prose-line-height);
-}
-
-.page__index .mdx-post__body > :is(p, span[data-color]) {
-  margin: 0 0 var(--ds-prose-spacious-gap);
-}
-
-.page__index .mdx-post__body > :is(p, span[data-color]):last-child {
-  margin-bottom: 0;
 }
 
 .page__index .mdx-post__body strong {

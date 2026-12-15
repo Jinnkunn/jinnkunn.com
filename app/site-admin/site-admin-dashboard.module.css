@@ -573,10 +573,6 @@ button.statusPill:disabled {
   box-shadow: var(--ds-shadow-hairline);
 }
 
-.markdownEditor[data-prose-density="spacious"] {
-  --editor-block-gap: var(--ds-prose-spacious-gap);
-}
-
 .markdownEditor[data-prose-density="compact"] {
   --editor-block-gap: var(--ds-prose-list-gap);
 }

@@ -45,7 +45,6 @@
   --ds-prose-section-gap: var(--ds-space-6);
   --ds-prose-divider-gap: var(--ds-space-6);
   --ds-prose-rich-block-gap: var(--ds-space-4);
-  --ds-prose-spacious-gap: var(--ds-space-6);
 
   /* Geist's variable axis lets weight sit between the classic stops. The two
    * off-stop values (650 / 750) are the ones the UI primitives actually reach
