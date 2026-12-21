@@ -274,12 +274,59 @@ async function getJson(baseUrl, pathName, token, agentId) {
   return payload && typeof payload === "object" ? payload : {};
 }
 
+// One event can hold hundreds of log lines, so a failed upload gets a second
+// try. The log is never worth failing a release for.
 async function safePostEvent(baseUrl, token, agentId, jobId, event) {
-  try {
-    await postJson(baseUrl, `/api/site-admin/release-jobs/${jobId}/events`, token, agentId, event);
-  } catch (error) {
-    console.error(`[release-agent] failed to post event: ${error?.message || error}`);
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    if (attempt > 1) await delay(1_000);
+    try {
+      await postJson(baseUrl, `/api/site-admin/release-jobs/${jobId}/events`, token, agentId, event);
+      return;
+    } catch (error) {
+      console.error(`[release-agent] failed to post event: ${error?.message || error}`);
+    }
   }
+}
+
+// The control plane keeps this many characters of one event and cuts the rest.
+const MAX_EVENT_CHARS = 8_000;
+
+/** Uploads a job's log in order, one request at a time. Lines that arrive
+ * during a request go out together in the next one: with a request per line, a
+ * publish that was live after 40 seconds stayed "running" for four more
+ * minutes, until its own log had arrived. `post` must not reject. */
+export function createEventLog(post, maxChars = MAX_EVENT_CHARS) {
+  const pending = [];
+  let uploading = null;
+
+  // An event has one phase and one stream, so only lines that share both join.
+  const nextEvent = () => {
+    const event = { ...pending.shift() };
+    while (
+      pending.length > 0 &&
+      pending[0].phase === event.phase &&
+      pending[0].stream === event.stream &&
+      event.message.length + pending[0].message.length < maxChars
+    ) {
+      event.message += `\n${pending.shift().message}`;
+    }
+    return event;
+  };
+  const upload = async () => {
+    while (pending.length > 0) await post(nextEvent());
+    uploading = null;
+  };
+
+  return {
+    push(event) {
+      pending.push(event);
+      uploading ??= upload();
+    },
+    /** Resolves when every line pushed so far has been uploaded. */
+    async flush() {
+      await uploading;
+    },
+  };
 }
 
 async function claim(baseUrl, token, agentId, preferredJobId = "") {
@@ -572,7 +619,7 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
     message: `${command.label}: npm ${command.args.join(" ")}`,
   });
   const started = Date.now();
-  let eventQueue = Promise.resolve();
+  const log = createEventLog((event) => safePostEvent(baseUrl, token, agentId, id, event));
   let runningPhase = "running";
   let lastPhase = "starting";
   const pushLine = (phase) => (stream, line) => {
@@ -581,13 +628,7 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
     }
     const nextPhase = phase === "running" ? runningPhase : phase;
     lastPhase = nextPhase;
-    eventQueue = eventQueue.then(() =>
-      safePostEvent(baseUrl, token, agentId, id, {
-        phase: nextPhase,
-        stream,
-        message: redact(line),
-      }),
-    );
+    log.push({ phase: nextPhase, stream, message: redact(line) });
   };
   let executionRepo = repo;
   let cleanupExecutionRepo = () => undefined;
@@ -612,7 +653,7 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
       abortStatus: () => jobAbortStatus(baseUrl, token, agentId, id),
       onLine: pushLine("running"),
     });
-    await eventQueue;
+    await log.flush();
     const durationMs = Date.now() - started;
     const ok = result.code === 0;
     await complete(baseUrl, token, agentId, id, {
@@ -630,7 +671,7 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
     });
     return ok;
   } catch (error) {
-    await eventQueue;
+    await log.flush();
     const durationMs = Date.now() - started;
     const message = error?.message || String(error);
     await safePostEvent(baseUrl, token, agentId, id, {
