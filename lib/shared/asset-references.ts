@@ -13,6 +13,16 @@ function assetPath(value: string): string {
   } catch { return ""; }
 }
 
+/**
+ * Upload paths inside a piece of text. A bare URL can be followed directly by
+ * punctuation or other writing, and a viewer link carries the file in its query.
+ */
+function uploadPaths(value: string): string[] {
+  let text = value;
+  try { text = decodeURIComponent(value); } catch { /* Keep the text as written. */ }
+  return text.match(/uploads\/[\w./~-]*[a-z0-9]/gi) || [];
+}
+
 function sourceText(path: string, source: string): string {
   if (!path.endsWith(".json")) return source;
   // Decode escaped JSON URLs without executing any MDX or expressions.
@@ -42,8 +52,9 @@ export function findAssetReferences(
     // Match literal URLs conservatively, including Markdown references, MDX
     // attributes and CSS url(). Code examples count as usage too.
     for (const match of sourceText(path, source).matchAll(/(?:https?:\/\/|(?:\/?public\/)?uploads\/)[^\s"'<>`{}\[\]()\\]+/g)) {
-      const name = assetPath(match[0]);
-      for (const key of byPath.get(name) || []) keys.add(key);
+      for (const name of [assetPath(match[0]), ...uploadPaths(match[0])]) {
+        for (const key of byPath.get(name) || []) keys.add(key);
+      }
     }
     for (const key of keys) result[key].push({ path, environment: snapshot.environment, state: snapshot.state });
   }

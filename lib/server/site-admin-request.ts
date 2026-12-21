@@ -8,6 +8,7 @@ import {
 } from "@/lib/site-admin/routes-command";
 import type { ParseResult } from "@/lib/site-admin/request-types";
 import type { NavItemRow, SiteSettings } from "@jinnkunn/contracts/site-admin";
+import { normalizeCvUrl } from "@/lib/shared/cv-link";
 import { normalizeDepthString } from "@/lib/shared/depth";
 import { normalizeGoogleAnalyticsId } from "@/lib/shared/google-analytics";
 import {
@@ -122,6 +123,11 @@ export function parseSiteAdminConfigCommand(
     }
     if (patch.ogImage !== undefined) {
       outPatch.ogImage = getString(patch, "ogImage", { maxLen: 1000 });
+    }
+    if (patch.cvUrl !== undefined) {
+      const cvUrl = normalizeCvUrl(getString(patch, "cvUrl", { maxLen: 500 }));
+      if (cvUrl === null) return bad("Choose a PDF uploaded in Media for the CV.", 400);
+      outPatch.cvUrl = cvUrl;
     }
     if (patch.seoPageOverrides !== undefined) {
       outPatch.seoPageOverrides = getString(patch, "seoPageOverrides", { maxLen: 1800 });

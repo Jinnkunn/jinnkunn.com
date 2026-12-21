@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomFillSync } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { convertV4MiniflareOptions, Log, LogLevel, Miniflare } from "miniflare";
 import { toContentDocumentPath } from "@jinnkunn/document-repository/path";
+import { ASSET_FILENAME_HEADER, MAX_PDF_BYTES, PDF_MIME_TYPE } from "../../lib/shared/pdf-assets.ts";
 import { PUBLICATION_BASELINE_PATH, publicationSearchSnapshot, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
 import { PAGE_ACCESS_SOURCE } from "../../lib/shared/protected-route.ts";
 import { BASELINE_SECURITY_HEADERS } from "../../lib/shared/security-headers.mjs";
@@ -42,13 +43,13 @@ function profileSource(title, url, draft = false) {
 }
 
 function fixture(announcement, text, {
-  passwordRule, additionalRules = [], monochrome = false, documents = {}, bundledBuild = false,
+  passwordRule, additionalRules = [], monochrome = false, documents = {}, bundledBuild = false, cvUrl,
 } = {}) {
   const sources = {
     ...documents,
     [rssPostPath]: rssPostSource(text),
     "filesystem/announcements.json": JSON.stringify({ version: 1, items: announcement ? [announcement] : [] }),
-    "filesystem/site-config.json": JSON.stringify({ appearance: { monochrome: { enabled: monochrome, scope: "all-public" } } }),
+    "filesystem/site-config.json": JSON.stringify({ cvUrl, appearance: { monochrome: { enabled: monochrome, scope: "all-public" } } }),
   };
   const policy = JSON.parse(fs.readFileSync(".open-next/assets/__static/protected-routes-policy.json", "utf8"));
   const rules = [passwordRule, ...additionalRules].filter(Boolean);
@@ -104,7 +105,7 @@ async function main() {
       // Mirror wrangler.toml [assets]: exact-path HTML only, no 404 fallback.
       assets: { directory: path.join(root, ".open-next/assets"), binding: "ASSETS", routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true },
         assetConfig: { html_handling: "none", not_found_handling: "none" } },
-      bindings, d1Databases: { SITE_ADMIN_DB: "local-publication-fixture" }, cf: false,
+      bindings, d1Databases: { SITE_ADMIN_DB: "local-publication-fixture" }, r2Buckets: { SITE_ASSETS: "local-publication-fixture" }, cf: false,
       outboundService: () => new Response("External network is disabled for local publication QA", { status: 502 }),
     }));
     const db = await worker.getD1Database("SITE_ADMIN_DB");
@@ -388,7 +389,40 @@ async function main() {
     assert.ok(navigation.includes(publishedProfile));
     assert.ok(!navigation.includes(savedProfile));
     assert.ok(!navigation.includes(protectedProfile));
-    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, SEO profiles, rollback, calendar, announcements, and password pages.");
+
+    const cvFile = (digit) => `https://cdn.jinkunchen.com/uploads/2026/12/${digit.repeat(64)}.pdf`;
+    const savedSettings = JSON.stringify({ cvUrl: cvFile("a") });
+    await db.prepare(`INSERT INTO content_files (rel_path, body, sha, size, updated_at)
+      VALUES (?, CAST(? AS BLOB), ?, ?, ?)`)
+      .bind("filesystem/site-config.json", savedSettings, createHash("sha1").update(savedSettings).digest("hex"), Buffer.byteLength(savedSettings), Date.now()).run();
+    const missingCv = await request("/cv");
+    assert.equal(missingCv.status, 404, "A saved CV stays private until it is published.");
+    assert.match(await missingCv.text(), /<title>Page not found/);
+    const cvPublication = fixture(null, "Published CV", { cvUrl: cvFile("b") });
+    const cvCandidate = await prepareOverlayGeneration({ query, env, git: code, ...cvPublication, note: "fixture CV" });
+    await switchOverlayPointer({ query, env, workerVersionId, expectedId: profileCandidate.id, nextId: cvCandidate.id });
+    const cv = await request("/cv");
+    assert.equal(cv.status, 302);
+    assert.equal(cv.headers.get("location"), cvFile("b"));
+    assert.equal(cv.headers.get("cache-control"), "no-store");
+    assert.match((await request("/cv", false)).headers.get("location"), /\/api\/auth\/signin/);
+
+    // Next.js can cut a long request body off without an error, so upload the
+    // largest PDF allowed and compare what was stored.
+    const pdf = randomFillSync(Buffer.alloc(MAX_PDF_BYTES));
+    pdf.write("%PDF-1.7\n");
+    const uploadPdf = (body) => worker.dispatchFetch(`${origin}/api/site-admin/assets`, {
+      method: "POST", body,
+      headers: { cookie: auth.cookie, origin, "content-type": PDF_MIME_TYPE, [ASSET_FILENAME_HEADER]: "Largest%20file.pdf" },
+    });
+    const upload = await uploadPdf(pdf);
+    const uploaded = await upload.json();
+    assert.equal(upload.status, 201, uploaded.error);
+    const storedPdf = await (await worker.getR2Bucket("SITE_ASSETS")).get(uploaded.data.key);
+    assert.equal(storedPdf.httpMetadata.contentType, PDF_MIME_TYPE);
+    assert.ok(pdf.equals(Buffer.from(await storedPdf.arrayBuffer())), "The stored PDF differs from the uploaded one.");
+    assert.equal((await uploadPdf(Buffer.concat([pdf, Buffer.of(0)]))).status, 413);
+    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, SEO profiles, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });

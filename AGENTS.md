@@ -110,6 +110,9 @@ path for public pages, and it is what keeps saved drafts out of them.
   - If the publication cannot be read, public pages return `503`.
 - Without that setting, the HTML comes from the build's own `/__static/*` assets
   through `env.ASSETS.fetch()`, with header `x-static-shell: 1`.
+- `/cv` has no HTML. The Worker reads the CV file chosen in Settings from the same
+  publication, applies the access rules, and redirects to it. See
+  `docs/runbooks/media-assets-r2.md`.
 - The OpenNext runtime handles the rest: pages with no prerendered HTML, pages
   behind GitHub sign-in, and signed-out requests to staging.
 - `scripts/build/export-static-shell-assets.mjs` exports the HTML from the Next build

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { importServerModule } from "../helpers/server-module-hooks.mjs";
 
-const { readTextWithLimit, checkBodySize } = await importServerModule(
+const { readBytesWithLimit, readTextWithLimit, checkBodySize } = await importServerModule(
   "lib/server/request-guards.ts",
 );
 const { parseSiteAdminJsonCommand } = await importServerModule(
@@ -135,6 +135,46 @@ test("readTextWithLimit: a stream that only yields empty chunks terminates", asy
   assert.equal(out.ok, false);
   assert.equal(out.reason, "body-too-large");
   assert.equal(state.cancelled, true);
+});
+
+test("readBytesWithLimit: joins chunks without changing the bytes", async () => {
+  const out = await readBytesWithLimit(streamingRequest(["%PDF-", "1.7\n", "é"]), 1024);
+  assert.equal(out.ok, true);
+  assert.deepEqual(Buffer.from(out.data), Buffer.from("%PDF-1.7\né"));
+});
+
+test("readBytesWithLimit: allows the exact limit and rejects one byte more", async () => {
+  const atLimit = await readBytesWithLimit(streamingRequest(["z".repeat(600), "z".repeat(424)]), 1024);
+  assert.equal(atLimit.ok, true);
+  assert.equal(atLimit.data.byteLength, 1024);
+  assert.deepEqual(
+    await readBytesWithLimit(streamingRequest(["z".repeat(600), "z".repeat(425)]), 1024),
+    { ok: false, reason: "body-too-large" },
+  );
+  assert.deepEqual(
+    await readBytesWithLimit(streamingRequest(["z"], { "content-length": "1025" }), 1024),
+    { ok: false, reason: "body-too-large" },
+  );
+});
+
+test("readBytesWithLimit: abandons an oversized stream instead of buffering it", async () => {
+  const { req, state } = instrumentedRequest({ chunkBytes: 1024, chunks: 8192 });
+  assert.deepEqual(await readBytesWithLimit(req, 1024), { ok: false, reason: "body-too-large" });
+  assert.equal(state.cancelled, true);
+  assert.ok(state.produced <= 16 * 1024);
+});
+
+test("readBytesWithLimit: rejects a body that ends before its Content-Length", async () => {
+  assert.deepEqual(
+    await readBytesWithLimit(streamingRequest(["%PDF-1.7"], { "content-length": "900" }), 1024),
+    { ok: false, reason: "body-incomplete" },
+  );
+});
+
+test("readBytesWithLimit: an empty body is empty, not an error", async () => {
+  const out = await readBytesWithLimit(new Request("https://example.com/x", { method: "POST" }), 1024);
+  assert.equal(out.ok, true);
+  assert.equal(out.data.byteLength, 0);
 });
 
 test("checkBodySize: counts encoded bytes, not UTF-16 units", () => {

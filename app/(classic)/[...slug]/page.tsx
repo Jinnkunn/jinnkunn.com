@@ -14,14 +14,13 @@ import { getSiteConfig } from "@/lib/site-config";
 export const dynamic = "force-static";
 export const dynamicParams = false;
 
-// Slugs whose route lives at a sibling page.tsx (currently only
-// /publications, which keeps a custom route so it can emit JSON-LD).
-// We filter them out of the catch-all's static-params list to avoid
-// double-generating identical static HTML at build time. Functionally
-// harmless to leave (Next.js routes the explicit page.tsx in
-// preference to the catch-all), but the duplicate slows down the
-// build and shows up confusingly in route inventories.
-const RESERVED_EXPLICIT_SLUGS = new Set(["publications"]);
+// Slugs whose route lives in its own page.tsx, so the catch-all must not
+// generate HTML for them as well:
+// - /publications keeps a custom route so it can emit JSON-LD. A second copy
+//   would only slow down the build and confuse route inventories.
+// - /cv leads to the CV chosen in Settings. HTML stored for it would never be
+//   served, and the check after publishing would fail on that.
+const RESERVED_EXPLICIT_SLUGS = new Set(["publications", "cv"]);
 
 export async function generateStaticParams(): Promise<Array<{ slug: string[] }>> {
   // Every other route the catch-all serves lives as an MDX file

@@ -24,6 +24,27 @@ test("media references distinguish exact paths, decode URL encoding, and fail cl
   assert.throws(() => findAssetReferences([asset], [{ ...snapshot, sources: { "home.json": "broken" } }]));
 });
 
+test("a linked PDF counts as used wherever its address is written", () => {
+  const pdf = { key: "uploads/2026/12/0a1b2c3d4e5f6071.pdf", url: "https://cdn.jinkunchen.com/uploads/2026/12/0a1b2c3d4e5f6071.pdf" };
+  const other = { key: "uploads/2026/12/ffffffffffffffff.pdf", url: "https://cdn.jinkunchen.com/uploads/2026/12/ffffffffffffffff.pdf" };
+  const count = (path, source) => {
+    const refs = findAssetReferences([pdf, other], [{ environment: "production", state: "published", sources: { [path]: source } }]);
+    return [refs[pdf.key].length, refs[other.key].length];
+  };
+  for (const source of [
+    `[Slides](${pdf.url})`,
+    `<a href="${pdf.url}#page=2">Slides</a>`,
+    `The slides are at ${pdf.url}.`,
+    `**${pdf.url}**`,
+    `_${pdf.url}_, updated in May`,
+    `幻灯片见${pdf.url}，欢迎下载。`,
+    `<Viewer src="https://viewer.example/?file=${encodeURIComponent(pdf.url)}" />`,
+  ]) assert.deepEqual(count("pages/talks.mdx", source), [1, 0], source);
+  assert.deepEqual(count("pages/talks.mdx", `<Files list="${pdf.url},${other.url}" />`), [1, 1]);
+  assert.deepEqual(count("pages/talks.mdx", `${pdf.url}.zip`), [0, 0]);
+  assert.deepEqual(count("filesystem/site-config.json", JSON.stringify({ cvUrl: pdf.url })), [1, 0]);
+});
+
 const hex = (value) => Buffer.from(value).toString("hex");
 const db = (results) => ({ prepare: () => ({ bind: () => ({ all: async () => ({ results }) }) }) });
 test("media database scan requires the environment's own published baseline", async () => {

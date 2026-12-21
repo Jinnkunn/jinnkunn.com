@@ -4,7 +4,8 @@ import "server-only";
  * Request guards for admin API routes.
  *
  * Each route handler that accepts a body reads it through
- * `readTextWithLimit`, which enforces the cap while the body streams in.
+ * `readTextWithLimit` (or `readBytesWithLimit` for a file), which enforces
+ * the cap while the body streams in.
  * The declared `Content-Length` is only an early-out: it can be missing,
  * chunked-encoded, or an outright lie, so the real limit is applied to
  * the bytes actually received.
@@ -62,13 +63,53 @@ function bodyStream(req: Request): BodyStreamLike | null {
 }
 
 /**
- * Read the request body as text while enforcing a maximum size. Returns
- * the raw text on success, or a tagged failure once either the declared
- * `Content-Length` or the bytes actually received exceed `maxBytes`.
+ * Hand each body chunk to `onChunk` until the stream ends or `maxBytes`
+ * is crossed.
  *
  * The stream is abandoned as soon as the cap is crossed, so an attacker
  * who under-declares (or omits) `Content-Length` still cannot make the
  * worker buffer an unbounded body.
+ */
+async function drainWithLimit(
+  stream: BodyStreamLike,
+  maxBytes: number,
+  onChunk: (chunk: Uint8Array) => void,
+): Promise<BodyLimitOk | BodyLimitExceeded> {
+  const reader = stream.getReader();
+  let received = 0;
+  let idleReads = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return { ok: true };
+      const value = chunk.value;
+      if (!value || value.byteLength === 0) {
+        // A stream that keeps yielding empty chunks never trips the byte
+        // cap, so bound the no-progress reads too — otherwise the loop is
+        // the unbounded resource this guard exists to prevent.
+        if (++idleReads > MAX_IDLE_READS) {
+          await reader.cancel().catch(() => {});
+          return { ok: false, reason: "body-too-large" };
+        }
+        continue;
+      }
+      idleReads = 0;
+      received += value.byteLength;
+      if (received > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, reason: "body-too-large" };
+      }
+      onChunk(value);
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+}
+
+/**
+ * Read the request body as text while enforcing a maximum size. Returns
+ * the raw text on success, or a tagged failure once either the declared
+ * `Content-Length` or the bytes actually received exceed `maxBytes`.
  */
 export async function readTextWithLimit(
   req: Request,
@@ -90,39 +131,56 @@ export async function readTextWithLimit(
     return { ok: true, body };
   }
 
-  const reader = stream.getReader();
   const decoder = new TextDecoder();
-  let received = 0;
-  let idleReads = 0;
   let body = "";
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      const value = chunk.value;
-      if (!value || value.byteLength === 0) {
-        // A stream that keeps yielding empty chunks never trips the byte
-        // cap, so bound the no-progress reads too — otherwise the loop is
-        // the unbounded resource this guard exists to prevent.
-        if (++idleReads > MAX_IDLE_READS) {
-          await reader.cancel().catch(() => {});
-          return { ok: false, reason: "body-too-large" };
-        }
-        continue;
-      }
-      idleReads = 0;
-      received += value.byteLength;
-      if (received > maxBytes) {
-        await reader.cancel().catch(() => {});
-        return { ok: false, reason: "body-too-large" };
-      }
-      body += decoder.decode(value, { stream: true });
-    }
-    body += decoder.decode();
-  } finally {
-    reader.releaseLock?.();
+  const read = await drainWithLimit(stream, maxBytes, (chunk) => {
+    body += decoder.decode(chunk, { stream: true });
+  });
+  if (!read.ok) return read;
+  return { ok: true, body: body + decoder.decode() };
+}
+
+/**
+ * Read the request body as bytes, under the same cap as `readTextWithLimit`.
+ *
+ * A body shorter than its `Content-Length` is refused: behind a middleware,
+ * Next cuts long bodies off without an error (`proxyClientMaxBodySize`), and
+ * the start of a file still looks valid.
+ */
+export async function readBytesWithLimit(
+  req: Request,
+  maxBytes: number,
+): Promise<
+  | { ok: true; data: Uint8Array }
+  | BodyLimitExceeded
+  | { ok: false; reason: "body-incomplete" }
+> {
+  const declared = checkDeclaredContentLength(req, maxBytes);
+  if (!declared.ok) return declared;
+
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const stream = bodyStream(req);
+  if (stream) {
+    const read = await drainWithLimit(stream, maxBytes, (chunk) => {
+      chunks.push(chunk);
+      size += chunk.byteLength;
+    });
+    if (!read.ok) return read;
   }
-  return { ok: true, body };
+  if (size < Number(req.headers.get("content-length") ?? "")) {
+    return { ok: false, reason: "body-incomplete" };
+  }
+
+  // One chunk is the whole body already; copying it would double the memory.
+  if (chunks.length === 1) return { ok: true, data: chunks[0] };
+  const data = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    data.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, data };
 }
 
 export type SameSiteCheck =

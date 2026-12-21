@@ -3,6 +3,8 @@
 // 1-60 chars, no leading/trailing dash — and segments are joined with "/".
 // Maximum 4 levels deep so file paths and URLs stay sane.
 
+import { CV_PATH } from "../shared/cv-link.ts";
+
 const SEGMENT_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 const MAX_DEPTH = 4;
 
@@ -23,6 +25,14 @@ export function assertValidPageSlug(slug: string): void {
         "digits, and dashes (no leading/trailing dash); segments joined by '/'; " +
         `maximum ${MAX_DEPTH} levels deep`,
     );
+  }
+}
+
+/** For new pages and renames: also refuses an address that another route answers. */
+export function assertPageSlugAvailable(slug: string): void {
+  assertValidPageSlug(slug);
+  if (`/${slug}` === CV_PATH) {
+    throw new Error("/cv leads to the CV chosen in Settings. Use a different address for this page.");
   }
 }
 

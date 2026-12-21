@@ -61,6 +61,11 @@ test("announcements review identifies content and display changes by announcemen
   assert.equal(details.entries[0].title, "Notice");
   assert.deepEqual(details.entries[0].fields.map((field) => field.label), ["Content", "Display scope"]);
 });
+test("a new CV file is named as such in the review", () => {
+  const cv = (digit) => `https://cdn.jinkunchen.com/uploads/2026/12/${digit.repeat(64)}.pdf`;
+  const details = describe("filesystem/site-config.json", JSON.stringify({ siteName: "Site", cvUrl: cv("a") }), JSON.stringify({ siteName: "Site", cvUrl: cv("b") }));
+  assert.deepEqual(details.fields, [{ label: "CV file", before: cv("a"), after: cv("b") }]);
+});
 test("malformed or custom content keeps the advanced source fallback", () => {
   const details = describe("home.json", "not json", "still not json");
   assert.equal(details.summary, "Advanced source changed");

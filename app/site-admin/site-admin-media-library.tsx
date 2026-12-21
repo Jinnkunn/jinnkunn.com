@@ -5,6 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusNotice } from "@/components/ui/status-notice";
 import type { AssetReference } from "@/lib/shared/asset-references";
+import {
+  ASSET_FILENAME_HEADER,
+  MAX_PDF_BYTES,
+  PDF_MIME_TYPE,
+  PDF_TOO_LARGE_MESSAGE,
+  isPdfFile,
+  pdfMarkdownLink,
+} from "@/lib/shared/pdf-assets";
 import styles from "./site-admin-dashboard.module.css";
 
 export type SiteAdminAsset = {
@@ -20,6 +28,26 @@ export type SiteAdminAsset = {
 };
 
 type AssetsPayload = { assets: SiteAdminAsset[] };
+
+type MediaKind = "image" | "pdf";
+
+const UPLOAD_HINTS: Record<MediaKind | "any", { accept: string; title: string; formats: string }> = {
+  any: {
+    accept: `image/*,${PDF_MIME_TYPE}`,
+    title: "Drop images or PDFs to upload",
+    formats: "PNG, JPEG, GIF, or WebP up to 5 MB. PDF up to 20 MB.",
+  },
+  image: {
+    accept: "image/*",
+    title: "Drop images to upload",
+    formats: "PNG, JPEG, GIF, or WebP up to 5 MB.",
+  },
+  pdf: {
+    accept: PDF_MIME_TYPE,
+    title: "Drop a PDF to upload",
+    formats: "PDF up to 20 MB.",
+  },
+};
 
 function unwrapPayload<T>(raw: unknown): T {
   if (
@@ -60,22 +88,37 @@ function bytesToBase64(bytes: Uint8Array): string {
   return window.btoa(out);
 }
 
-export async function uploadSiteAdminAsset(file: File): Promise<SiteAdminAsset> {
+async function uploadRequest(file: File): Promise<RequestInit> {
+  if (isPdfFile(file)) {
+    if (file.size > MAX_PDF_BYTES) throw new Error(PDF_TOO_LARGE_MESSAGE);
+    return {
+      method: "POST",
+      headers: {
+        "content-type": PDF_MIME_TYPE,
+        [ASSET_FILENAME_HEADER]: encodeURIComponent(file.name),
+      },
+      body: file,
+    };
+  }
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const uploaded = await requestAssets<{
-    key: string;
-    url: string;
-    size: number;
-    contentType: string;
-    version: string;
-  }>({
+  return {
     method: "POST",
     body: JSON.stringify({
       filename: file.name,
       contentType: file.type || "application/octet-stream",
       base64: bytesToBase64(bytes),
     }),
-  });
+  };
+}
+
+export async function uploadSiteAdminAsset(file: File): Promise<SiteAdminAsset> {
+  const uploaded = await requestAssets<{
+    key: string;
+    url: string;
+    size: number;
+    contentType: string;
+    version: string;
+  }>(await uploadRequest(file));
   return {
     ...uploaded,
     filename: file.name,
@@ -89,21 +132,29 @@ function formatBytes(value: number): string {
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function isPdfAsset(asset: SiteAdminAsset): boolean {
+  return asset.contentType === PDF_MIME_TYPE;
+}
+
 function assetDisplayName(asset: SiteAdminAsset): string {
   const stem = asset.filename.replace(/\.[^.]+$/, "");
-  if (/^[a-f0-9]{16,64}$/i.test(stem)) return "Uploaded image";
+  if (/^[a-f0-9]{16,64}$/i.test(stem)) return isPdfAsset(asset) ? "Uploaded PDF" : "Uploaded image";
   return asset.filename;
 }
 
 export function SiteAdminMediaLibrary({
   mode = "manage",
+  kind,
   onSelect,
   onClose,
 }: {
   mode?: "manage" | "pick";
+  /** Limits the library to files that fit the field being filled. */
+  kind?: MediaKind;
   onSelect?: (asset: SiteAdminAsset) => void;
   onClose?: () => void;
 }) {
+  const uploadHint = UPLOAD_HINTS[kind ?? "any"];
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [assets, setAssets] = useState<SiteAdminAsset[]>([]);
   const [query, setQuery] = useState("");
@@ -134,9 +185,14 @@ export function SiteAdminMediaLibrary({
     void loadAssets();
   }, []);
 
+  const usableAssets = useMemo(
+    () => assets.filter((asset) => !kind || isPdfAsset(asset) === (kind === "pdf")),
+    [assets, kind],
+  );
+
   const visibleAssets = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return assets.filter((asset) => {
+    return usableAssets.filter((asset) => {
       const used = Boolean(asset.references?.length);
       if (usageFilter === "used" && !used) return false;
       if (usageFilter === "unused" && (!asset.usageVerified || used)) return false;
@@ -144,11 +200,15 @@ export function SiteAdminMediaLibrary({
         value.toLowerCase().includes(normalized),
       );
     });
-  }, [assets, query, usageFilter]);
+  }, [usableAssets, query, usageFilter]);
 
   async function uploadFiles(files: FileList | File[]) {
     const list = Array.from(files).filter((file) => file.size > 0);
     if (list.length === 0) return;
+    if (kind && list.some((file) => isPdfFile(file) !== (kind === "pdf"))) {
+      setError(kind === "pdf" ? "Choose a PDF file." : "Choose an image file.");
+      return;
+    }
     setBusyKey("upload");
     setError("");
     setNotice("");
@@ -172,7 +232,9 @@ export function SiteAdminMediaLibrary({
 
   async function deleteAsset(asset: SiteAdminAsset) {
     if (!asset.usageVerified || asset.references?.length) return;
-    if (!window.confirm(`Delete ${asset.filename}?`)) return;
+    // The reference scan covers this site only, and PDF links are often shared elsewhere.
+    const warning = isPdfAsset(asset) ? " Links to it from other sites and messages will stop working." : "";
+    if (!window.confirm(`Delete ${asset.filename}?${warning}`)) return;
     setBusyKey(asset.key);
     setError("");
     try {
@@ -189,15 +251,21 @@ export function SiteAdminMediaLibrary({
     }
   }
 
+  function assetMarkdown(asset: SiteAdminAsset) {
+    if (isPdfAsset(asset)) return pdfMarkdownLink(assetDisplayName(asset), asset.url);
+    const alt = (descriptions[asset.key] || "").replace(/([\\[\]])/g, "\\$1").replace(/\s+/g, " ");
+    return `![${alt}](<${asset.url}>)`;
+  }
+
   async function copyAsset(asset: SiteAdminAsset, markdown = false) {
     try {
-      const alt = (descriptions[asset.key] || "").replace(/([\\[\]])/g, "\\$1").replace(/\s+/g, " ");
-      await navigator.clipboard.writeText(markdown ? `![${alt}](<${asset.url}>)` : asset.url);
-      setNotice(`${asset.filename} ${markdown ? "image Markdown" : "URL"} copied.`);
-    } catch { setError("Clipboard unavailable. Open the image to copy its URL."); }
+      await navigator.clipboard.writeText(markdown ? assetMarkdown(asset) : asset.url);
+      setNotice(`${asset.filename} ${!markdown ? "URL" : isPdfAsset(asset) ? "Markdown link" : "image Markdown"} copied.`);
+    } catch { setError("Clipboard unavailable. Open the file to copy its URL."); }
   }
 
   function renderAssetPreview(asset: SiteAdminAsset) {
+    if (isPdfAsset(asset)) return <span className={styles.assetFileMark}>PDF</span>;
     if (asset.contentType.startsWith("image/") && !brokenAssets.has(asset.key)) {
       return (
         <>
@@ -225,7 +293,7 @@ export function SiteAdminMediaLibrary({
           <p className={styles.cardLabel}>{mode === "pick" ? "Media picker" : "Library"}</p>
           <h2 className={styles.panelTitle}>{mode === "pick" ? "Choose media" : "Files"}</h2>
           <p className={styles.cardText}>
-            {loading ? "Loading files…" : `${assets.length} reusable asset${assets.length === 1 ? "" : "s"}`}
+            {loading ? "Loading files…" : `${usableAssets.length} reusable asset${usableAssets.length === 1 ? "" : "s"}`}
           </p>
         </div>
         <div className={styles.panelActions}>
@@ -246,7 +314,7 @@ export function SiteAdminMediaLibrary({
             ref={inputRef}
             className={styles.visuallyHidden}
             type="file"
-            accept="image/*"
+            accept={uploadHint.accept}
             multiple={mode === "manage"}
             onChange={(event) => {
               if (event.target.files) void uploadFiles(event.target.files);
@@ -292,8 +360,9 @@ export function SiteAdminMediaLibrary({
           void uploadFiles(event.dataTransfer.files);
         }}
       >
-        <strong>{busyKey === "upload" ? `Uploading ${uploadProgress}` : "Drop images to upload"}</strong>
-        <span>PNG, JPEG, GIF, or WebP</span>
+        <strong>{busyKey === "upload" ? `Uploading ${uploadProgress}` : uploadHint.title}</strong>
+        <span>{uploadHint.formats}</span>
+        <p>Uploaded files are public: anyone with the link can open them.{kind === "image" ? "" : " A PDF also shows its file name."}</p>
       </div>
 
       {loading ? <p className={styles.listEmpty}>Loading media…</p> : null}
@@ -302,7 +371,7 @@ export function SiteAdminMediaLibrary({
       ) : null}
       <div className={styles.assetGrid} data-view={view}>
         {visibleAssets.map((asset) => (
-          <article key={asset.key} className={styles.assetItem}>
+          <article key={asset.key} className={styles.assetItem} data-file={isPdfAsset(asset)}>
             {onSelect ? (
               <button
                 type="button"
@@ -326,7 +395,7 @@ export function SiteAdminMediaLibrary({
             <div className={styles.assetMeta}>
               <strong title={asset.filename}>{assetDisplayName(asset)}</strong>
               <small>
-                {asset.contentType.replace("image/", "").toUpperCase()} · {formatBytes(asset.size)}
+                {asset.contentType.replace(/^.*\//, "").toUpperCase()} · {formatBytes(asset.size)}
               </small>
               {asset.uploadedAt ? (
                 <small>{new Date(asset.uploadedAt).toLocaleDateString()}</small>
@@ -336,11 +405,11 @@ export function SiteAdminMediaLibrary({
                 {asset.references?.length ? <ul>{asset.references.map((ref) => <li key={`${ref.environment}:${ref.state}:${ref.path}`}>
                   <span>{ref.environment} / {ref.state}</span> <code>{ref.path}</code>
                 </li>)}</ul> : null}
-                <label className={styles.fieldLabel}>
+                {isPdfAsset(asset) ? null : <label className={styles.fieldLabel}>
                   Image description (alt text)
                   <input className={styles.textField} value={descriptions[asset.key] || ""} onChange={(event) => { const value = event.target.value; setDescriptions((current) => ({ ...current, [asset.key]: value })); }} />
-                </label>
-                <Button variant="ghost" size="sm" onClick={() => void copyAsset(asset, true)}>Copy image Markdown</Button>
+                </label>}
+                <Button variant="ghost" size="sm" onClick={() => void copyAsset(asset, true)}>{isPdfAsset(asset) ? "Copy Markdown link" : "Copy image Markdown"}</Button>
               </details>
             </div>
             <div className={styles.assetActions}>

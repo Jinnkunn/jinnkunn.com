@@ -8,6 +8,8 @@ import {
   pickStaticProtectedRule,
 } from "./static-shell-protection.mjs";
 import { handleMobileSummaryRequest } from "./mobile-summary-direct.mjs";
+import { CV_PATH, SITE_CONFIG_SOURCE, cvUrlFromSiteConfig } from "../lib/shared/cv-link.ts";
+import { PUBLICATION_BASELINE_PATH } from "../lib/shared/publication-snapshot.mjs";
 import { privatePasswordShellPath, workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
 import { withBaselineSecurityHeaders } from "../lib/shared/security-headers.mjs";
 import {
@@ -235,8 +237,37 @@ async function enforceVersionedRouteAccess(request, env, pathname, rule) {
   return new Response("This page requires access.", { status: 403, headers: { "cache-control": "private, no-store" } });
 }
 
+// `/cv` has no HTML of its own: it leads to the file chosen in the published
+// settings. One statement reads that choice and the access rules from the same
+// generation. Without a choice, `/cv` is an address like any other.
+async function tryRedirectToCv(request, env, key) {
+  const row = await staticOverlayDb(env).prepare(`SELECT policy.body AS policy,
+    json_extract(baseline.body, ?) AS site_config
+    FROM static_shell_overlay_active a
+    JOIN static_shell_overlay_versions policy ON policy.snapshot_id = a.snapshot_id AND policy.asset_path = ?
+    JOIN static_shell_overlay_versions baseline ON baseline.snapshot_id = a.snapshot_id AND baseline.asset_path = ?
+    WHERE a.worker_version_id = ? LIMIT 1`)
+    .bind(`$.sources."${SITE_CONFIG_SOURCE}"`, STATIC_POLICY_PATH, PUBLICATION_BASELINE_PATH, key).first();
+  const cvUrl = cvUrlFromSiteConfig(row?.site_config);
+  if (!cvUrl) return null;
+  const policy = JSON.parse(row.policy);
+  if (!Array.isArray(policy?.rules)) throw new Error("Active publication is unavailable.");
+  const rule = pickStaticProtectedRule(CV_PATH, policy);
+  const accessResponse = await enforceVersionedRouteAccess(request, env, CV_PATH, rule);
+  // A GitHub rule still requires Next.js session checks.
+  if (accessResponse || rule?.auth === "github") return accessResponse;
+  if (isRscRequest(request)) return requireDocumentNavigation();
+  return new Response(null, { status: 302, headers: {
+    location: cvUrl, "cache-control": "no-store", vary: RSC_VARY,
+  } });
+}
+
 async function tryServeVersionedShell(request, env, key, pathname) {
   if (shouldBypassStatic(pathname)) return null;
+  if (pathname === CV_PATH) {
+    const cvResponse = await tryRedirectToCv(request, env, key);
+    if (cvResponse) return cvResponse;
+  }
   const [html, index, raw] = staticAssetPathForRoute(pathname);
   const passwordAsset = privatePasswordShellPath(pathname);
   // One statement pins policy, route HTML, and bundled compatibility to the

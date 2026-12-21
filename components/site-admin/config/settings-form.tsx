@@ -25,7 +25,10 @@ type SiteAdminSettingsFormProps = {
   busy: boolean;
   dirty: boolean;
   view?: "site" | "appearance";
+  /** Name of the chosen CV file, when it was picked during this visit. */
+  cvFilename: string;
   setDraftSettings: Dispatch<SetStateAction<SiteSettings | null>>;
+  onChooseCv: () => void;
   onSaveSettings: () => void;
 };
 
@@ -54,7 +57,9 @@ export function SiteAdminSettingsForm({
   busy,
   dirty,
   view = "site",
+  cvFilename,
   setDraftSettings,
+  onChooseCv,
   onSaveSettings,
 }: SiteAdminSettingsFormProps) {
   if (!draftSettings) {
@@ -115,6 +120,31 @@ export function SiteAdminSettingsForm({
           onChange={(next) => updateField("ogImage", next)}
           placeholder="/assets/profile.png"
         />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="CV"
+        description="Visitors who open /cv get this PDF. Links to /cv keep working when you replace the file. A change goes live once you save and publish it."
+      >
+        <SiteAdminFormRow label="Current file">
+          <div className="site-admin-form__file">
+            {draftSettings.cvUrl ? (
+              <a href={draftSettings.cvUrl} target="_blank" rel="noreferrer">
+                {cvFilename || "Open the current CV"}
+              </a>
+            ) : (
+              <span>No file chosen. /cv shows “Page not found”.</span>
+            )}
+            <Button type="button" variant="subtle" size="sm" onClick={onChooseCv}>
+              {draftSettings.cvUrl ? "Replace" : "Choose PDF"}
+            </Button>
+            {draftSettings.cvUrl ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => updateField("cvUrl", "")}>
+                Remove
+              </Button>
+            ) : null}
+          </div>
+        </SiteAdminFormRow>
       </SettingsGroup>
 
       <SettingsGroup

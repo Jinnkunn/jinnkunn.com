@@ -48,7 +48,7 @@ async function main() {
     };
     const versions = { home: 1, now: 1, announcements: 1 };
     let configVersion = 1;
-    const settings = { ...Object.fromEntries(["lang", "seoTitle", "seoDescription", "favicon", "ogImage", "seoPageOverrides", "googleAnalyticsId", "contentGithubUsers", "monochromeStartsAt", "monochromeEndsAt", "sitemapExcludes", "sitemapAutoExcludeSections", "sitemapAutoExcludeDepthPages", "sitemapAutoExcludeDepthBlog", "sitemapAutoExcludeDepthPublications", "sitemapAutoExcludeDepthTeaching", "rootPageId", "homePageId"].map((key) => [key, ""])), rowId: "settings-one", siteName: "Original site", lang: "en", monochromeEnabled: false, monochromeScope: "all-public", monochromeDesaturateMedia: true, sitemapAutoExcludeEnabled: false };
+    const settings = { ...Object.fromEntries(["lang", "seoTitle", "seoDescription", "favicon", "ogImage", "cvUrl", "seoPageOverrides", "googleAnalyticsId", "contentGithubUsers", "monochromeStartsAt", "monochromeEndsAt", "sitemapExcludes", "sitemapAutoExcludeSections", "sitemapAutoExcludeDepthPages", "sitemapAutoExcludeDepthBlog", "sitemapAutoExcludeDepthPublications", "sitemapAutoExcludeDepthTeaching", "rootPageId", "homePageId"].map((key) => [key, ""])), rowId: "settings-one", siteName: "Original site", lang: "en", monochromeEnabled: false, monochromeScope: "all-public", monochromeDesaturateMedia: true, sitemapAutoExcludeEnabled: false };
     const nav = [{ rowId: "nav-one", label: "Home", href: "/", group: "top", order: 0, enabled: true }];
     const failures = {};
     const writes = [];

@@ -67,6 +67,7 @@ test("site-admin-row-mappers: mapSiteSettingsRow maps fields + defaults", () => 
     seoDescription: "Description",
     favicon: "/favicon.ico",
     ogImage: "/assets/profile.png",
+    cvUrl: "",
     seoPageOverrides: '{"/blog": {"title": "Blog"}}',
     googleAnalyticsId: "G-XXXX",
     contentGithubUsers: "alice,bob",

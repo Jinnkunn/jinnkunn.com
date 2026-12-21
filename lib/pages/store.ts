@@ -10,7 +10,7 @@ import { getContentStore } from "@/lib/server/content-store-resolver";
 import { appendRedirect } from "@/lib/redirects";
 import { assertDocumentDraftSource } from "@/lib/shared/document-draft-validation";
 import { parsePageFile } from "./meta";
-import { assertValidPageSlug } from "./slug";
+import { assertPageSlugAvailable, assertValidPageSlug } from "./slug";
 import type { PageEntry } from "./types";
 
 const PAGES_DIR = "pages";
@@ -75,7 +75,7 @@ export async function createPage(
   slug: string,
   source: string,
 ): Promise<PageDetail> {
-  assertValidPageSlug(slug);
+  assertPageSlugAvailable(slug);
   assertDocumentDraftSource(source, "pages");
   const { entry } = parsePageFile(slug, source, { allowIncomplete: true });
   const store = await getStore();
@@ -120,7 +120,7 @@ export async function movePage(
   ifMatch: ContentVersion,
 ): Promise<PageDetail> {
   assertValidPageSlug(fromSlug);
-  assertValidPageSlug(toSlug);
+  assertPageSlugAvailable(toSlug);
   if (fromSlug === toSlug) {
     throw new Error("source and target slug are identical");
   }

@@ -38,6 +38,12 @@ const nextConfig = {
   turbopack: {
     root: path.resolve("."),
   },
+  experimental: {
+    // Behind a middleware, `next dev` and `next start` cut longer request
+    // bodies off. Site Admin sends PDFs up to this size
+    // (`MAX_PDF_BYTES` in lib/shared/pdf-assets.ts).
+    proxyClientMaxBodySize: "20mb",
+  },
 
   images: {
     // The Worker has no image optimizer binding: `/_next/image` ran the
