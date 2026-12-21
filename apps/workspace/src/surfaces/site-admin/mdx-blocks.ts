@@ -146,12 +146,18 @@ export interface MdxBlock {
   // both the rendered heading on the public site and the chronological
   // sort order when the news page is read by the embed component.
   dateIso?: string;
+  // The saved `entryId` of a news entry; works and teaching entries have one
+  // too. The web admin publishes a single entry by it, and numbers entries
+  // without one by position, which can repeat another entry's ID. So a new
+  // entry gets its own right away, and a copy never keeps the original's.
+  newsEntryId?: string;
   // For `works-entry` blocks. Mirrors the WorksEntry DTO that used to
   // live in content/works.json; each entry now lives as a `<WorksEntry>`
   // block inside content/pages/works.mdx, with these as JSX attributes.
   // `worksCategory` partitions entries on the page (recent vs. past)
   // and lets the WorksBlock embed pick the right slice for the home
   // feed. Description body lives in `children` (nested MdxBlocks).
+  worksEntryId?: string;
   worksCategory?: "recent" | "passed";
   worksRole?: string;
   worksAffiliation?: string;
@@ -345,6 +351,7 @@ export function createMdxBlock(type: MdxBlockType): MdxBlock {
       id,
       type,
       text: "",
+      newsEntryId: id,
       dateIso: `${yyyy}-${mm}-${dd}`,
       children: [createMdxBlock("paragraph")],
     };
@@ -357,6 +364,7 @@ export function createMdxBlock(type: MdxBlockType): MdxBlock {
       id,
       type,
       text: "",
+      worksEntryId: id,
       worksCategory: "recent",
       worksRole: "",
       worksPeriod: "",
@@ -368,6 +376,7 @@ export function createMdxBlock(type: MdxBlockType): MdxBlock {
       id,
       type,
       text: "",
+      teachingEntryId: id,
       teachingTerm: "",
       teachingPeriod: "",
       teachingRole: "",
@@ -425,9 +434,9 @@ function teachingEntryBlock(attrs: Record<string, string>, text = ""): MdxBlock 
 
 export function duplicateMdxBlock(block: MdxBlock): MdxBlock {
   const copy: MdxBlock = { ...block, id: nextBlockId() };
-  if (block.type === "teaching-entry" && block.teachingEntryId) {
-    copy.teachingEntryId = copy.id;
-  }
+  if (block.newsEntryId) copy.newsEntryId = copy.id;
+  if (block.worksEntryId) copy.worksEntryId = copy.id;
+  if (block.teachingEntryId) copy.teachingEntryId = copy.id;
   if (block.children) {
     copy.children = block.children.map((child) => duplicateMdxBlock(child));
   }
@@ -1071,6 +1080,8 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
         : "";
       pushBlock(
         makeBlock("news-entry", {
+          // Older entries without an ID stay that way.
+          newsEntryId: attrs.entryId || undefined,
           dateIso: date,
           children,
         }),
@@ -1122,6 +1133,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
           : "recent";
       pushBlock(
         makeBlock("works-entry", {
+          worksEntryId: attrs.entryId || undefined,
           worksCategory: category,
           worksRole: typeof attrs.role === "string" ? attrs.role : "",
           worksAffiliation:
@@ -1692,7 +1704,8 @@ function serializeBlock(block: MdxBlock, depth: number): string {
     // emit an empty `date=""` rather than dropping the attr — round-trip
     // remains explicit and the editor card highlights the missing date.
     const date = block.dateIso ?? "";
-    const opener = `<NewsEntry date="${escapeAttr(date)}">`;
+    const entryId = block.newsEntryId ? `entryId="${escapeAttr(block.newsEntryId)}" ` : "";
+    const opener = `<NewsEntry ${entryId}date="${escapeAttr(date)}">`;
     const inner = block.children?.length
       ? serializeBlocksWithDepth(block.children, depth + 1): "";
     if (!inner) {
@@ -1707,6 +1720,7 @@ function serializeBlock(block: MdxBlock, depth: number): string {
     // `location` are only emitted when set so the markdown source stays
     // tight for the most-common single-line entries.
     const attrs = serializeAttrs([
+      ["entryId", block.worksEntryId],
       ["category", block.worksCategory ?? "recent"],
       ["role", block.worksRole ?? ""],
       ["affiliation", block.worksAffiliation],

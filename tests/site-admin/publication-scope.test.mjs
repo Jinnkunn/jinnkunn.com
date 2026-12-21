@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createMdxBlock, parseMdxBlocks, serializeMdxBlocks } from "../../apps/workspace/src/surfaces/site-admin/mdx-blocks.ts";
+import { buildComponentSource, parseComponentSource } from "../../apps/workspace/src/surfaces/site-admin/mdx-source.ts";
+import { prepareEntryPublication } from "../../lib/shared/publication-entry-scope.ts";
 import { publicationCandidate, publicationScopeOptions } from "../../lib/shared/publication-scope.ts";
 import { assertPublicationSnapshot, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
 import { publicationValidation } from "../../lib/shared/publication-validation.ts";
@@ -30,6 +33,48 @@ test("single News selection does not publish another entry or a broken unrelated
   assert.equal(publicationCandidate(again, baseline, "news:new").sha, selected.sha);
   const stale = publicationSnapshot({ ...again.sources, [news]: draftNews.replace("Selected entry", "Another version") });
   assert.throws(() => assertPublicationSnapshot(publicationCandidate(stale, baseline, "news:new"), selected.sha), /SNAPSHOT_CHANGED/);
+});
+
+test("a News entry added among entries without saved IDs requires group review", () => {
+  const save = (...rows) => publicationSnapshot({ [news]: `${header}${rows.join("\n\n")}\n` });
+  const older = [row("", "Entry A"), row("", "Entry B"), row("", "Entry C")];
+  const added = row("new", "New entry");
+  assert.deepEqual(publicationScopeOptions(save(added, ...older), save(...older)), []);
+  assert.deepEqual(publicationScopeOptions(save(...older, added), save(...older)), []);
+});
+
+// Like the desktop editor, which rewrites the whole file on every edit.
+const desktopEdit = (source, change) => {
+  const { form, body } = parseComponentSource(source);
+  return buildComponentSource(form, serializeMdxBlocks(change(parseMdxBlocks(body))));
+};
+
+test("a Works entry edited or added in the desktop editor can be published on its own", () => {
+  const entry = (id, role) => `<WorksEntry entryId="${id}" category="recent" role="${role}">\n\nBody ${id}.\n\n</WorksEntry>`;
+  const live = `${header}${entry("a", "Role A")}\n\n${entry("b", "Role B")}\n`;
+  const edited = prepareEntryPublication("works", live, desktopEdit(live, ([a, b]) => [a, { ...b, worksRole: "New role" }]));
+  assert.deepEqual(edited.entries.map(({ id }) => id), ["b"]);
+  assert.equal(edited.select("b").updated, live.replace("Role B", "New role"));
+
+  const added = { ...createMdxBlock("works-entry"), worksRole: "Role C" };
+  const extended = prepareEntryPublication("works", live, desktopEdit(live, (blocks) => [added, ...blocks]));
+  assert.deepEqual(extended.entries.map(({ id }) => id), [added.worksEntryId]);
+  assert.deepEqual(extended.select(added.worksEntryId).updated.match(/Role \w/g), ["Role C", "Role A", "Role B"]);
+});
+
+test("a News entry edited or added in the desktop editor can be published on its own", () => {
+  const source = `${header}${row("a", "Entry A")}\n\n${row("b", "Entry B")}\n`;
+  const live = publicationSnapshot({ [news]: source });
+  const save = (change) => publicationSnapshot({ [news]: desktopEdit(source, change) });
+  const edited = save(([a, b]) => [a, { ...b, children: [{ ...b.children[0], text: "Revised" }] }]);
+  assert.deepEqual(publicationScopeOptions(edited, live).map(({ id }) => id), ["news:b"]);
+  assert.equal(publicationCandidate(edited, live, "news:b").sources[news], source.replace("Entry B", "Revised"));
+
+  const added = { ...createMdxBlock("news-entry"), children: [{ ...createMdxBlock("paragraph"), text: "Entry C" }] };
+  const extended = save((blocks) => [added, ...blocks]);
+  const scope = `news:${added.newsEntryId}`;
+  assert.deepEqual(publicationScopeOptions(extended, live).map(({ id }) => id), [scope]);
+  assert.deepEqual(publicationCandidate(extended, live, scope).sources[news].match(/Entry [A-C]/g), ["Entry C", "Entry A", "Entry B"]);
 });
 
 test("single document edits preserve Live and refuse route changes or links to an unpublished dependency", () => {

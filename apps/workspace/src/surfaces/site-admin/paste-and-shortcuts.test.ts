@@ -135,6 +135,15 @@ describe("rich-text: blocksFromPlainTextPaste", () => {
     ]);
   });
 
+  it("gives a pasted entry its own ID", () => {
+    const [entry] = blocksFromPlainTextPaste(
+      '<WorksEntry entryId="alpha" category="recent" role="Lead" period="2026">\n\nBody.\n\n</WorksEntry>',
+    );
+    expect(entry?.worksRole).toBe("Lead");
+    expect(entry?.worksEntryId).toBeTruthy();
+    expect(entry?.worksEntryId).not.toBe("alpha");
+  });
+
   it("preserves a markdown heading and a paragraph as separate blocks", () => {
     const blocks = blocksFromPlainTextPaste("# Title\n\nBody copy.");
     expect(blocks.length).toBeGreaterThanOrEqual(2);

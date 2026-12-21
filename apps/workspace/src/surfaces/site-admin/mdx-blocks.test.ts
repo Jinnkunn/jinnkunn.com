@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { duplicateMdxBlock, parseMdxBlocks, serializeMdxBlocks } from "./mdx-blocks";
+import { reorderSiblings } from "./mdx-block-tree";
+import {
+  createMdxBlock,
+  duplicateMdxBlock,
+  parseMdxBlocks,
+  serializeMdxBlocks,
+  type MdxBlock,
+} from "./mdx-blocks";
 
 describe("mdx block editing model", () => {
   it("round-trips common page blocks", () => {
@@ -381,6 +388,86 @@ describe("teaching-entry blocks", () => {
     expect(blocks[0].teachingCourseUrl).toBeUndefined();
     expect(blocks[0].teachingInstructor).toBeUndefined();
     expect(serializeMdxBlocks(blocks)).toBe(source);
+  });
+});
+
+// The web admin publishes a single entry by its `entryId`. Every edit rewrites
+// the whole file, so the entries nobody touched must keep their IDs too.
+// These entries are made up.
+describe.each([
+  {
+    name: "News",
+    type: "news-entry" as const,
+    entries: [
+      '<NewsEntry entryId="alpha" date="2026-01-03">\n\nFirst.\n\n</NewsEntry>',
+      '<NewsEntry entryId="beta" date="2026-01-02">\n\nSecond.\n\n</NewsEntry>',
+      '<NewsEntry entryId="gamma" date="2026-01-01">\n\nThird.\n\n</NewsEntry>',
+    ],
+    edit: (block: MdxBlock): MdxBlock => ({ ...block, dateIso: "2026-02-02" }),
+    edited: '<NewsEntry entryId="beta" date="2026-02-02">\n\nSecond.\n\n</NewsEntry>',
+  },
+  {
+    name: "Works",
+    type: "works-entry" as const,
+    entries: [
+      '<WorksEntry entryId="alpha" category="recent" role="Lead" affiliation="Lab" location="Here" period="2026 - Now">\n\nFirst.\n\n</WorksEntry>',
+      '<WorksEntry entryId="beta" category="passed" role="Analyst" period="2025">\n\nSecond.\n\n</WorksEntry>',
+      '<WorksEntry entryId="gamma" category="passed" role="Intern" period="2024">\n\nThird.\n\n</WorksEntry>',
+    ],
+    edit: (block: MdxBlock): MdxBlock => ({ ...block, worksRole: "Senior Analyst" }),
+    edited: '<WorksEntry entryId="beta" category="passed" role="Senior Analyst" period="2025">\n\nSecond.\n\n</WorksEntry>',
+  },
+  {
+    name: "Teaching",
+    type: "teaching-entry" as const,
+    entries: [
+      '<TeachingEntry entryId="alpha" term="Fall" role="TA" courseCode="C1" courseName="One">\n\nFirst.\n\n</TeachingEntry>',
+      '<TeachingEntry entryId="beta" term="Winter" role="TA" courseCode="C2" courseName="Two" />',
+      '<TeachingEntry entryId="gamma" term="Summer" role="TA" courseCode="C3" courseName="Three" />',
+    ],
+    edit: (block: MdxBlock): MdxBlock => ({ ...block, teachingRole: "Marker" }),
+    edited: '<TeachingEntry entryId="beta" term="Winter" role="Marker" courseCode="C2" courseName="Two" />',
+  },
+])("$name entry IDs", ({ type, entries, edit, edited }) => {
+  const [first, second, third] = entries;
+  const source = (...parts: string[]) => `${parts.join("\n\n")}\n`;
+  const entryIds = (saved: string) => [...saved.matchAll(/ entryId="([^"]+)"/g)].map((match) => match[1]);
+
+  it("stay on every entry when one entry is edited", () => {
+    const blocks = parseMdxBlocks(source(first, second, third));
+    blocks[1] = edit(blocks[1]);
+    expect(serializeMdxBlocks(blocks)).toBe(source(first, edited, third));
+  });
+
+  it("move with their entries when the order changes", () => {
+    const blocks = parseMdxBlocks(source(first, second, third));
+    const saved = serializeMdxBlocks(reorderSiblings(blocks, blocks[2].id, blocks[0].id, "above"));
+    expect(entryIds(saved)).toEqual(["gamma", "alpha", "beta"]);
+    for (const entry of entries) expect(saved).toContain(entry);
+  });
+
+  it("are new on a duplicated entry", () => {
+    const blocks = parseMdxBlocks(source(first, second, third));
+    blocks.splice(1, 0, duplicateMdxBlock(blocks[0]));
+    const saved = serializeMdxBlocks(blocks);
+    const [original, copy, ...rest] = entryIds(saved);
+    expect([original, ...rest]).toEqual(["alpha", "beta", "gamma"]);
+    expect(["alpha", "beta", "gamma"]).not.toContain(copy);
+    for (const entry of [...entries, first.replace("alpha", copy)]) expect(saved).toContain(entry);
+  });
+
+  it("are set on a new entry", () => {
+    const blocks = parseMdxBlocks(source(first, second, third));
+    const saved = serializeMdxBlocks([...blocks, createMdxBlock(type), createMdxBlock(type)]);
+    expect(entryIds(saved).slice(0, 3)).toEqual(["alpha", "beta", "gamma"]);
+    expect(new Set(entryIds(saved)).size).toBe(5);
+  });
+
+  it("are not added to older entries that never had one", () => {
+    const older = source(first, second, third).replace(/ entryId="[^"]+"/g, "");
+    const blocks = parseMdxBlocks(older);
+    expect(serializeMdxBlocks(blocks)).toBe(older);
+    expect(entryIds(serializeMdxBlocks([duplicateMdxBlock(blocks[0])]))).toEqual([]);
   });
 });
 
