@@ -39,6 +39,7 @@ import {
 import { MentionPicker, type MentionTarget } from "./mention-picker";
 import {
   createMdxBlock,
+  duplicateMdxBlock,
   parseMdxBlocks,
   type MdxBlock,
   type MdxBlockType,
@@ -144,9 +145,10 @@ export function shouldPromotePlainTextPaste(text: string): boolean {
 }
 
 export function blocksFromPlainTextPaste(text: string): MdxBlock[] {
+  // Pasted blocks are copies: an entry must not keep the original's `entryId`.
   return parseMdxBlocks(text)
     .filter(isValidPastedBlock)
-    .map((block) => ({ ...block, blankLinesBefore: undefined }));
+    .map((block) => ({ ...duplicateMdxBlock(block), blankLinesBefore: undefined }));
 }
 
 function imageFilesFromClipboard(event: ClipboardEvent): File[] {
