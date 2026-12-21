@@ -30,7 +30,7 @@
   font: inherit;
 }
 
-.publication-toggle :is(button.notion-toggle__trigger, .pub-permalink):focus-visible {
+.publication-toggle :is(button.notion-toggle__trigger, .pub-permalink, .pub-cite):focus-visible {
   outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
   outline-offset: var(--ds-focus-ring-offset);
 }
@@ -120,3 +120,37 @@
 
 .pub-resource-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 14px; }
 .pub-resource-links a { position: relative; z-index: 1; }
+
+/* The BibTeX button looks like the links beside it (a.notion-link.link). */
+.pub-cite {
+  padding: 0.04em 0.08em;
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--ds-link-highlight), var(--ds-link-highlight)) 0 100% / 100% 0 no-repeat,
+    linear-gradient(to top, transparent 55%, var(--ds-link-highlight) 55%) 0 100% / 100% 0.42em no-repeat;
+  text-decoration: underline 2px var(--ds-link-underline);
+  text-underline-offset: 0.22em;
+  opacity: 0.7;
+  cursor: pointer;
+  transition:
+    background-size 620ms cubic-bezier(0.16, 1, 0.3, 1),
+    text-decoration-color 180ms ease,
+    opacity 100ms ease-in;
+}
+
+.pub-cite:hover {
+  background-size: 100% 1.35em, 100% 0.42em;
+  text-decoration-color: var(--ds-link-underline-hover);
+  opacity: 1;
+}
+
+/* Hidden until its script runs, but keeps its place so nothing moves then. */
+.pub-cite[hidden] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pub-cite {
+    transition: none;
+  }
+}

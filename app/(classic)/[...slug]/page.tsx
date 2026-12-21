@@ -2,8 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PageView } from "@/components/posts-mdx/page-view";
+import JsonLdScript from "@/components/seo/json-ld-script";
 import { getPageEntry, getPageSlugs, readPageSource } from "@/lib/pages/index";
+import { loadPagePublication } from "@/lib/publications/public-entries";
 import { buildPageMetadata } from "@/lib/seo/metadata";
+import { loadPersonProfile } from "@/lib/seo/person-profile";
+import { citationMetaTags } from "@/lib/seo/publication-page";
+import { buildPublicationPageStructuredData } from "@/lib/seo/structured-data";
 import { getSiteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-static";
@@ -41,14 +46,18 @@ export async function generateMetadata({
   const joined = slug.join("/");
   const entry = await getPageEntry(joined);
   if (entry) {
-    return buildPageMetadata({
-      cfg,
-      title: entry.title,
-      description: entry.description ?? cfg.seo.description,
-      pathname,
-      type: "website",
-      modifiedTime: entry.updatedIso || undefined,
-    });
+    const publication = await loadPagePublication(entry);
+    return {
+      ...buildPageMetadata({
+        cfg,
+        title: entry.title,
+        description: entry.description ?? cfg.seo.description,
+        pathname,
+        type: "website",
+        modifiedTime: entry.updatedIso || undefined,
+      }),
+      other: publication && citationMetaTags(publication),
+    };
   }
 
   return buildPageMetadata({
@@ -72,5 +81,16 @@ export default async function SlugPage({
   if (!entry) notFound();
   const file = await readPageSource(joined);
   if (!file) notFound();
-  return <PageView entry={entry} source={file.source} />;
+  const publication = await loadPagePublication(entry);
+  const jsonLd = publication && buildPublicationPageStructuredData(getSiteConfig(), {
+    pathname: `/${joined}`,
+    description: entry.description,
+    publication,
+  }, await loadPersonProfile());
+  return (
+    <>
+      {jsonLd && <JsonLdScript id="ld-publication" data={jsonLd} />}
+      <PageView entry={entry} source={file.source} />
+    </>
+  );
 }

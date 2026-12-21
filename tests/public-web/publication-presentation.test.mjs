@@ -148,3 +148,17 @@ test("publication presentation: the shared row puts the venue below labels and h
   assert.doesNotMatch(metadata, /pub-venue-line|highlighted-background|<code/);
   assert.ok(venueStart < source.indexOf("<PublicationResourceLinks"));
 });
+
+test("publication citation: both rendering paths offer BibTeX, but only once a script can copy it", async () => {
+  const read = (path) => readFile(new URL(`../../${path}`, import.meta.url), "utf8");
+  const row = await read("components/publications/publication-list.tsx");
+  assert.match(row, /<PublicationResourceLinks entry=\{entry\} \/>/);
+  const links = await read("components/publications/publication-resource-links.tsx");
+  const button = /<button [^>]*className="pub-cite"[^>]*>/.exec(links)?.[0] ?? "";
+  assert.match(button, / hidden /, "Without JavaScript the button would do nothing, so the page arrives without it");
+  assert.match(button, /data-bibtex=\{bibtex\}/);
+  // static.css resets every button with `all: unset`, which also undoes `hidden`.
+  assert.match(await read("app/(classic)/publications.css"), /\.pub-cite\[hidden\] \{\s*visibility: hidden;/);
+  assert.match(await read("lib/client/notion/citation.ts"), /addEventListener\("click", copyCitation\);\s*button\.hidden = false;/);
+  assert.match(await read("components/notion-block-behavior.tsx"), /mod\.initCitationButtons\(root\)/);
+});

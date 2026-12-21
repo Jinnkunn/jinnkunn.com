@@ -51,6 +51,7 @@ export default function NotionBlockBehavior() {
     const hasImages = Boolean(root.querySelector(".notion-image img"));
     const hasEmbeds = Boolean(root.querySelector(".notion-embed"));
     const hasCode = Boolean(root.querySelector("pre > code"));
+    const hasCitations = Boolean(root.querySelector("[data-bibtex]"));
     const hasToc = Boolean(root.querySelector("ul.notion-table-of-contents"));
     const hasEquations = Boolean(
       root.querySelector(".notion-equation, .notion-inline-equation"),
@@ -72,6 +73,12 @@ export default function NotionBlockBehavior() {
       void import("@/lib/client/notion/code").then((mod) => {
         if (cancelled) return;
         void mod.initCodeHighlighting(root);
+      });
+    }
+    if (hasCitations) {
+      void import("@/lib/client/notion/citation").then((mod) => {
+        if (cancelled) return;
+        mod.initCitationButtons(root);
       });
     }
     if (hasToc) {
