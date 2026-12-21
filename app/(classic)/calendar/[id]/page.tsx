@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-html-link-for-pages -- Public pages use static-shell document navigation on Cloudflare Workers Free. */
+/* eslint-disable @next/next/no-html-link-for-pages -- Public pages use static-shell document navigation. */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 

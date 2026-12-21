@@ -42,6 +42,11 @@ CLOUDFLARE_API_TOKEN="$CF_TOKEN" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT" npx wrangle
   - `npm run release:prod:dry-run`
   - explicit approval
   - `CONFIRM_PRODUCTION_DEPLOY=1 CONFIRM_PRODUCTION_SHA=<main-sha> npm run release:prod`
+- Content is edited, reviewed and published in the web Site Admin. Staging and
+  production keep separate content, and that difference is not release work.
+  `npm run db:copy:staging-to-production` replaces production's saved content:
+  start with `-- --dry-run`, and set its confirmation variables only after
+  explicit approval. See `docs/runbooks/d1-bindings.md`.
 
 ## Minimum Cloudflare Token Scope (Deploy Path)
 
@@ -71,43 +76,42 @@ npm run verify:staging:authenticated
   - `/blog` -> `200`
   - `/api/site-admin/status` -> `401` when unauthenticated
 
-## Cloudflare Free Plan CPU Limit (Critical)
+## Workers Plan and CPU Limits
 
-- This project is currently deployed on **Workers Free** (confirmed by Wrangler/API error `100328` when setting `[limits].cpu_ms`).
-- Workers Free has a **10ms CPU/request** cap. OpenNext/Next.js runtime can intermittently exceed this and return:
-  - Cloudflare `1102` (`Worker exceeded CPU time limit`)
-  - request timeouts / canceled `waitUntil` tasks in `wrangler tail`
+- The account is on **Workers Paid**. On 2026-12-20 `wrangler d1 time-travel info`
+  accepted a restore point 27 days back and refused one 32 days back. That
+  matches the paid plan's 30-day window; Workers Free keeps 7 days.
+- Workers Paid allows 30 seconds of CPU time per HTTP request by default, and
+  `[limits] cpu_ms` can raise that to at most `300000` (5 minutes). `wrangler.toml`
+  sets no `[limits]`, so this repo leaves the default in place. See
+  [Cloudflare's limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time).
+- The 10 ms cap of Workers Free no longer applies. Treat a Cloudflare `1102`
+  (`Worker exceeded resource limits`) as a fault, not as normal traffic variance:
+  find the route and the work behind it before changing the limit.
 
-### Operational Impact
+## Static Shell for Public Pages
 
-- Intermittent `1102` on public pages (for example `/blog`, `/`, `/publications`, `/sitemap`) is expected on Free plan under normal traffic variance.
-- This is not fully fixable by app-level micro-optimizations alone.
+Public pages are served as prerendered HTML without running the Next.js runtime.
+This started as a workaround for the Workers Free CPU cap. It is still the normal
+path for public pages, and it is what keeps saved drafts out of them.
 
-### Required Next Decision
-
-- Preferred: upgrade account to **Workers Paid**, then set runtime limits in `wrangler.toml`:
-
-```toml
-[limits]
-cpu_ms = 300000
-```
-
-- Alternative: split architecture so public site is served without Worker runtime hot path (static host / Pages), and keep Worker only for admin/API.
-
-## Free Plan Mitigation Applied (Static Shell Short-Circuit)
-
-- A public-route mitigation is now in place for Free plan:
-  - `cloudflare/worker-entry.mjs` is the Worker entrypoint.
-  - It tries `env.ASSETS.fetch()` for prerendered HTML under `/__static/*` first.
-  - On hit, it returns immediately with header `x-static-shell: 1`.
-  - On miss, it falls back to OpenNext runtime.
-- Prerendered HTML assets are exported from Next build output by:
-  - `scripts/build/export-static-shell-assets.mjs`
-  - invoked automatically by `npm run build:cf`.
+- `cloudflare/worker-entry.mjs` is the Worker entrypoint. For `GET` and `HEAD`
+  requests to public pages it looks for prerendered HTML first.
+- Staging and production set `STATIC_SHELL_OVERLAY=1`. The HTML then comes from the
+  publication in D1 that is active for the running Worker version, with headers
+  `x-static-shell: 1`, `x-static-overlay: 1`, and `x-publication-snapshot`.
+  - A page the publication leaves out returns `404` if the build still has it. The
+    older bundled copy is never served in its place.
+  - If the publication cannot be read, public pages return `503`.
+- Without that setting, the HTML comes from the build's own `/__static/*` assets
+  through `env.ASSETS.fetch()`, with header `x-static-shell: 1`.
+- The OpenNext runtime handles the rest: pages with no prerendered HTML, pages
+  behind GitHub sign-in, and signed-out requests to staging.
+- `scripts/build/export-static-shell-assets.mjs` exports the HTML from the Next build
+  output. Both `npm run build:cf` and content publishing run it.
 
 ### Operational Notes
 
-- This mitigation is intended to keep public pages stable on Workers Free.
 - Admin and API paths are still served by OpenNext runtime.
 - If adding new public routes, ensure they are present in `.next/server/app/*.html` so export can include them.
 

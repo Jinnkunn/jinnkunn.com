@@ -2,8 +2,9 @@
  * Minimal in-process error ring-buffer for admin observability.
  *
  * Why not Sentry / OpenTelemetry?
- *   - The site runs on Cloudflare Workers Free, where any external
- *     outbound call competes with the 10ms CPU budget.
+ *   - This was written for Workers Free, where any external outbound
+ *     call competed with the 10ms CPU budget. The account is on Workers
+ *     Paid now, so only the next reason still applies.
  *   - We do not want to block request handling on a third-party log
  *     sink being slow or down.
  *

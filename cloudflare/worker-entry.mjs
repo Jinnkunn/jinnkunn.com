@@ -409,7 +409,7 @@ async function respondAtEdge(request, env) {
   // When `STAGING_GATE=1`, skip the static-asset shortcut so every
   // anonymous request flows through OpenNext and hits the Next.js
   // middleware. Authenticated public-page requests may still use the
-  // static shell to avoid the Worker Free runtime hot path.
+  // static shell, which skips the OpenNext runtime.
   const gateEnabled = String(env?.STAGING_GATE || "") === "1";
   if (method === "GET" || method === "HEAD") {
     try {

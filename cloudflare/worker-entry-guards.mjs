@@ -54,7 +54,7 @@ export function isRscRequest(request) {
 // Machine-readable endpoints that feed readers and crawlers poll. They render
 // the same bytes for every visitor and change only when a publication or a
 // Worker version is activated, but each request otherwise ran the OpenNext
-// runtime (~0.4 s for RSS) against the Workers Free CPU budget.
+// runtime (~0.4 s for RSS).
 export const RSS_FEED_PATHS = Object.freeze(["/rss.xml", "/blog/rss.xml"]);
 
 export const EDGE_CACHED_FEED_PATHS = Object.freeze([

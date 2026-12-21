@@ -4,24 +4,24 @@
 
 Use this runbook when publishing website content or promoting the current
 `main` release candidate to the Cloudflare production Worker. Do not rely on
-static baseline/version ids in this document; always read live status from the
-Release Center or the dry-run commands below.
+static baseline/version ids in this document; always read live status from
+**Publish → Release activity** in the web Site Admin or the dry-run commands
+below.
 
 ## Guardrails
 
 - Pushes to `main` must not auto-deploy production.
-- Push-triggered GitHub jobs are not the routine deploy path. Use local
-  Cloudflare release commands from the Tauri workspace or CLI; keep
+- Push-triggered GitHub jobs are not the routine deploy path. Publish content
+  from the web Site Admin and release code with the CLI commands below; keep
   GitHub Actions as an explicit fallback only.
 - `main` is protected by GitHub branch protection:
   - required checks: `build`, `workspace-quality`
   - strict status checks: enabled
   - force pushes and branch deletion: disabled
   - Vercel status contexts are intentionally not required.
-- Production promotion requires explicit approval and one of:
-  - one-click in the workspace: the Site Admin **Release Center** **Smart
-    Release** action. It decides between staging content, staging code,
-    production code, production content copy, and no-op.
+- Production content is reviewed and published in the web Site Admin. It is
+  not promoted from staging; see [Routine Release](#routine-release-recommended).
+- Production code promotion requires explicit approval and one of:
   - live status check: `npm run release:status`, which reads Cloudflare
     Worker versions, D1 overlay snapshots, and route parity from the live
     environments.
@@ -102,8 +102,11 @@ when the runner cannot start, pass the reviewed `CONTENT_PUBLICATION_SCOPE`,
 `CONTENT_PUBLICATION_EXPECT_BASELINE`, and `CONTENT_PUBLICATION_EXPECT_SNAPSHOT`
 to the same content-only command. Obtain the identities from a fresh review
 in that environment; never replace a failed scoped job with an unscoped command.
-`npm run publish:content:prod:from-staging` is an
-explicit import of verified staging content, not part of a code release.
+
+`npm run publish:content:prod:from-staging` is an explicit import of verified
+staging content, not part of a code release. It replaces all of production's
+published content with staging's and does not check which side is newer. Use it
+only when that whole replacement is intended.
 
 The versioned content path builds the reviewed snapshot against the active
 Worker's code, verifies all new rows and resources before switching the
@@ -115,75 +118,36 @@ not clear a versioned overlay.
 
 ## Routine Release (recommended)
 
-### Workspace Smart Release (preferred)
+Content and code are released separately. Staging and production each keep
+their own saved content and their own published content, so the two sites can
+show different content. That difference is normal, and making them match is not
+a release step. Copying saved content between the two databases is a recovery
+operation with its own confirmation; see
+[D1 Bindings](./d1-bindings.md#copying-saved-content-between-environments).
 
-1. Open the Tauri workspace, connect to the **staging** profile.
-2. Confirm the editor's saved content is what you want in production
-   (e.g. via the Tauri editor acceptance checklist below).
-3. Open **Site Admin → Release**. The top area should only require **Smart
-   Release**, the release target, and **Refresh** for normal work. Use
-   **Staging to Production** when public pages should match; use **Staging only**
-   for preview-only checks.
-4. Click **Smart Release**:
-   - content edits run `npm run publish:content:staging`;
-   - code/static asset changes run `npm run release:staging`;
-   - production code changes open the promote confirmation, then run
-     `npm run release:prod:from-staging`;
-   - verified staging content opens **Publish Same Content to Production**,
-     then runs `npm run publish:content:prod:from-staging`;
-   - no-op refreshes status and does not build.
-   - The Code vs Content panel shows Local Code, Staging Code, Production Code,
-     Staging Overlay, and Production Overlay.
-   - If production is behind staging, the panel explains the mismatch and names
-     the next Smart Release step.
-5. Keep the panel open while it runs. The activity stream shows the current
-   phase, stdout/stderr tail, success/failure state, and a cancel action.
-6. After release, review **Recent Releases**. Production entries expose copyable
-   rollback commands and a one-click local rollback action for known Worker
-   versions.
+### Content: web Site Admin (preferred)
 
-GitHub Dispatch is intentionally labeled as a fallback in the app. Routine
-staging and production publishing should use the local Cloudflare path so normal
-content/calendar releases do not consume GitHub Actions minutes.
+1. Open `/site-admin` on the site you want to change. `jinkunchen.com` edits
+   and publishes production; `staging.jinkunchen.com` edits and publishes
+   staging only. Production content does not have to go through staging.
+2. Edit and save. A save is a draft in that environment's D1, and visitors do
+   not see it.
+3. Click **Review publication** in the editor, or **Publish live** on the
+   **Publish** tab. Check the **Target** line, choose one update or **All saved
+   changes**, and read the listed changes. Fix anything under **Needs attention
+   before publishing**.
+4. Click **Publish selection** or **Publish all changes**. This queues a job for
+   the Mac mini runner, which checks the reviewed content again, builds it
+   against the active Worker's code, and verifies the public site. It does not
+   deploy a Worker.
+5. Wait for **Live verified**. If the job fails, the drafts are still saved:
+   use **Review and retry**. **Publish → Release activity** shows the runner,
+   recent jobs, and the published snapshot.
 
-Routine production promotion writes audit entries to the shared
-`release_history` table in the control-plane D1 (machine-independent, survives
-any one machine) and to the local `.cache/release/release-history.jsonl`, not
-tracked markdown, so a successful release does not dirty the git worktree.
-`docs/runbooks/production-version-history.md` is a deprecated manual/exported
-report only; if it is the only dirty file, the local production promotion path
-still treats it as safe to continue.
+[Content Draft/Live](./content-draft-live.md) has the scope rules and the CLI
+commands.
 
-If the button is greyed out:
-- "Staging stale" — staging hasn't been re-released since
-  the current release-source commit. Run `npm run release:staging` (or click
-  **Publish Staging** on this surface) and retry.
-- "No changes vs prod" — production is already on the same code/content
-  snapshot as staging.
-
-### CLI smart path
-
-```bash
-git switch main
-git pull --ff-only
-git status --short
-npm run release:site:dry-run
-npm run release:site
-```
-
-For live status or the second production content step:
-
-```bash
-npm run release:status
-npm run release:site -- --production-content
-```
-
-`release:status` reports the same next action that Smart Release uses, plus
-route parity for `/`, `/news`, `/blog`, and `/calendar`. If staging requires a
-browser login and the local synthetic session is not accepted, those route rows
-are reported as `gated skipped` rather than treated as production drift.
-
-### CLI recovery fallback
+### Code: staging first, then production
 
 ```bash
 git switch main
@@ -193,6 +157,9 @@ npm run release:staging
 npm run release:prod:from-staging:dry-run
 npm run release:prod:from-staging
 ```
+
+The last command changes the live site. Check staging and get explicit approval
+before you run it.
 
 `release:prod:from-staging` will refuse to promote if:
 
@@ -205,6 +172,55 @@ npm run release:prod:from-staging
 Pass `--skip-visual` to skip the slow Playwright pass, or
 `--note "<message>"` to annotate the version-history row. See
 `scripts/release/release-from-staging.mjs` for the full flag list.
+
+Routine production promotion writes audit entries to the shared
+`release_history` table in the control-plane D1 (machine-independent, survives
+any one machine) and to the local `.cache/release/release-history.jsonl`, not
+tracked markdown, so a successful release does not dirty the git worktree.
+`docs/runbooks/production-version-history.md` is a deprecated manual/exported
+report only; if it is the only dirty file, the local production promotion path
+still treats it as safe to continue.
+
+GitHub Dispatch stays a manual fallback. Content publishing runs on the Mac mini
+runner and code releases run from the CLI, so neither uses GitHub Actions
+minutes.
+
+### Next step from live status
+
+```bash
+npm run release:status
+npm run release:site:dry-run
+npm run release:site
+```
+
+`release:status` reads both environments and prints the next step.
+`release:site:dry-run` names the command for that step, and `release:site` runs
+it. On a clean `main` checkout the step is:
+
+- staging does not run the code on `main`: `release:staging`;
+- `main` differs from staging only under `content/`: `publish:content:staging`;
+- production runs different code from staging: `release:prod:from-staging`.
+  `release:site` does not ask again before it promotes, so get approval first;
+- production's active Worker has no verified publication: blocked, nothing
+  runs. Recover the published snapshot first (see
+  [Code Release and Live Content](#code-release-and-live-content));
+- otherwise nothing to run (`noop`). Different published content in staging and
+  production also gives this result: publish production drafts from the review
+  in Site Admin.
+
+`release:status` also compares `/`, `/news`, `/blog`, and `/calendar` between the
+two sites. These pages differ whenever the published content differs, which does
+not change the next step. If staging requires a browser login and the local
+synthetic session is not accepted, those rows are reported as `gated skipped`.
+
+### Desktop app
+
+The desktop app's **Release Center** and **Smart Release** button are no longer
+the routine path. Do not run **Publish Draft to Live** there to bring production
+up to date: it runs `publish:content:prod:from-staging` (see
+[Content-Only Publish](#content-only-publish)). Its **Release History** still
+offers copyable rollback commands and a one-click rollback for known Worker
+versions.
 
 ## Long-form Preflight Checklist (fallback)
 
