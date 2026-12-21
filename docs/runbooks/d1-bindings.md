@@ -60,9 +60,81 @@ but each environment uses only its own already-published sources.
 
 Production Site Admin writes directly to production D1. Normal code promotion
 preserves those rows and the independent Live snapshot. Only an explicit
-content publication changes what visitors read. The
-`db:copy:staging-to-production` command remains available only for deliberate
-recovery or migration; it is never called by the promotion script.
+content publication changes what visitors read.
+
+### Copying saved content between environments
+
+`npm run db:copy:staging-to-production` makes production's saved content match
+staging's: it overwrites the files that differ and deletes the files staging
+does not have. Use it only for deliberate recovery or migration. The promotion
+script never calls it.
+
+Content is now written in production, so staging is usually the older side.
+Start with a dry run. It writes nothing and lists every file that would be
+added, overwritten, or deleted. For each overwritten file it shows both save
+times and which side is newer:
+
+```bash
+npm run db:copy:staging-to-production -- --dry-run
+```
+
+The other direction uses the same script and the same checks. It has no npm
+script:
+
+```bash
+node scripts/content/copy-content-db.mjs --source-env=production --target-env=staging --dry-run
+```
+
+A real run also prints the list. It then stops without writing anything if:
+
+- the target's copy of a file is newer than the source's;
+- two copies differ and their save times do not show which is newer; or
+- a file exists only in the target and would be deleted.
+
+If the list is what you intend, run the same command again with both variables.
+The plan id is printed with the list. It changes when any listed file changes,
+so an edit saved after your review needs a new look:
+
+```bash
+CONFIRM_CONTENT_OVERWRITE=1 CONFIRM_CONTENT_PLAN=<plan-id> npm run db:copy:staging-to-production
+```
+
+Set them for that one command. Values in `.env` are ignored. Overwriting
+production needs the same explicit approval as a production release.
+
+`--only=<path>` limits the copy to that file, for example `--only=now.json`. It
+never deletes anything, and the same check applies to the file it names.
+`--json` prints the plan and the result as one JSON document.
+
+A copy changes saved drafts only. Visitors see the result after a publication in
+the target environment.
+
+Before changing `content_files`, the script stores every version it is about to
+replace or delete in the target's `content_files_history`. If that fails, it
+stops with `content_files` unchanged. To put an old version back:
+
+- Home, Now, posts, and pages that still exist: click **Restore** in the
+  editor's version list (**Version history** for Home and Now, **Inspector →
+  Version** for posts and pages).
+- Everything else, including deleted files: list the stored versions, then
+  restore one by its `id`. The latest replaced version is normally first; check
+  that `saved_utc` matches the time the copy printed. Both commands below use
+  production; the second one writes to it.
+
+```bash
+npx wrangler d1 execute SITE_ADMIN_DB --env=production --remote --command "
+  SELECT id, datetime(updated_at / 1000, 'unixepoch') AS saved_utc, size, sha
+    FROM content_files_history
+   WHERE rel_path = '<path>' ORDER BY id DESC LIMIT 10"
+```
+
+```bash
+npx wrangler d1 execute SITE_ADMIN_DB --env=production --remote --command "
+  INSERT OR REPLACE INTO content_files
+    (rel_path, body, is_binary, sha, size, updated_at, updated_by)
+  SELECT rel_path, body, is_binary, sha, size, updated_at, updated_by
+    FROM content_files_history WHERE id = <id>"
+```
 
 ## Content-only overlay table
 
@@ -95,7 +167,7 @@ does not shadow the freshly deployed bundle.
 | --- | --- |
 | Show what's edited in staging D1 vs. git | `npm run db:diff:staging` |
 | Same, machine-readable | `npm run db:diff:staging:json` |
-| Replace production D1 from staging during deliberate recovery | `npm run db:copy:staging-to-production` |
+| List what replacing production's saved content with staging's would change (recovery only) | `npm run db:copy:staging-to-production -- --dry-run` |
 | Force a fresh git snapshot of staging D1 | dispatch `Snapshot staging D1 to git` workflow |
 | Publish content-only staging HTML without Worker deploy | `npm run publish:content:staging` |
 | Publish production D1 content to production static overlay without Worker deploy | `npm run publish:content:prod` |

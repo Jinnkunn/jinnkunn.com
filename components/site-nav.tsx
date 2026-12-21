@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-html-link-for-pages -- Public pages use static-shell document navigation on Cloudflare Workers Free. */
+/* eslint-disable @next/next/no-html-link-for-pages -- Public pages use static-shell document navigation. */
 import { Suspense } from "react";
 import ThemeToggle from "@/components/design-system/theme-toggle";
 import { ThemeToggleIcons } from "@/components/design-system/theme-toggle-icons";

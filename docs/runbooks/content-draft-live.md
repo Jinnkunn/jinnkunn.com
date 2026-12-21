@@ -3,7 +3,7 @@
 Code and content have separate release paths:
 
 - Each environment's D1 is its saved-content workspace. Saving there does not publish.
-- The public site serves a published static overlay, with the code build's static shell as its fallback.
+- The public site serves a published static overlay. The code build's own static shell is used only when the overlay is turned off; it never stands in for a page the publication leaves out.
 - Git is the code source of truth and a backup/export target for content, not the daily content editing path.
 
 ## Daily Content Flow
@@ -63,11 +63,11 @@ Page preview shares the public article/page presenters, including metadata, brea
 
 ## Published Content Reads
 
-Public routes such as `/`, `/blog`, `/publications`, `/news`, `/works`, `/teaching`, `/bio`, and `/pages/*` use prerendered HTML. They do not read unreviewed drafts on each visit. This keeps the public path within the Workers Free CPU budget.
+Public routes such as `/`, `/blog`, `/publications`, `/news`, `/works`, `/teaching`, `/bio`, and `/pages/*` use prerendered HTML. They do not read unreviewed drafts on each visit. Serving them does not run the Next.js runtime.
 
 - `/api/public/now` reads only the published `now.json` source, not the saved draft.
 - `/api/search` reads the search index attached to the same private publication-baseline row. Its `x-publication-snapshot` header is checked after content publication. Hidden/protected/removed routes cannot return via an old route manifest. An overlay with a missing or mismatched search snapshot fails explicitly rather than silently serving stale results; use the guarded code release and republish content when upgrading an older overlay.
-- The legacy `publish:now:prod:from-staging` command copies only the saved Now draft; follow it with a production publication review. It no longer changes the public feed merely by copying D1.
+- The legacy `publish:now:prod:from-staging` command copies only the saved Now draft; follow it with a production publication review. It no longer changes the public feed merely by copying D1. It refuses to replace a newer production Now draft unless you confirm the overwrite; see [D1 Bindings](./d1-bindings.md#copying-saved-content-between-environments).
 - The private `/__admin/publication-baseline.json` is part of each immutable generation. The Worker returns 404 for that path. One per-Worker pointer chooses HTML, the access policy, and the search snapshot together.
 - Publications is the first versioned JSON collection. The logical `components/publications.mdx` key remains stable; existing MDX is read without writing it. A Publications save stores JSON v1 and projects MDX back to older clients. Verify legacy conversion with `node --test tests/content/publications-document.test.mjs` before rollout. If reverting to a Worker that predates JSON v1, leave Publications drafts untouched until the new reader is restored.
 - Scheduled announcements switch at their published start/end times without a new build. The time-bound endpoint returns only the currently active announcement; drafts and future announcement bodies are not returned by it. Date-only values use Halifax time. Monochrome has an independent schedule.
