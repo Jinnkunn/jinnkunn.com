@@ -39,11 +39,14 @@ Routine production content edits do not need a staging code release. Publish pro
 npm run publish:content:prod
 ```
 
-Use this only when intentionally promoting verified staging content to production, rather than publishing production's own saved drafts:
+Use this only when intentionally replacing everything production publishes with verified staging content, rather than publishing production's own saved drafts:
 
 ```bash
+npm run publish:content:prod:from-staging:dry-run
 npm run publish:content:prod:from-staging
 ```
+
+Both list the pages that would change. The real run refuses while production may be newer, or has pages staging lacks, unless you confirm that exact list; see [Production Promotion](./production-promotion.md#replacing-productions-content-with-stagings).
 
 This path should not create git commits and should not dirty the repository. It builds any temporary static shell overlay from an ignored release snapshot under `.cache/release`.
 

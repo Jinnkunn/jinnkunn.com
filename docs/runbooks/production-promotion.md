@@ -105,8 +105,8 @@ in that environment; never replace a failed scoped job with an unscoped command.
 
 `npm run publish:content:prod:from-staging` is an explicit import of verified
 staging content, not part of a code release. It replaces all of production's
-published content with staging's and does not check which side is newer. Use it
-only when that whole replacement is intended.
+published content with staging's, and refuses to do so while production may be
+the newer side; see [the section below](#replacing-productions-content-with-stagings).
 
 The versioned content path builds the reviewed snapshot against the active
 Worker's code, verifies all new rows and resources before switching the
@@ -115,6 +115,47 @@ previous complete generation. Use `publish:content:staging:rollback` or
 `publish:content:prod:rollback` for content-only rollback within the current
 Worker. To restore an earlier code/content pair, roll back the Worker. Do
 not clear a versioned overlay.
+
+### Replacing production's content with staging's
+
+Content is written in production, so staging is usually the older side. Use this
+only for deliberate recovery, when everything production publishes should become
+what staging publishes. Start with the dry run. It writes nothing, lists every
+page that would be added, overwritten, or deleted, and says whether a real run
+would be refused:
+
+```bash
+npm run publish:content:prod:from-staging:dry-run
+```
+
+A real run prints the same list. It then stops without changing anything if:
+
+- a page was saved on production after the version staging publishes, or the
+  save records do not show which one is newer;
+- a page is published only on production and would disappear;
+- a page is not published on production and would be added, although it was
+  removed there or production has saved a different version of it; or
+- what production publishes is not on record, so nothing can be compared.
+
+The save records are `content_files` and `content_files_history` in both
+databases. Publish times are not used, because a code release publishes the same
+content again with a new time.
+
+If the list is what you intend, run the same command again with both variables.
+The plan id is printed with the list. It changes when either site publishes
+something else, or when production saves a new version of a listed page, so the
+new list needs a new look:
+
+```bash
+CONFIRM_CONTENT_OVERWRITE=1 CONFIRM_CONTENT_PLAN=<plan-id> npm run publish:content:prod:from-staging
+```
+
+Set them for that one command. Values in `.env` are ignored, and a queued job
+cannot set them, so confirming takes a terminal. It needs the same explicit
+approval as a production release.
+
+Saved drafts do not change. `npm run publish:content:prod:rollback` puts the
+previous publication back, as long as nothing else was published in between.
 
 ## Routine Release (recommended)
 
@@ -216,11 +257,14 @@ synthetic session is not accepted, those rows are reported as `gated skipped`.
 ### Desktop app
 
 The desktop app's **Release Center** and **Smart Release** button are no longer
-the routine path. Do not run **Publish Draft to Live** there to bring production
-up to date: it runs `publish:content:prod:from-staging` (see
-[Content-Only Publish](#content-only-publish)). Its **Release History** still
-offers copyable rollback commands and a one-click rollback for known Worker
-versions.
+the routine path. Like the commands above, they treat different content in the
+two environments as normal, not as work to publish. App builds from before
+2026-12-21 still offer **Publish Draft to Live** for it. Do not use that button:
+it runs `publish:content:prod:from-staging`, which refuses while production may
+be newer (see
+[Replacing production's content with staging's](#replacing-productions-content-with-stagings)).
+**Release History** still offers copyable rollback commands and a one-click
+rollback for known Worker versions.
 
 ## Long-form Preflight Checklist (fallback)
 
@@ -254,39 +298,40 @@ Expected:
   homepage layout, body text color/rhythm, link treatment, Notion list
   structure, and mobile/desktop overflow.
 
-## Tauri Editor Acceptance Checklist
+## Site Admin Acceptance Checklist
 
-Use the full checklist in
-[`docs/runbooks/tauri-site-admin-qa.md`](./tauri-site-admin-qa.md). The summary
-below is the minimum manual pass before requesting production approval.
+Run this before requesting production approval when the release changes Site
+Admin, its editors, or how saved content is rendered. Content is edited in the
+web Site Admin, so that is the one to check.
 
-Run this manually on staging before requesting production approval:
+First run the isolated browser workflows in
+[Collections Editor QA](./collections-editor-qa.md). They cover drafts,
+conflicts, collections, publishing, and the mobile layout without contacting
+staging. Then check by hand on `https://staging.jinkunchen.com/site-admin`, with
+a disposable page:
 
-- Home editor:
-  - Confirm Home uses the shared MDX document editor with Write, Source, and
-    Preview modes.
-  - Move blocks up and down; confirm preview ordering updates.
-  - Add text, image, Hero, Link list, Featured pages, and Columns blocks; save;
-    reload; confirm content round-trips through `content/home.json`.
-- Page tree:
-  - Confirm sidebar page order persists through `content/page-tree.json`.
-  - Rename/reparent a disposable page and confirm reload preserves the updated
-    tree.
-- Unified Post/Page MDX editor:
-  - Open an existing post and an existing page.
-  - Edit in the canvas, switch to Source, then back to Write without losing
-    unsupported MDX.
-  - Confirm raw MDX/table/code blocks remain editable and serializable.
-- Assets:
-  - Upload/select an image, set alt/caption, save, reload, and confirm preview
-    still uses the saved asset URL.
-- Draft and history:
-  - Create a local draft, reload the app, restore it, then dismiss it.
-  - Open Version History and confirm previous versions are readable before
-    restoring anything.
-- Public preview:
-  - Confirm Home/Post/Page preview typography and links still match the
-    production Notion style.
+- Editing:
+  - Open an existing post and an existing page. Switch to **More → Source** and
+    **Back to writing**; the source must not change. A page with MDX the visual
+    editor cannot handle opens in Source instead.
+  - Edit the disposable page, save, and reload. The draft is still there, and
+    the public page has not changed.
+- Images:
+  - Upload or choose an image, save, and reload. **Preview draft** still shows it
+    from the saved URL.
+- Versions:
+  - Compare and restore an earlier version under **Inspector → Version**.
+  - Rename the page in the inspector, reload, and confirm that the page list
+    follows.
+- Publishing:
+  - **Review publication** names staging as the target and lists only the changes
+    you made. Publish them and wait for **Live verified**.
+  - Compare the public page's typography and links with the production style.
+  - Delete the page and publish the removal.
+
+The desktop app is built and released separately. When a change touches
+`apps/workspace` or the Site Admin APIs it uses, also run
+[Tauri Site Admin QA](./tauri-site-admin-qa.md).
 
 ## Release Notes Template
 
@@ -297,8 +342,8 @@ Use this as the PR/release body before asking for production approval:
 
 - Source SHA: `<git rev-parse HEAD>`
 - Source branch: `main`
-- Previous production version: `<from Release Center or verify:cf:prod>`
-- Staging version: `<from Release Center or release:prod:from-staging:dry-run>`
+- Previous production version: `<from release:status or verify:cf:prod>`
+- Staging version: `<from release:status or release:prod:from-staging:dry-run>`
 
 ## Changes
 
