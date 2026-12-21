@@ -2,6 +2,8 @@
 // No external deps — the YAML we emit is small and well-scoped enough to
 // hand-serialize, and we only parse back the subset the editor cares about.
 
+import { trimMarkdownStart } from "./markdown-trim.ts";
+
 export interface PostFrontmatterForm {
   title: string;
   dateIso: string;
@@ -48,7 +50,7 @@ export function buildPostSource(form: PostFrontmatterForm, body: string): string
     for (const tag of form.tags) lines.push(`  - ${escapeYamlString(tag)}`);
   }
   lines.push("---", "");
-  return `${lines.join("\n")}\n${body.trimStart()}`;
+  return `${lines.join("\n")}\n${trimMarkdownStart(body)}`;
 }
 
 export function buildPageSource(form: PageFrontmatterForm, body: string): string {
@@ -60,14 +62,14 @@ export function buildPageSource(form: PageFrontmatterForm, body: string): string
   if (form.draft) lines.push("draft: true");
   if (form.updated.trim()) lines.push(`updated: ${form.updated.trim()}`);
   lines.push("---", "");
-  return `${lines.join("\n")}\n${body.trimStart()}`;
+  return `${lines.join("\n")}\n${trimMarkdownStart(body)}`;
 }
 
 export function buildHomeSource(form: HomeFrontmatterForm, body: string): string {
   const lines: string[] = ["---"];
   lines.push(`title: ${escapeYamlString(form.title)}`);
   lines.push("---", "");
-  return `${lines.join("\n")}\n${body.trimStart()}`;
+  return `${lines.join("\n")}\n${trimMarkdownStart(body)}`;
 }
 
 function splitFrontmatter(source: string): { raw: string; body: string } {
@@ -146,7 +148,7 @@ export function buildComponentSource(
   const lines: string[] = ["---"];
   lines.push(`title: ${escapeYamlString(form.title)}`);
   lines.push("---", "");
-  return `${lines.join("\n")}\n${body.trimStart()}`;
+  return `${lines.join("\n")}\n${trimMarkdownStart(body)}`;
 }
 
 export function parseComponentSource(source: string): {

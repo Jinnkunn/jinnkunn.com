@@ -88,6 +88,10 @@ describe("rich text core contract", () => {
       markdown: "2024/2025 Fall\nFaculty of Computer Science",
     },
     {
+      name: "full-width indents",
+      markdown: '\u3000\u3000**重点**说明\n\u3000\u3000<span data-color="gray">第二行</span>',
+    },
+    {
       name: "inline code protects literal span syntax",
       markdown: '`<span data-color="gray"> x </span>` and **bold**',
     },
@@ -115,6 +119,11 @@ describe("rich text core contract", () => {
 
   it("round-trips list rows as separate editable paragraphs", () => {
     const markdown = "**Province:** Hubei Province\n**City:** Yichang";
+    expect(roundTripListLinesThroughTipTap(markdown)).toBe(markdown);
+  });
+
+  it("keeps full-width indents in list rows", () => {
+    const markdown = "\u3000甲\n\u3000乙";
     expect(roundTripListLinesThroughTipTap(markdown)).toBe(markdown);
   });
 });

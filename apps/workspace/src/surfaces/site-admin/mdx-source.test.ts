@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildComponentSource,
+  buildHomeSource,
   buildPageSource,
   buildPostSource,
   parsePageSource,
@@ -141,5 +143,18 @@ describe("buildPageSource / parsePageSource", () => {
     const built = buildPageSource(form, "body");
     expect(built).toContain('description: "line1\\nline2"');
     expect(parsePageSource(built).form.description).toBe("line1\nline2");
+  });
+});
+
+describe("body start", () => {
+  const body = "\u3000\u3000第一段。\n";
+
+  it.each([
+    ["post", buildPostSource({ title: "T", dateIso: "2026-04-23", description: "", draft: false, tags: [] }, `\n ${body}`)],
+    ["page", buildPageSource({ title: "T", description: "", draft: false, updated: "" }, `\n ${body}`)],
+    ["home", buildHomeSource({ title: "T" }, `\n ${body}`)],
+    ["component", buildComponentSource({ title: "T" }, `\n ${body}`)],
+  ])("trims blank space but keeps the full-width indent of a %s", (_kind, source) => {
+    expect(source.endsWith(`\n---\n\n${body}`)).toBe(true);
   });
 });

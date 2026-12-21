@@ -1,4 +1,8 @@
-import { normalizeInlineBoundaryWhitespace } from "./markdown-inline.ts";
+import {
+  normalizeInlineBoundaryWhitespace,
+  wrapMarkdownBoundary,
+} from "./markdown-inline.ts";
+import { trimMarkdown } from "./markdown-trim.ts";
 
 export type MdxBlockType =
   | "paragraph"
@@ -481,7 +485,7 @@ const COLUMN_OPEN_RE = /^<Column>$/;
 const COLUMN_CLOSE_RE = /^<\/Column>$/;
 // Allow tabs / spaces around the marker to support indented checklists nested
 // inside toggle bodies.
-const TODO_LINE_RE = /^(?:\s*)- \[([ xX])\]\s*(.*)$/;
+const TODO_LINE_RE = /^[ \t]*- \[([ xX])\][ \t]*(.*)$/;
 const TABLE_DIVIDER_RE = /^\|\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|\s*$/;
 // `<blockquote className="...">` opener (className optional). The
 // inner content is markdown that gets recursively parsed at the
@@ -574,6 +578,7 @@ function legacyInlineHtmlToMarkdown(
     if (fg) return `<span data-color="${fg}">${body}</span>`;
     return body;
   });
+  text = normalizeInlineBoundaryWhitespace(text);
   text = text.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (_match, rawAttrs: string, inner: string) => {
     const attrs = parseAttrs(rawAttrs);
     const href = attrs.href || "";
@@ -581,10 +586,10 @@ function legacyInlineHtmlToMarkdown(
     return href ? `[${label}](${href})` : label;
   });
   text = text.replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, (_match, inner: string) => {
-    return `**${legacyInlineHtmlToMarkdown(inner)}**`;
+    return wrapMarkdownBoundary(legacyInlineHtmlToMarkdown(inner), "**");
   });
   text = text.replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, (_match, inner: string) => {
-    return `*${legacyInlineHtmlToMarkdown(inner)}*`;
+    return wrapMarkdownBoundary(legacyInlineHtmlToMarkdown(inner), "*");
   });
   text = text.replace(/<u\b[^>]*>([\s\S]*?)<\/u>/gi, (_match, inner: string) => {
     return `<u>${legacyInlineHtmlToMarkdown(inner)}</u>`;
@@ -607,14 +612,14 @@ function legacyInlineHtmlToMarkdown(
   });
   const decoded = decodeHtmlEntities(text);
   if (options.preserveHardBreaks) {
-    return decoded.replace(/\n[ \t]*/g, "\n").trim();
+    return trimMarkdown(decoded.replace(/\n[ \t]*/g, "\n"));
   }
   // Trim spaces/tabs around line breaks in one pass instead of two.
-  return decoded.replace(/[ \t]*\n[ \t]*/g, "\n").trim();
+  return trimMarkdown(decoded.replace(/[ \t]*\n[ \t]*/g, "\n"));
 }
 
 function parseLegacyHeading(paragraph: string): MdxBlock | null {
-  const match = LEGACY_HEADING_RE.exec(paragraph.trim());
+  const match = LEGACY_HEADING_RE.exec(paragraph);
   if (!match) return null;
   return makeBlock("heading", {
     level: Number(match[1]) as 1 | 2 | 3,
@@ -623,7 +628,7 @@ function parseLegacyHeading(paragraph: string): MdxBlock | null {
 }
 
 function parseLegacyParagraph(paragraph: string): MdxBlock | null {
-  const match = LEGACY_PARAGRAPH_RE.exec(paragraph.trim());
+  const match = LEGACY_PARAGRAPH_RE.exec(paragraph);
   if (!match) return null;
   return makeBlock("paragraph", {
     text: legacyInlineHtmlToMarkdown(match[2] ?? ""),
@@ -631,10 +636,9 @@ function parseLegacyParagraph(paragraph: string): MdxBlock | null {
 }
 
 function parseLegacyInlineParagraph(paragraph: string): MdxBlock | null {
-  const trimmed = paragraph.trim();
-  if (JSX_COMPONENT_TAG_RE.test(trimmed)) return null;
-  if (!LEGACY_INLINE_TAG_RE.test(trimmed)) return null;
-  const text = legacyInlineHtmlToMarkdown(trimmed);
+  if (JSX_COMPONENT_TAG_RE.test(paragraph)) return null;
+  if (!LEGACY_INLINE_TAG_RE.test(paragraph)) return null;
+  const text = legacyInlineHtmlToMarkdown(paragraph);
   if (!text) return null;
   return makeBlock("paragraph", { text });
 }
@@ -730,7 +734,7 @@ export function escapeTableCell(value: string): string {
 
 function parseTableCells(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
-  return splitUnescapedPipes(trimmed).map((cell) => unescapeTableCell(cell.trim()));
+  return splitUnescapedPipes(trimmed).map((cell) => unescapeTableCell(trimMarkdown(cell)));
 }
 
 function parseTableAlign(divider: string): ("left" | "center" | "right")[] {
@@ -795,7 +799,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
 
   while (index < lines.length) {
     const line = lines[index] ?? "";
-    const trimmedLine = line.trim();
+    const trimmedLine = trimMarkdown(line);
     if (!trimmedLine) {
       index += 1;
       blankLinesBefore += 1;
@@ -833,7 +837,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
       // CommonMark: close only on a fence of >= the opening length, so a code
       // body that itself contains a ``` line survives the round-trip.
       const closeFence = new RegExp(`^\`{${fence.length},}$`);
-      while (index < lines.length && !closeFence.test((lines[index] ?? "").trim())) {
+      while (index < lines.length && !closeFence.test(trimMarkdown(lines[index] ?? ""))) {
         bodyLines.push(lines[index] ?? "");
         index += 1;
       }
@@ -919,7 +923,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
       if (summaryMatch) {
         summaryText = legacyInlineHtmlToMarkdown(summaryMatch[1]);
         bodyStart += 1;
-        while (bodyStart < innerLines.length && !innerLines[bodyStart]?.trim()) {
+        while (bodyStart < innerLines.length && !trimMarkdown(innerLines[bodyStart] ?? "")) {
           bodyStart += 1;
         }
       }
@@ -1070,7 +1074,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
     if (teachingOpener) {
       const close = lines.findIndex((value, position) => position > index && value.trim() === "</TeachingEntry>");
       if (close !== -1) {
-        pushBlock(teachingEntryBlock(parseAttrs(teachingOpener[1]), lines.slice(index + 1, close).join("\n").trim()));
+        pushBlock(teachingEntryBlock(parseAttrs(teachingOpener[1]), trimMarkdown(lines.slice(index + 1, close).join("\n"))));
         index = close + 1;
       } else {
         pushBlock(makeBlock("raw", { text: lines.slice(index).join("\n") }));
@@ -1132,7 +1136,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
     }
 
     const paragraphLines: string[] = [];
-    while (index < lines.length && (lines[index] ?? "").trim()) {
+    while (index < lines.length && trimMarkdown(lines[index] ?? "")) {
       const probe = (lines[index] ?? "").trim();
       // Block-level JSX components (e.g. `<NewsEntry>`, `</NewsEntry>`,
       // `<Columns>`) should always start their own block. Without this
@@ -1147,7 +1151,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
       paragraphLines.push(lines[index] ?? "");
       index += 1;
     }
-    const paragraph = paragraphLines.join("\n").trim();
+    const paragraph = trimMarkdown(paragraphLines.join("\n"));
 
     if (/^---+$/.test(paragraph) || LEGACY_HR_RE.test(paragraph)) {
       pushBlock(makeBlock("divider"));
@@ -1194,7 +1198,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
       continue;
     }
 
-    const headingMatch = /^(#{1,3})\s+(.+)$/.exec(paragraph);
+    const headingMatch = /^(#{1,3})[ \t]+(.+)$/.exec(paragraph);
     if (headingMatch) {
       pushBlock(
         makeBlock("heading", {
@@ -1226,7 +1230,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
     }
 
     const listMatches = paragraphLines.map((item) =>
-      /^(\s*(?:[-*]|\d+\.)(?:\s+))(.+)$/.exec(item),
+      /^([ \t]*(?:[-*]|\d+\.)[ \t]+)(.+)$/.exec(item),
     );
     if (listMatches.every(Boolean)) {
       const firstMarker = listMatches[0]?.[1].trim() ?? "-";
@@ -1250,8 +1254,8 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
       }
     }
 
-    if (paragraphLines.every((item) => /^>\s?/.test(item))) {
-      const quoteLines = paragraphLines.map((item) => item.replace(/^>\s?/, ""));
+    if (paragraphLines.every((item) => item.startsWith(">"))) {
+      const quoteLines = paragraphLines.map((item) => item.replace(/^>[ \t]?/, ""));
       if (/^\[!NOTE\]\s*$/i.test(quoteLines[0] ?? "")) {
         pushBlock(
           makeBlock("callout", {
@@ -1554,7 +1558,7 @@ function parseBlocksAtDepth(source: string, depth: number): MdxBlock[] {
 }
 
 function serializeBlock(block: MdxBlock, depth: number): string {
-  const text = block.text.trim();
+  const text = trimMarkdown(block.text);
   if (block.type === "heading") {
     if (!text) return "";
     return `${"#".repeat(block.level ?? 2)} ${text}`;
@@ -1562,8 +1566,8 @@ function serializeBlock(block: MdxBlock, depth: number): string {
   if (block.type === "image") {
     const url = (block.url ?? "").trim();
     if (!url) return "";
-    const alt = (block.alt ?? "").trim();
-    const caption = (block.caption ?? "").trim();
+    const alt = trimMarkdown(block.alt ?? "");
+    const caption = trimMarkdown(block.caption ?? "");
     if (caption) {
       return `<figure><img src="${url}" alt="${alt}" /><figcaption>${caption}</figcaption></figure>`;
     }
@@ -1606,7 +1610,7 @@ function serializeBlock(block: MdxBlock, depth: number): string {
     return "---";
   }
   if (block.type === "code") {
-    if (!block.text.trim()) return "";
+    if (!text) return "";
     const body = block.text.replace(/\n+$/, "");
     // Pick a fence longer than the longest backtick run in the body so code
     // containing ``` survives the round-trip (CommonMark fenced code).
@@ -1615,7 +1619,7 @@ function serializeBlock(block: MdxBlock, depth: number): string {
     return `${fence}${(block.language ?? "").trim()}\n${body}\n${fence}`;
   }
   if (block.type === "raw") {
-    return block.text.trim();
+    return text;
   }
   if (block.type === "todo") {
     const lines = block.text.split("\n");
@@ -1625,7 +1629,7 @@ function serializeBlock(block: MdxBlock, depth: number): string {
       .join("\n");
   }
   if (block.type === "toggle") {
-    const summary = block.text.trim() || "Toggle";
+    const summary = text || "Toggle";
     const inner = block.children?.length
       ? serializeBlocksWithDepth(block.children, depth + 1): "";
     const opener = `<details${block.open ? " open" : ""}>`;
@@ -1805,8 +1809,7 @@ function serializeBlock(block: MdxBlock, depth: number): string {
       ["instructor", block.teachingInstructor],
     ]);
     const opening = attrs ? `<TeachingEntry ${attrs}` : "<TeachingEntry";
-    const notes = block.text.trim();
-    return notes ? `${opening}>\n\n${notes}\n\n</TeachingEntry>` : `${opening} />`;
+    return text ? `${opening}>\n\n${text}\n\n</TeachingEntry>` : `${opening} />`;
   }
   if (block.type === "publications-entry") {
     // Single JSON-encoded `data` attribute carries the entire entry

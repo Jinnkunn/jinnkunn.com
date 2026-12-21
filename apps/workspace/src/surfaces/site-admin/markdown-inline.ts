@@ -237,7 +237,7 @@ function splitEdgeWhitespace(text: string): {
   return { leading: match[1], body: match[2], trailing: match[3] };
 }
 
-function wrapMarkdownBoundary(text: string, marker: string): string {
+export function wrapMarkdownBoundary(text: string, marker: string): string {
   const { leading, body, trailing } = splitEdgeWhitespace(text);
   if (!body) return text;
   return `${leading}${marker}${body}${marker}${trailing}`;
