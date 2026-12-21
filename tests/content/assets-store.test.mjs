@@ -60,10 +60,16 @@ function makeR2Bucket() {
     },
     async list(options = {}) {
       const prefix = options.prefix || "";
+      // Like R2, a listing carries metadata only when it is asked for.
+      const include = new Set(options.include || []);
       return {
-        objects: Array.from(objects.values()).filter((object) =>
-          object.key.startsWith(prefix),
-        ),
+        objects: Array.from(objects.values())
+          .filter((object) => object.key.startsWith(prefix))
+          .map((object) => ({
+            ...object,
+            customMetadata: include.has("customMetadata") ? object.customMetadata : undefined,
+            httpMetadata: include.has("httpMetadata") ? object.httpMetadata : undefined,
+          })),
         truncated: false,
       };
     },
@@ -74,15 +80,50 @@ function makeR2Bucket() {
   return { bucket, objects };
 }
 
+function pdfBytes(size = 64) {
+  const data = new Uint8Array(size);
+  data.set(new TextEncoder().encode("%PDF-1.7\n"));
+  return data;
+}
+
 test("assets-store: rejects disallowed content types", () => {
   assert.throws(
     () =>
       validateAssetInput({
-        contentType: "application/pdf",
+        contentType: "text/html",
         data: new Uint8Array([1, 2, 3]),
       }),
     AssetsValidationError,
   );
+});
+
+test("assets-store: accepts a PDF up to 20 MB, and the image limit stays 5 MB", () => {
+  const limit = 20 * 1024 * 1024;
+  validateAssetInput({ contentType: "application/pdf", data: pdfBytes(limit) });
+  assert.throws(
+    () => validateAssetInput({ contentType: "application/pdf", data: pdfBytes(limit + 1) }),
+    { name: "AssetsValidationError", message: /larger than 20 MB/ },
+  );
+  assert.throws(
+    () => validateAssetInput({ contentType: "image/png", data: pdfBytes(5 * 1024 * 1024 + 1) }),
+    { name: "AssetsValidationError", message: /5242880 byte limit/ },
+  );
+});
+
+test("assets-store: rejects a renamed file that is not a PDF", () => {
+  const encoder = new TextEncoder();
+  for (const contents of [
+    "<!doctype html><script>alert(1)</script>",
+    "PK\u0003\u0004 a Word document",
+    "%PDF",
+    " %PDF-1.7",
+  ]) {
+    assert.throws(
+      () => validateAssetInput({ contentType: "application/pdf", data: encoder.encode(contents) }),
+      { name: "AssetsValidationError", message: /not a PDF/ },
+      contents,
+    );
+  }
 });
 
 test("assets-store: rejects empty payloads", () => {
@@ -207,6 +248,48 @@ test("assets-store: uploads to R2 bucket and returns CDN URL", async () => {
   assert.equal(result.contentType, "image/png");
   assert.match(result.sha, /^[a-f0-9]{64}$/);
   assert.equal(objects.get(result.key)?.httpMetadata.cacheControl, "public, max-age=31536000, immutable");
+});
+
+test("assets-store: a PDF in R2 keeps its type, name and size", async () => {
+  const { bucket, objects } = makeR2Bucket();
+  const uploaded = await uploadAsset({
+    filename: "CV 2026 – 简历.pdf",
+    contentType: "application/pdf",
+    data: pdfBytes(),
+    bucket,
+    publicBaseUrl: "https://cdn.example.com",
+  });
+  assert.match(uploaded.url, /^https:\/\/cdn\.example\.com\/uploads\/\d{4}\/\d{2}\/[a-f0-9]{64}\.pdf$/);
+
+  const { httpMetadata } = objects.get(uploaded.key);
+  assert.equal(httpMetadata.contentType, "application/pdf");
+  assert.equal(
+    httpMetadata.contentDisposition,
+    `inline; filename="CV 2026 _ __.pdf"; filename*=UTF-8''CV%202026%20%E2%80%93%20%E7%AE%80%E5%8E%86.pdf`,
+  );
+
+  const [listed] = await listAssets({ bucket });
+  assert.equal(listed.filename, "CV 2026 – 简历.pdf");
+  assert.equal(listed.contentType, "application/pdf");
+  assert.equal(listed.size, 64);
+});
+
+test("assets-store: lists a PDF from the content store with its type", async () => {
+  const root = await makeRoot();
+  try {
+    const store = createLocalContentStore({ rootDir: root });
+    const uploaded = await uploadAsset({
+      filename: "cv.pdf",
+      contentType: "application/pdf",
+      data: pdfBytes(),
+      store,
+    });
+    assert.match(uploaded.url, /^\/uploads\/\d{4}\/\d{2}\/[a-f0-9]{16}\.pdf$/);
+    const [listed] = await listAssets({ store });
+    assert.equal(listed.contentType, "application/pdf");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("assets-store: uses bound Cloudflare R2 bucket by default", async () => {

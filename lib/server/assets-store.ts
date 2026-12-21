@@ -7,6 +7,12 @@ import {
   type ContentStore,
 } from "./content-store.ts";
 import { getContentStore } from "./content-store-resolver.ts";
+import {
+  MAX_PDF_BYTES,
+  PDF_MIME_TYPE,
+  PDF_TOO_LARGE_MESSAGE,
+  hasPdfHeader,
+} from "../shared/pdf-assets.ts";
 
 const UPLOADS_PREFIX = "public/uploads";
 const PUBLIC_URL_PREFIX = "/uploads";
@@ -14,7 +20,7 @@ const R2_UPLOADS_PREFIX = "uploads";
 const DEFAULT_MEDIA_PUBLIC_BASE_URL = "https://cdn.jinkunchen.com";
 const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
-// Keep conservative: images only for v1. Widen later if needed.
+// Keep conservative: images, plus PDF for CVs, papers, and slides.
 //
 // SVG stays allowed (dropping it would break existing logo/diagram
 // uploads) but is never served inline: an SVG is a script-carrying
@@ -31,6 +37,7 @@ const ALLOWED_MIME_TYPES = new Set<string>([
   "image/gif",
   "image/svg+xml",
   "image/avif",
+  PDF_MIME_TYPE,
 ]);
 
 const EXTENSION_BY_MIME: Record<string, string> = {
@@ -40,14 +47,27 @@ const EXTENSION_BY_MIME: Record<string, string> = {
   "image/gif": "gif",
   "image/svg+xml": "svg",
   "image/avif": "avif",
+  [PDF_MIME_TYPE]: "pdf",
 };
 
-const MAX_BYTES = 5 * 1024 * 1024; // 5MB
+const MAX_BYTES = 5 * 1024 * 1024; // 5MB, images
+
+// The URL only holds a hash, so a saved copy takes its name from this header.
+function pdfContentDisposition(filename: string): string {
+  const name = filename.replace(/[\p{Cc}\p{Cs}/\\]/gu, "") || "document.pdf";
+  const ascii = name.replace(/[^\x20-\x7e]|["%]/g, "_");
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (char) =>
+    `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
 
 /** Response `Content-Disposition` an asset must be served with, if any. */
 /*  Exported so any non-R2 serving path can apply the same rule. */
-export function assetContentDisposition(contentType: string): string | null {
-  return contentType === SVG_MIME_TYPE ? SVG_CONTENT_DISPOSITION : null;
+export function assetContentDisposition(contentType: string, filename = ""): string | null {
+  if (contentType === SVG_MIME_TYPE) return SVG_CONTENT_DISPOSITION;
+  if (contentType === PDF_MIME_TYPE) return pdfContentDisposition(filename);
+  return null;
 }
 
 export class AssetsValidationError extends Error {
@@ -112,6 +132,7 @@ export type R2BucketLike = {
     prefix?: string;
     cursor?: string;
     limit?: number;
+    include?: ("httpMetadata" | "customMetadata")[];
   }): Promise<R2ListResultLike>;
   delete(key: string): Promise<void>;
 };
@@ -278,13 +299,12 @@ async function uploadR2Asset(input: {
   const existing = await input.bucket.head(key);
   if (existing) return r2AssetFromObject(existing, input.publicBaseUrl);
 
+  const contentDisposition = assetContentDisposition(input.contentType, input.filename);
   const uploaded = await input.bucket.put(key, input.data, {
     httpMetadata: {
       contentType: input.contentType,
       cacheControl: IMMUTABLE_CACHE_CONTROL,
-      ...(input.contentType === SVG_MIME_TYPE
-        ? { contentDisposition: SVG_CONTENT_DISPOSITION }
-        : {}),
+      ...(contentDisposition ? { contentDisposition } : {}),
     },
     customMetadata: {
       sha256: hash,
@@ -312,6 +332,8 @@ async function listR2Assets(input: {
       prefix: `${R2_UPLOADS_PREFIX}/`,
       cursor,
       limit: 1000,
+      // R2 leaves out the original file name unless a listing asks for it.
+      include: ["customMetadata"],
     });
     objects.push(...page.objects);
     cursor = page.truncated ? page.cursor : undefined;
@@ -362,6 +384,16 @@ export function validateAssetInput(input: {
   }
   if (input.data.byteLength === 0) {
     throw new AssetsValidationError("data", "empty upload");
+  }
+  if (input.contentType === PDF_MIME_TYPE) {
+    // The declared type follows the file extension, so read the file itself.
+    if (!hasPdfHeader(input.data)) {
+      throw new AssetsValidationError("data", "This file is not a PDF. Export it as a PDF, then upload it again.");
+    }
+    if (input.data.byteLength > MAX_PDF_BYTES) {
+      throw new AssetsValidationError("data", PDF_TOO_LARGE_MESSAGE);
+    }
+    return;
   }
   if (input.data.byteLength > MAX_BYTES) {
     throw new AssetsValidationError(

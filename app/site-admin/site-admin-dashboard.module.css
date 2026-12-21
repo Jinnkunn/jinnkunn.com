@@ -2533,6 +2533,15 @@ button.statusPill:disabled {
   line-height: 1.4;
 }
 
+.editorUploadStatus {
+  margin: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ds-border-subtle);
+  color: var(--ds-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .mediaLibrary,
 .settingsWorkspace {
   display: grid;
@@ -2604,6 +2613,23 @@ button.statusPill:disabled {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.assetItem[data-file="true"] .assetPreview {
+  background-image: none;
+}
+
+.assetFileMark {
+  display: grid;
+  width: 38px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: 3px 12px 3px 3px;
+  background: var(--ds-surface-page);
+  color: var(--ds-text-secondary);
+  font-size: 11px;
+  font-weight: 760;
 }
 
 .assetPreviewBadge {
@@ -3712,7 +3738,9 @@ button.statusPill:disabled {
 .assetDropZone {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
+  padding: 14px 16px;
   text-align: center;
 }
 
@@ -3724,6 +3752,12 @@ button.statusPill:disabled {
 .assetDropZone span {
   color: var(--ds-text-faint);
   font-size: 11px;
+}
+
+.assetDropZone p {
+  margin: 4px 0 0;
+  color: var(--ds-text-secondary);
+  font-size: 12px;
 }
 
 .assetItem {
@@ -4202,6 +4236,18 @@ button.statusPill:disabled {
 
   .assetGrid[data-view="list"] .assetPreview {
     aspect-ratio: 16 / 9;
+  }
+
+  .assetGrid[data-view="list"] .assetItem[data-file="true"] {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .assetGrid[data-view="list"] .assetItem[data-file="true"] .assetPreview {
+    aspect-ratio: 1;
+  }
+
+  .assetGrid[data-view="list"] .assetItem[data-file="true"] .assetActions {
+    grid-column: 1 / -1;
   }
 
   .assetGrid[data-view="list"] .assetActions {

@@ -3443,6 +3443,7 @@ export function SiteAdminWebConsole({
           <div className={styles.mediaPickerDialog} role="dialog" aria-modal="true">
             <SiteAdminMediaLibrary
               mode="pick"
+              kind="image"
               onClose={() => setAssetPickerTarget(null)}
               onSelect={(asset: SiteAdminAsset) => {
                 const target = assetPickerTarget;

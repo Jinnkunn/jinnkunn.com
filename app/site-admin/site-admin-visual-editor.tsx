@@ -5,8 +5,9 @@ import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/classic.css";
 import { commandsCtx, editorViewCtx, prosePluginsCtx, serializerCtx } from "@milkdown/kit/core";
 import { Plugin, TextSelection } from "@milkdown/kit/prose/state";
-import type { Node as ProseNode } from "@milkdown/kit/prose/model";
+import { Fragment, type Node as ProseNode } from "@milkdown/kit/prose/model";
 import { linkTooltipAPI } from "@milkdown/kit/component/link-tooltip";
+import { uploadConfig } from "@milkdown/kit/plugin/upload";
 import {
   clearTextInCurrentBlockCommand,
   htmlAttr,
@@ -14,6 +15,7 @@ import {
 import { insert, replaceAll } from "@milkdown/kit/utils";
 import { useEffect, useRef, useState } from "react";
 
+import { isPdfFile, pdfLinkText } from "@/lib/shared/pdf-assets";
 import { uploadSiteAdminAsset } from "./site-admin-media-library";
 import styles from "./site-admin-dashboard.module.css";
 
@@ -69,6 +71,7 @@ export function SiteAdminVisualEditor({
   const labelRef = useRef(label);
   const placeholderRef = useRef(placeholder);
   const [editorError, setEditorError] = useState("");
+  const [uploadError, setUploadError] = useState("");
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -93,6 +96,11 @@ export function SiteAdminVisualEditor({
     if (!root) return;
     let disposed = false;
 
+    const upload = async (file: File) => {
+      if (!allowImageUpload) throw new Error("File uploads are disabled here.");
+      return (await uploadSiteAdminAsset(file)).url;
+    };
+
     const crepe = new Crepe({
       root,
       defaultValue: lastMarkdownRef.current,
@@ -102,11 +110,7 @@ export function SiteAdminVisualEditor({
           mode: "doc",
         },
         [Crepe.Feature.ImageBlock]: {
-          onUpload: async (file: File) => {
-            if (!allowImageUpload) throw new Error("Image uploads are disabled here.");
-            const asset = await uploadSiteAdminAsset(file);
-            return asset.url;
-          },
+          onUpload: upload,
           blockCaptionPlaceholderText: "Add a caption",
           blockUploadPlaceholderText: "Paste an image URL",
           inlineUploadPlaceholderText: "Paste an image URL",
@@ -151,6 +155,27 @@ export function SiteAdminVisualEditor({
           if (immediate) flush(view.state.doc);
         } }),
       })]);
+      ctx.update(uploadConfig.key, (previous) => ({
+        ...previous,
+        uploader: async (files, schema, uploadCtx, insertPos) => {
+          setUploadError("");
+          try {
+            const links: ProseNode[] = [];
+            // One at a time: several large files together could fill the Worker's memory.
+            for (const file of Array.from(files).filter(isPdfFile)) {
+              const link = schema.marks.link.create({ href: await upload(file) });
+              if (links.length) links.push(schema.text(" "));
+              links.push(schema.text(pdfLinkText(file.name), [link]));
+            }
+            const images = await previous.uploader(files, schema, uploadCtx, insertPos);
+            return Fragment.from(links).append(Fragment.from(images));
+          } catch (error) {
+            // Milkdown would leave its "Upload in progress..." placeholder in place.
+            if (!disposed) setUploadError(error instanceof Error ? error.message : String(error));
+            return [];
+          }
+        },
+      }));
       ctx.update(htmlAttr.key, (previous) => (node) => {
         const attrs = previous(node);
         const component = mdxComponentName(node.attrs.value);
@@ -257,6 +282,7 @@ export function SiteAdminVisualEditor({
           <span>Switch to Source to edit the original content safely.</span>
         </div>
       ) : null}
+      {uploadError ? <p className={styles.editorInlineError} role="alert">Upload failed: {uploadError}</p> : null}
       <div ref={rootRef} className={styles.visualEditor} style={{ minHeight }} />
     </div>
   );

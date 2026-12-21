@@ -52,3 +52,14 @@ test("assetContentDisposition only forces a download for svg", () => {
   assert.equal(assetContentDisposition("image/svg+xml"), "attachment");
   assert.equal(assetContentDisposition("image/png"), null);
 });
+
+test("a PDF file name cannot add header fields or parameters", () => {
+  assert.equal(
+    assetContentDisposition("application/pdf", 'a"; x="\r\nset-cookie: b\ud800/../100% (final).pdf'),
+    `inline; filename="a_; x=_set-cookie: b..100_ (final).pdf"; filename*=UTF-8''a%22%3B%20x%3D%22set-cookie%3A%20b..100%25%20%28final%29.pdf`,
+  );
+  assert.equal(
+    assetContentDisposition("application/pdf"),
+    `inline; filename="document.pdf"; filename*=UTF-8''document.pdf`,
+  );
+});

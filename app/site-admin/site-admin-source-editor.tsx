@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 
+import { isPdfFile, pdfMarkdownLink } from "@/lib/shared/pdf-assets";
 import { uploadSiteAdminAsset } from "./site-admin-media-library";
 import styles from "./site-admin-dashboard.module.css";
 
@@ -25,6 +26,10 @@ type SiteAdminSourceEditorProps = {
   disabled?: boolean;
   allowImageUpload?: boolean;
 };
+
+function findUpload(files: FileList): File | undefined {
+  return Array.from(files).find((file) => file.type.startsWith("image/") || isPdfFile(file));
+}
 
 export function SiteAdminSourceEditor({
   label,
@@ -48,6 +53,7 @@ export function SiteAdminSourceEditor({
   const minHeightRef = useRef(minHeight);
   const placeholderRef = useRef(placeholder);
   const [uploadError, setUploadError] = useState("");
+  const [uploading, setUploading] = useState("");
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -161,58 +167,67 @@ export function SiteAdminSourceEditor({
     });
   }, [value]);
 
-  async function insertImage(file: File) {
+  async function insertUpload(file: File) {
     const view = viewRef.current;
-    if (!view || disabled || !file.type.startsWith("image/")) return;
+    if (!view || disabled) return;
     setUploadError("");
+    setUploading(file.name);
     try {
       const asset = await uploadSiteAdminAsset(file);
-      const alt = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
       const selection = view.state.selection.main;
-      const prefix = selection.from > 0 ? "\n\n" : "";
-      const markdownImage = `${prefix}![${alt}](${asset.url})\n\n`;
+      let insert: string;
+      if (isPdfFile(file)) {
+        // Selected words become the link text; a selection over several lines cannot.
+        const selected = view.state.sliceDoc(selection.from, selection.to);
+        insert = selected && !selected.includes("\n")
+          ? `[${selected}](${asset.url})`
+          : pdfMarkdownLink(file.name, asset.url);
+      } else {
+        const alt = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+        const prefix = selection.from > 0 ? "\n\n" : "";
+        insert = `${prefix}![${alt}](${asset.url})\n\n`;
+      }
       view.dispatch({
         changes: {
           from: selection.from,
           to: selection.to,
-          insert: markdownImage,
+          insert,
         },
-        selection: { anchor: selection.from + markdownImage.length },
+        selection: { anchor: selection.from + insert.length },
         scrollIntoView: true,
       });
       view.focus();
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setUploading("");
     }
   }
 
   function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
     if (!allowImageUpload) return;
-    const image = Array.from(event.clipboardData.files).find((file) =>
-      file.type.startsWith("image/"),
-    );
-    if (!image) return;
+    const file = findUpload(event.clipboardData.files);
+    if (!file) return;
     event.preventDefault();
-    void insertImage(image);
+    void insertUpload(file);
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     if (!allowImageUpload) return;
-    const image = Array.from(event.dataTransfer.files).find((file) =>
-      file.type.startsWith("image/"),
-    );
-    if (!image) return;
+    const file = findUpload(event.dataTransfer.files);
+    if (!file) return;
     event.preventDefault();
-    void insertImage(image);
+    void insertUpload(file);
   }
 
   return (
     <div className={styles.sourceEditorShell}>
       {uploadError ? (
         <p className={styles.editorInlineError} role="alert">
-          Image upload failed: {uploadError}
+          Upload failed: {uploadError}
         </p>
       ) : null}
+      {uploading ? <p className={styles.editorUploadStatus} role="status">Uploading {uploading}…</p> : null}
       <div
         ref={hostRef}
         className={styles.sourceEditor}
