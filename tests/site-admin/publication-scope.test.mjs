@@ -32,6 +32,14 @@ test("single News selection does not publish another entry or a broken unrelated
   assert.throws(() => assertPublicationSnapshot(publicationCandidate(stale, baseline, "news:new"), selected.sha), /SNAPSHOT_CHANGED/);
 });
 
+test("a News entry added among entries without saved IDs requires group review", () => {
+  const save = (...rows) => publicationSnapshot({ [news]: `${header}${rows.join("\n\n")}\n` });
+  const older = [row("", "Entry A"), row("", "Entry B"), row("", "Entry C")];
+  const added = row("new", "New entry");
+  assert.deepEqual(publicationScopeOptions(save(added, ...older), save(...older)), []);
+  assert.deepEqual(publicationScopeOptions(save(...older, added), save(...older)), []);
+});
+
 test("single document edits preserve Live and refuse route changes or links to an unpublished dependency", () => {
   const changed = publicationSnapshot({ ...baseline.sources, [post]: `${header}Revised body.`, "pages/not-live.mdx": `---\ntitle: Not live\n---\n` });
   assert.deepEqual(publicationCandidate(changed, baseline, `document:${post}`).sources, { ...baseline.sources, [post]: `${header}Revised body.` });

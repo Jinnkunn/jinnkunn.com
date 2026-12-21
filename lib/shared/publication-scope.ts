@@ -59,6 +59,8 @@ function replaceNewsEntry(before: string, after: string, id: string) {
   }
   if (previous) return before.slice(0, previous.start) + row.raw + before.slice(previous.end);
   if (!live.length) scopeError("The initial News collection must be published as a group.");
+  // Saved entries without an ID are numbered by position, and the new entry shifts those numbers.
+  if (saved.some((entry) => !entry.explicit)) scopeError("Save the other News entries with stable IDs before inserting one.");
   // Only insert next to a peer that already exists in Live. Leave draft-only
   // dividers, order changes, removals, and other entries untouched.
   const liveById = new Map(live.map((entry) => [entry.id, entry]));
