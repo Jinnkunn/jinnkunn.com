@@ -63,13 +63,15 @@ function extractCanonicalHref(htmlText) {
   return "";
 }
 
-function extractInternalLinks(htmlText, origin) {
-  const out = new Set();
+function extractLinks(htmlText, origin) {
+  const internal = new Set();
+  const external = new Set();
   const html = String(htmlText || "");
   const tagRe = /<a\b[^>]*>/gi;
   let match;
   while ((match = tagRe.exec(html))) {
-    const href = extractAttr(match[0], "href");
+    // React escapes these two characters when it writes a URL into an attribute.
+    const href = extractAttr(match[0], "href").replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
     if (!href) continue;
     if (href.startsWith("#")) continue;
     if (/^(mailto:|tel:|javascript:)/i.test(href)) continue;
@@ -80,7 +82,11 @@ function extractInternalLinks(htmlText, origin) {
     } catch {
       continue;
     }
-    if (url.origin !== origin) continue;
+    if (url.origin !== origin) {
+      url.hash = "";
+      if (/^https?:$/.test(url.protocol)) external.add(url.href);
+      continue;
+    }
 
     const p = normalizePath(url.pathname);
     if (
@@ -92,9 +98,17 @@ function extractInternalLinks(htmlText, origin) {
     ) {
       continue;
     }
-    out.add(p);
+    internal.add(p);
   }
-  return Array.from(out.values()).sort((a, b) => a.localeCompare(b));
+  return {
+    internal: Array.from(internal.values()).sort((a, b) => a.localeCompare(b)),
+    external: Array.from(external.values()),
+  };
+}
+
+function addLinkSource(links, link, page) {
+  if (!links.has(link)) links.set(link, new Set());
+  links.get(link).add(page);
 }
 
 async function fetchWithTimeout(url, timeoutMs, opts = {}) {
@@ -115,6 +129,19 @@ async function fetchText(url, timeoutMs) {
   const res = await fetchWithTimeout(url, timeoutMs);
   const text = await res.text().catch(() => "");
   return { res, text };
+}
+
+// Returns 0 when the site gives no HTTP answer at all.
+async function fetchExternalStatus(url, timeoutMs) {
+  try {
+    const res = await fetchWithTimeout(url, timeoutMs, {
+      headers: { "user-agent": "Mozilla/5.0 (compatible; LinkCheck/1.0)" },
+    });
+    await res.body?.cancel();
+    return res.status;
+  } catch {
+    return 0;
+  }
 }
 
 async function mapLimit(items, limit, worker) {
@@ -158,10 +185,15 @@ async function main() {
       discoveredPaths: 0,
       sampledPaths: 0,
     },
+    externalLinks: {
+      checked: 0,
+      unverified: [],
+    },
     summary: {
       issues: 0,
       warnings: 0,
       brokenLinks: 0,
+      brokenExternalLinks: 0,
       canonicalMismatches: 0,
       missingCanonical: 0,
       sitemapViolations: 0,
@@ -266,7 +298,8 @@ async function main() {
   const sampledPaths = sitemapPathList.slice(0, maxPages);
   report.sitemaps.sampledPaths = sampledPaths.length;
 
-  const discoveredInternalLinks = new Set();
+  const discoveredInternalLinks = new Map();
+  const discoveredExternalLinks = new Map();
 
   await mapLimit(sampledPaths, concurrency, async (routePath) => {
     const url = `${origin}${routePath}`;
@@ -311,12 +344,15 @@ async function main() {
       });
     }
 
-    const links = extractInternalLinks(fetched.text, origin).slice(0, maxLinksPerPage);
-    for (const p of links) discoveredInternalLinks.add(canonicalizeExpectedPath(p));
+    const links = extractLinks(fetched.text, origin);
+    for (const p of links.internal.slice(0, maxLinksPerPage)) {
+      addLinkSource(discoveredInternalLinks, canonicalizeExpectedPath(p), routePath);
+    }
+    for (const externalUrl of links.external) addLinkSource(discoveredExternalLinks, externalUrl, routePath);
   });
 
   const linkCache = new Map();
-  const linksToCheck = Array.from(discoveredInternalLinks.values()).sort((a, b) => a.localeCompare(b));
+  const linksToCheck = Array.from(discoveredInternalLinks.keys()).sort((a, b) => a.localeCompare(b));
 
   await mapLimit(linksToCheck, concurrency, async (routePath) => {
     if (linkCache.has(routePath)) return linkCache.get(routePath);
@@ -335,6 +371,7 @@ async function main() {
         type: "broken-internal-link",
         path: routePath,
         status: fetched.status,
+        pages: Array.from(discoveredInternalLinks.get(routePath)).sort(),
       });
       return result;
     }
@@ -354,9 +391,37 @@ async function main() {
     return result;
   });
 
+  const externalUrls = Array.from(discoveredExternalLinks.keys()).sort((a, b) => a.localeCompare(b));
+  const externalStatuses = new Map();
+  const checkExternalUrl = async (url) => {
+    externalStatuses.set(url, await fetchExternalStatus(url, timeoutMs));
+  };
+  await mapLimit(externalUrls, concurrency, checkExternalUrl);
+  // Ask again about each 404, so that a brief error there is not reported here.
+  const notFoundUrls = externalUrls.filter((url) => externalStatuses.get(url) === 404);
+  await mapLimit(notFoundUrls, concurrency, checkExternalUrl);
+
+  report.externalLinks.checked = externalUrls.length;
+  for (const url of externalUrls) {
+    const status = externalStatuses.get(url);
+    if (status === 404) {
+      report.issues.push({
+        type: "broken-external-link",
+        url,
+        status,
+        pages: Array.from(discoveredExternalLinks.get(url)).sort(),
+      });
+    } else if (status === 0 || status >= 400) {
+      // LinkedIn, ORCID, Medium and others refuse automated requests with 403,
+      // 429 or 999, so any other failure does not show that a link is broken.
+      report.externalLinks.unverified.push({ url, status });
+    }
+  }
+
   report.summary.issues = report.issues.length;
   report.summary.warnings = report.warnings.length;
   report.summary.brokenLinks = report.issues.filter((i) => i.type === "broken-internal-link").length;
+  report.summary.brokenExternalLinks = report.issues.filter((i) => i.type === "broken-external-link").length;
   report.summary.canonicalMismatches = report.issues.filter((i) => i.type === "canonical-mismatch").length;
   report.summary.missingCanonical = report.issues.filter((i) => i.type === "canonical-missing").length;
   report.summary.sitemapViolations = report.issues.filter((i) => String(i.type || "").startsWith("sitemap-")).length;
@@ -369,7 +434,7 @@ async function main() {
   console.log(`Report: ${resultFile}`);
   console.log(`Latest: ${latestFile}`);
   console.log(
-    `[quality-prod] sampled=${sampledPaths.length} links=${linksToCheck.length} issues=${report.summary.issues} warnings=${report.summary.warnings}`,
+    `[quality-prod] sampled=${sampledPaths.length} links=${linksToCheck.length} external=${externalUrls.length} unverified=${report.externalLinks.unverified.length} issues=${report.summary.issues} warnings=${report.summary.warnings}`,
   );
 
   if (report.summary.issues > 0) {

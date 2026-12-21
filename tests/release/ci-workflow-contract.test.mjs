@@ -147,6 +147,16 @@ test("ci: lint runs and no job deploys on push", () => {
   assert.doesNotMatch(yaml, /wrangler (deploy|versions)/, "CI must not invoke wrangler deploys");
 });
 
+// The same hole as ci.yml: prod-smoke.yml was manual-only and had never run, so
+// dead links on the live site went unnoticed.
+test("production quality: runs every week, and one failed check does not hide the other", () => {
+  const { on, jobs } = parse(read(".github/workflows/prod-smoke.yml"));
+  assert.match(on.schedule?.[0]?.cron ?? "", /^\d+ \d+ \* \* [0-6]$/, "weekly schedule missing");
+  const steps = jobs["prod-quality"].steps.filter(({ run }) => /smoke:prod|check:quality:prod/.test(run));
+  assert.deepEqual(steps.map(({ run }) => run), ["npm run smoke:prod", "npm run check:quality:prod"]);
+  assert.equal(steps[1].if, "${{ !cancelled() }}");
+});
+
 test("ci: workspace-quality job still runs tsc, vitest and cargo", () => {
   const yaml = read(".github/workflows/ci.yml");
   assert.match(yaml, /^\s{2}workspace-quality:/m, "workspace-quality job missing");

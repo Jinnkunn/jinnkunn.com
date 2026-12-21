@@ -1,6 +1,10 @@
 name: Production Quality
 
 on:
+  schedule:
+    # Mondays 11:41 UTC. GitHub delays runs scheduled on the hour the most.
+    # It notifies whoever last edited this cron line when a run fails.
+    - cron: "41 11 * * 1"
   workflow_dispatch:
     inputs:
       origin:
@@ -25,10 +29,12 @@ concurrency:
 
 jobs:
   prod-quality:
-    runs-on: ubuntu-latest
+    # Keep this image supported by the locked Playwright version.
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET != '' && secrets.NEXTAUTH_SECRET || format('ci-nextauth-{0}-{1}', github.run_id, github.run_attempt) }}
+      PLAYWRIGHT_CHANNEL: chromium
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,6 +48,11 @@ jobs:
       - name: Install
         run: npm ci --prefer-offline --no-audit --no-fund
 
+      - name: Install Playwright Chromium
+        run: npx --no-install playwright-core install --with-deps chromium
+
+      # A scheduled run has no inputs, so the variables below are empty and each
+      # script uses its own default.
       - name: Run Production Smoke
         env:
           SMOKE_PROD_ORIGIN: ${{ inputs.origin }}
@@ -49,6 +60,8 @@ jobs:
         run: npm run smoke:prod
 
       - name: Run Production Sitemap/Canonical/Link Quality Checks
+        # Still check the links when the browser checks fail.
+        if: ${{ !cancelled() }}
         env:
           QUALITY_PROD_ORIGIN: ${{ inputs.origin }}
           QUALITY_PROD_MAX_PAGES: ${{ inputs.max_pages }}
