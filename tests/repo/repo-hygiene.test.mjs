@@ -90,3 +90,19 @@ test("repo-hygiene: a dead-code detector is wired as an npm script", () => {
   assert.match(command, /knip|ts-prune/);
   assert.equal(fs.existsSync(path.join(ROOT, "knip.jsonc")), true);
 });
+
+// Reads the tracked file, not the working tree: the list holds password
+// verifiers, and a database export can put the real one on disk.
+test("repo-hygiene: page access rules are not tracked", (t) => {
+  if (!hasGitDir()) {
+    t.skip("no .git directory (release snapshot copy)");
+    return;
+  }
+
+  const res = spawnSync("git", ["show", ":content/filesystem/protected-routes.json"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(res.status, 0, res.stderr || String(res.error ?? "git show failed"));
+  assert.deepEqual(JSON.parse(res.stdout), [], "access rules belong in D1; git keeps an empty list");
+});

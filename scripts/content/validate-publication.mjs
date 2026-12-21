@@ -16,7 +16,7 @@ try {
   const root = env ? (temporary = fs.mkdtempSync(path.join(os.tmpdir(), "publication-preflight-"))) : path.resolve(value("root") || ".");
   if (env) {
     loadProjectEnv({ override: true, files: [".env"] });
-    const dump = spawnSync("node", ["scripts/content/dump-content-from-db.mjs", "--remote", `--env=${env}`, "--quiet", `--target=${path.join(root, "content")}`], { stdio: "inherit", env: process.env });
+    const dump = spawnSync("node", ["scripts/content/dump-content-from-db.mjs", "--remote", `--env=${env}`, "--quiet", "--include-protected", `--target=${path.join(root, "content")}`], { stdio: "inherit", env: process.env });
     if (dump.status !== 0) throw new Error("Could not read the publication snapshot.");
   }
   const snapshot = readPublicationSnapshot(root);

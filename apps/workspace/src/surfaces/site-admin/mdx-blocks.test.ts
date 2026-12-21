@@ -71,20 +71,20 @@ const value = 1;
 describe("legacy Notion HTML blocks", () => {
   it("converts old Notion JSX into editable visual blocks", () => {
     const source = `<span className="notion-heading__anchor" />
-<h1 className="notion-heading notion-semantic-string">Foundations/Data Science</h1>
+<h1 className="notion-heading notion-semantic-string">Example/Course Title</h1>
 
 <hr />
 
 <blockquote className="notion-quote">
 
-<span className="highlighted-color color-gray">2024/2025 Fall<br />Faculty of Computer Science<br />Dalhousie University</span>
+<span className="highlighted-color color-gray">Example Term<br />Example Faculty<br />Example University</span>
 
 </blockquote>
 
 <details>
-<summary><em><strong>In Memoriam: Dr. Luis Torgo</strong></em></summary>
+<summary><em><strong>Example: A Toggle Title</strong></em></summary>
 
-<p className="notion-text notion-text__content notion-semantic-string"><span className="highlighted-background bg-yellow"><strong><a href="https://dal.brightspace.com/" className="notion-link link" target="_blank" rel="noopener noreferrer">BrightSpace</a></strong></span></p>
+<p className="notion-text notion-text__content notion-semantic-string"><span className="highlighted-background bg-yellow"><strong><a href="https://example.com/" className="notion-link link" target="_blank" rel="noopener noreferrer">Example link</a></strong></span></p>
 
 </details>
 `;
@@ -97,15 +97,15 @@ describe("legacy Notion HTML blocks", () => {
       "toggle",
     ]);
     expect(blocks[0].level).toBe(1);
-    expect(blocks[0].text).toBe("Foundations/Data Science");
+    expect(blocks[0].text).toBe("Example/Course Title");
     expect(blocks[2].quoteClassName).toBe("notion-quote");
     expect(blocks[2].text).toBe(
-      '<span data-color="gray">2024/2025 Fall\nFaculty of Computer Science\nDalhousie University</span>',
+      '<span data-color="gray">Example Term\nExample Faculty\nExample University</span>',
     );
-    expect(blocks[3].text).toBe("***In Memoriam: Dr. Luis Torgo***");
+    expect(blocks[3].text).toBe("***Example: A Toggle Title***");
     expect(blocks[3].children?.[0].type).toBe("paragraph");
     expect(blocks[3].children?.[0].text).toBe(
-      '<span data-bg="yellow">**[BrightSpace](https://dal.brightspace.com/)**</span>',
+      '<span data-bg="yellow">**[Example link](https://example.com/)**</span>',
     );
   });
 

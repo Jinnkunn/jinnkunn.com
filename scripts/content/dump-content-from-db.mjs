@@ -11,6 +11,11 @@
 // there's no escaping/binary-in-JSON ambiguity, and our largest body (~62 KB)
 // is well within the per-query response budget after doubling.
 //
+// By default the result is safe to commit to this public repository: password-
+// protected pages are left out (and removed from the target), and the access
+// rules are written as an empty list. Builds that ship need the real thing and
+// pass --include-protected, which only accepts a target git cannot track.
+//
 // Usage:
 //   node scripts/content/dump-content-from-db.mjs --local
 //   node scripts/content/dump-content-from-db.mjs --remote
@@ -18,12 +23,16 @@
 //   node scripts/content/dump-content-from-db.mjs --remote --env=production
 //   node scripts/content/dump-content-from-db.mjs --local --target=/tmp/dump-out
 //   node scripts/content/dump-content-from-db.mjs --remote --env=staging --prune
+//   node scripts/content/dump-content-from-db.mjs --remote --env=production --include-protected --target=/tmp/full
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
+import { assertUntrackedTarget, splitRowsForGit } from "../_lib/content-git-export.mjs";
 
 const ROOT = process.cwd();
 const BINDING = "SITE_ADMIN_DB";
@@ -53,6 +62,8 @@ function parseArgs() {
     prune: false,
     // Report the prune plan without touching the filesystem.
     dryRun: false,
+    // Keep protected pages and access rules. For throwaway build snapshots only.
+    includeProtected: false,
   };
   for (const arg of process.argv.slice(2)) {
     if (arg.startsWith("--target=")) out.target = path.resolve(arg.slice(9));
@@ -61,12 +72,13 @@ function parseArgs() {
     else if (arg === "--json") out.json = true;
     else if (arg === "--prune") out.prune = true;
     else if (arg === "--dry-run") out.dryRun = true;
+    else if (arg === "--include-protected") out.includeProtected = true;
     else if (arg.startsWith("--env=")) out.passthrough.push(arg);
     else if (ALLOWED_PASSTHROUGH.has(arg)) out.passthrough.push(arg);
     else {
       console.error(`unknown arg: ${arg}`);
       console.error(
-        "usage: node scripts/content/dump-content-from-db.mjs [--local|--remote] [--env=staging|production] [--target=PATH] [--quiet] [--diff-only] [--json] [--prune] [--dry-run]",
+        "usage: node scripts/content/dump-content-from-db.mjs [--local|--remote] [--env=staging|production] [--target=PATH] [--quiet] [--diff-only] [--json] [--prune] [--dry-run] [--include-protected]",
       );
       process.exit(2);
     }
@@ -106,6 +118,7 @@ function extractJsonArray(stdout) {
 
 async function main() {
   const args = parseArgs();
+  if (args.includeProtected && !args.diffOnly) assertUntrackedTarget(args.target);
 
   const stdout = await runWranglerCapture([
     "wrangler",
@@ -126,17 +139,32 @@ async function main() {
     );
   }
 
+  const dbRows = rows.map((row) => ({
+    relPath: String(row.rel_path),
+    bytes: Buffer.from(String(row.hex), "hex"),
+  }));
+  const content = args.includeProtected
+    ? { rows: dbRows, withheld: [] }
+    : splitRowsForGit(dbRows);
+
   if (args.diffOnly) {
-    return runDiffOnly(args, rows);
+    return runDiffOnly(args, content);
+  }
+
+  // A page can become protected after an earlier export wrote it here, so
+  // skipping it is not enough. Logged even under --quiet, like pruning.
+  for (const relPath of content.withheld) {
+    const fullPath = path.join(args.target, relPath);
+    if (args.dryRun || !existsSync(fullPath)) continue;
+    await rm(fullPath);
+    console.log(`removed ${relPath} (password-protected)`);
   }
 
   let written = 0;
   let skipped = 0;
   const seenInDb = new Set();
-  for (const row of rows) {
-    const relPath = String(row.rel_path);
+  for (const { relPath, bytes } of content.rows) {
     seenInDb.add(relPath);
-    const bytes = Buffer.from(String(row.hex), "hex");
     const fullPath = path.join(args.target, relPath);
 
     // Idempotent: only rewrite when content actually differs. Saves a write
@@ -169,7 +197,7 @@ async function main() {
   console.log(
     `dump done: written=${written} skipped=${skipped} pruned=${pruned.length}${
       args.prune && args.dryRun ? " (dry-run)" : ""
-    } total=${rows.length}`,
+    } protected=${content.withheld.length} total=${rows.length}`,
   );
 }
 
@@ -245,16 +273,14 @@ export async function pruneOrphanContentFiles({ target, seenInDb, dryRun = false
 // it returns "what would change if I dumped". Used by the daily snapshot
 // CI cron (decides whether to open a sync PR) and by operators who want
 // a "is my D1 ahead of main?" answer between deploys.
-async function runDiffOnly(args, rows) {
+async function runDiffOnly(args, { rows, withheld }) {
   const seenInDb = new Set();
   const added = [];
   const modified = [];
   const unchanged = [];
 
-  for (const row of rows) {
-    const relPath = String(row.rel_path);
+  for (const { relPath, bytes } of rows) {
     seenInDb.add(relPath);
-    const bytes = Buffer.from(String(row.hex), "hex");
     const fullPath = path.join(args.target, relPath);
     let existing = null;
     try {
@@ -275,8 +301,9 @@ async function runDiffOnly(args, rows) {
     }
   }
 
-  // Files in the target that D1 doesn't know about — the same set `--prune`
-  // deletes, so `--diff-only --json` is an honest preview of a pruning dump.
+  // Files in the target that a dump would not write: gone from D1, or
+  // protected. A pruning dump deletes the same set, so `--diff-only --json` is
+  // an honest preview of one.
   const removed = (await findOrphanContentFiles({
     seenInDb,
     target: args.target,
@@ -284,12 +311,13 @@ async function runDiffOnly(args, rows) {
 
   const result = {
     target: path.relative(ROOT, args.target),
-    totalRowsInDb: rows.length,
+    totalRowsInDb: rows.length + withheld.length,
     summary: {
       added: added.length,
       modified: modified.length,
       removed: removed.length,
       unchanged: unchanged.length,
+      protected: withheld.length,
     },
     added,
     modified,
@@ -304,7 +332,7 @@ async function runDiffOnly(args, rows) {
     `[dump-content --diff-only] target=${result.target} total=${result.totalRowsInDb}`,
   );
   console.log(
-    `  added=${result.summary.added} modified=${result.summary.modified} removed=${result.summary.removed} unchanged=${result.summary.unchanged}`,
+    `  added=${result.summary.added} modified=${result.summary.modified} removed=${result.summary.removed} unchanged=${result.summary.unchanged} protected=${result.summary.protected}`,
   );
   for (const entry of added) {
     console.log(`  + ${entry.relPath}  (${entry.bytes}B)`);
@@ -315,7 +343,7 @@ async function runDiffOnly(args, rows) {
     );
   }
   for (const entry of removed) {
-    console.log(`  - ${entry.relPath}  (on disk, not in D1)`);
+    console.log(`  - ${entry.relPath}  (on disk, ${withheld.includes(entry.relPath) ? "password-protected" : "not in D1"})`);
   }
 }
 

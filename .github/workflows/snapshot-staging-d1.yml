@@ -6,7 +6,7 @@ name: Snapshot staging D1 to git
 # Together with the staging-first release pipeline this gives us:
 #
 #   1. Disaster recovery — if D1 corrupts or is accidentally cleared,
-#      the previous snapshot PR has every file the public site needs as
+#      the previous snapshot PR has every public file the site needs as
 #      a human-readable recovery baseline.
 #   2. A free audit log — the PR diff is human-readable; reviewing
 #      "what edits did I make in the workspace yesterday" turns into
@@ -14,6 +14,10 @@ name: Snapshot staging D1 to git
 #   3. A meaningful baseline for `npm run db:diff:staging`. If git
 #      stays within ~24h of D1, the diff command's output is short and
 #      directly answers "what's edited but not yet snapshotted."
+#
+# This repository is public. The dump leaves out password-protected pages and
+# writes the access rules as an empty list, so those exist only in D1 and are
+# not recoverable from this snapshot.
 #
 # Run on-demand via workflow_dispatch when a git recovery/audit snapshot
 # is worth the Actions cost.

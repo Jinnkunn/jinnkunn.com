@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import test from "node:test";
 
@@ -103,7 +104,11 @@ test("static shell protection does not match unrelated routes", () => {
   assert.equal(pickStaticProtectedRule("/teaching/archive", POLICY), null);
 });
 
-test("static shell protection includes the published CSCI3141 password route", async () => {
+// Releases run this against the content they are about to ship. Git holds neither
+// the page nor its rule, so there is nothing to check in a plain checkout.
+test("static shell protection includes the published CSCI3141 password route", async (t) => {
+  const page = "content/pages/teaching/archive/2024-25-fall/csci3141.mdx";
+  if (!existsSync(page)) return t.skip("the protected page is not part of this tree");
   const rules = JSON.parse(await fs.readFile("content/filesystem/protected-routes.json", "utf8"));
   const rule = pickStaticProtectedRule("/teaching/archive/2024-25-fall/csci3141", {
     rules,

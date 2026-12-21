@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { assertNoAccessRulesInTree } from "../_lib/content-git-export.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
 import { materializePublicationSnapshot, readPublicationSnapshot } from "../_lib/publication-snapshot-files.mjs";
 import { assertPublicationReady } from "../../lib/shared/publication-validation.ts";
@@ -382,6 +383,7 @@ function autoCommitContentDrift({ git, env: targetEnv }) {
     .map(parsePorcelainPath);
   const contentDirty = dirtyFiles.filter((file) => file.startsWith("content/"));
   if (contentDirty.length === 0) return { committed: false, reason: "no content drift" };
+  assertNoAccessRulesInTree(ROOT);
   try {
     run("git", ["add", "--", "content"], { label: "git add content/" });
     run(

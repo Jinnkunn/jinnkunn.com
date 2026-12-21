@@ -93,7 +93,8 @@ Only use this when intentionally exporting Draft content into git for backup/rev
 npm run release:staging:sync-git
 ```
 
-or, for content overlay publishing:
+or, for content overlay publishing (refused while staging has password-protected
+pages, which the git copy leaves out; see `d1-bindings.md`):
 
 ```bash
 npm run publish:content:staging:sync-git
