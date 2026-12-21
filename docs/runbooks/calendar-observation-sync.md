@@ -119,6 +119,8 @@ two rows the current token still works, so keep syncing until its `expiresAt`.
 - The Publish tab in Site Admin shows the last sync, the app it came from, and
   when its sign-in ends. The other tabs show a warning if the last sync is over
   24 hours old, or if the sign-in ends within seven days.
+- The hourly **Public Calendar Health** job reports the last update, the likely
+  cause, and the fix. It cannot see the sign-in, so it cannot warn in advance.
 - Renewals and refusals are recorded as `app-auth.token.renew` when the
   [audit log](./site-admin-audit-log.md) is enabled.
 - One token cannot be revoked on its own. To cut off access at once, take the
