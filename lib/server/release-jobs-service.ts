@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
+import {
+  backupHealth,
+  parseBackupReport,
+  type BackupHealth,
+} from "../shared/backup-health.ts";
 import { createD1Executor, type D1DatabaseLike } from "./d1-executor.ts";
 import type { DbExecutor } from "./db-content-store.ts";
 
@@ -676,6 +681,55 @@ export async function markStaleReleaseJobs(input: {
     }
   }
   return serviceOk({ staleCount });
+}
+
+/** Keeps the latest report about the backups of production. See docs/runbooks/production-backup.md. */
+export async function saveBackupReport(input: {
+  report: unknown;
+  executor?: DbExecutor;
+}): Promise<ReleaseJobServiceResult<{ saved: boolean }>> {
+  const report = parseBackupReport(input.report);
+  if (!report) return serviceError("Invalid backup report.");
+  const executor = getExecutor(input.executor);
+  if (!executor.ok) return executor;
+  await executor.data.execute({
+    sql: `CREATE TABLE IF NOT EXISTS release_backup_report (
+      id           TEXT PRIMARY KEY,
+      report_json  TEXT NOT NULL,
+      updated_at   INTEGER NOT NULL
+    )`,
+  });
+  // The agent sends its report every minute, and most of them say nothing new.
+  const result = await executor.data.execute({
+    sql: `INSERT INTO release_backup_report (id, report_json, updated_at)
+          VALUES ('production', ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            report_json = excluded.report_json,
+            updated_at = excluded.updated_at
+          WHERE report_json <> excluded.report_json`,
+    args: [JSON.stringify(report), Date.now()],
+  });
+  return serviceOk({ saved: result.rowsAffected > 0 });
+}
+
+export async function getBackupHealth(input: {
+  executor?: DbExecutor;
+  now?: number;
+} = {}): Promise<ReleaseJobServiceResult<BackupHealth>> {
+  const executor = getExecutor(input.executor);
+  if (!executor.ok) return executor;
+  try {
+    const result = await executor.data.execute({
+      sql: `SELECT report_json FROM release_backup_report WHERE id = 'production'`,
+    });
+    const [row] = result.rows;
+    const report = row ? parseBackupReport(parseJsonObject(row.report_json)) : null;
+    return serviceOk(backupHealth(report, input.now));
+  } catch (error) {
+    // The first report creates the table.
+    if (/no such table/i.test(String(error))) return serviceOk(backupHealth(null));
+    throw error;
+  }
 }
 
 export async function claimReleaseJob(input: {

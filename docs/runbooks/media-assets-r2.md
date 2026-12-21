@@ -117,6 +117,12 @@ with `cache-control: no-store`. While no file is chosen, `/cv` is a `404`.
 - R2 has no internet egress charge, so direct media delivery is a good fit for
   public images and downloadable assets.
 
+## Backup
+
+R2 keeps nothing that is deleted. The weekly backup of production copies every file
+in the bucket to a private folder; see
+[Production Backup](./production-backup.md#one-image) for how to put one back.
+
 ## Migration Plan
 
 1. Confirm the old `jinnkunn` bucket is still connected to

@@ -9,6 +9,7 @@ import process from "node:process";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
+import { readBackupReport } from "../_lib/backup-store.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
 import { linkReleasePackages, packageCacheRoot } from "../_lib/release-packages.mjs";
 import { releaseRefusal } from "../../lib/shared/release-refusal.mjs";
@@ -338,6 +339,9 @@ async function claim(baseUrl, token, agentId, preferredJobId = "") {
     capabilities: Object.keys(COMMANDS),
   };
   if (preferredJobId) body.preferredJobId = preferredJobId;
+  // Site Admin turns this into a warning when a backup failed or is overdue.
+  const backupDir = readEnv("SITE_BACKUP_DIR");
+  if (backupDir) body.backup = await readBackupReport(backupDir).catch(() => undefined);
   const payload = await postJson(baseUrl, "/api/site-admin/release-jobs/claim", token, agentId, body);
   const data = payload.data && typeof payload.data === "object" ? payload.data : payload;
   const job = data.job && typeof data.job === "object" ? data.job : null;

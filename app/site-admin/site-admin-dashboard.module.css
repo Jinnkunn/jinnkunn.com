@@ -3704,6 +3704,10 @@ button.statusPill:disabled {
   line-height: 1.45;
 }
 
+.releaseRunnerSummary small + span {
+  margin-top: 10px;
+}
+
 .releaseJobsHeader {
   display: flex;
   align-items: center;

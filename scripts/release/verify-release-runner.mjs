@@ -214,6 +214,7 @@ function checkLaunchAgents() {
   const labels = [
     "com.jinnkunn.release-runner",
     "com.jinnkunn.release-runner-tunnel",
+    ...(process.env.SITE_BACKUP_DIR ? ["com.jinnkunn.production-backup"] : []),
   ];
   const missing = [];
   for (const label of labels) {

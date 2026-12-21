@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Weekly backup of production. Rendered and installed by
+  scripts/release/setup-runner.mjs, but only when SITE_BACKUP_DIR names the
+  private folder it writes to (see docs/runbooks/production-backup.md).
+  It starts every morning and after a restart. The script then checks whether a
+  week has passed, so a week that failed is tried again the next day.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.jinnkunn.production-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{NODE_BIN}}</string>
+    <string>--disable-warning=ExperimentalWarning</string>
+    <string>--disable-warning=MODULE_TYPELESS_PACKAGE_JSON</string>
+    <string>{{CONTROL_ROOT}}/scripts/content/backup-production.mjs</string>
+    <string>--if-due</string>
+    <string>--repo={{REPO_ROOT}}</string>
+    <string>--env-file={{ENV_FILE}}</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>{{CONTROL_ROOT}}</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>4</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>{{LOG_DIR}}/production-backup.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{LOG_DIR}}/production-backup.err.log</string>
+</dict>
+</plist>

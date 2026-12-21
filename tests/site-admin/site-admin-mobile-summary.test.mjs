@@ -27,7 +27,9 @@ function status(overrides = {}) {
 }
 
 test("mobile summary: reports current site state as a compact payload", () => {
+  const backup = { message: "The newest backup of production is 9 days old.", state: "overdue" };
   const summary = buildSiteAdminMobileSummary({
+    backup,
     generatedAt: "2026-05-16T12:00:00.000Z",
     status: status(),
     now: {
@@ -55,6 +57,7 @@ test("mobile summary: reports current site state as a compact payload", () => {
   assert.equal(summary.content.posts, 8);
   assert.equal(summary.release.recommendedAction.kind, "noop");
   assert.equal(summary.source.codeSha, "abcdef1");
+  assert.deepEqual(summary.backup, backup);
 });
 
 test("mobile summary: recommends smart release when source is ahead", () => {

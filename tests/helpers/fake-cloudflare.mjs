@@ -1,5 +1,6 @@
 // Stands in for Cloudflare and the production site when a test runs a publish
-// command as its own process: `node --import tests/helpers/fake-cloudflare.mjs`.
+// or backup command as its own process:
+// `node --import tests/helpers/fake-cloudflare.mjs`.
 //
 // FAKE_CLOUDFLARE is JSON:
 //   databases  D1 database id -> SQLite file, so the test can prepare both
@@ -7,15 +8,38 @@
 //   workers    Worker name -> { message, versionId } of its deployment
 //   site       { database, origin, overlayKey } of the production site
 //   writeLog   file that gets one line per statement that is not a SELECT
+// and optionally:
+//   bucket     { files: [{ body, etag, key, type }], listedBy, losesCursor,
+//              pageSize } of the media bucket; `body` is base64, and `listedBy`
+//              names who can list it: "site-admin", "cloudflare" or nobody
+//   events     [{ at, match, sql, status, stop }] for the `at`th request, or for
+//              each one, whose address or SQL contains `match`: run `sql` on the
+//              first database, then answer with `status`, or stop the way a crash
+//              ("kill") or a request that never ends ("hang") would
+//   now        the time the command sees
+//   requestLog file that gets one line per request
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 
+import { verifySiteAdminAppToken } from "../../lib/server/site-admin-app-token.ts";
 import { PUBLICATION_BASELINE_PATH } from "../../lib/shared/publication-snapshot.mjs";
 import { activeOverlayTable } from "../../lib/shared/static-release.ts";
 
-const { databases, site, workers, writeLog } = JSON.parse(process.env.FAKE_CLOUDFLARE);
+const {
+  bucket = { files: [] },
+  databases,
+  events = [],
+  now,
+  requestLog,
+  site,
+  workers,
+  writeLog,
+} = JSON.parse(process.env.FAKE_CLOUDFLARE);
 const connections = new Map();
+if (now) mock.timers.enable({ apis: ["Date"], now });
 
 function connection(id) {
   if (!databases[id]) throw new Error(`Unknown D1 database in a test: ${id}`);
@@ -70,9 +94,81 @@ function readSite(pathname) {
   });
 }
 
+const etagOf = ({ body, etag }) => etag ?? createHash("md5").update(body, "base64").digest("hex");
+const sizeOf = ({ body }) => Buffer.from(body, "base64").length;
+
+function listBucket(searchParams) {
+  if (bucket.listedBy !== "cloudflare") {
+    return Response.json({ success: false, errors: [{ message: "Authentication error" }] }, { status: 403 });
+  }
+  const { pageSize = 1000 } = bucket;
+  const start = Number(searchParams.get("cursor") ?? 0);
+  const end = start + pageSize;
+  const more = end < bucket.files.length;
+  return Response.json({
+    success: true,
+    result: bucket.files.slice(start, end).map((file) => ({
+      custom_metadata: {},
+      etag: etagOf(file),
+      http_metadata: { contentType: file.type },
+      key: file.key,
+      size: sizeOf(file),
+    })),
+    result_info: { is_truncated: more, ...(more && !bucket.losesCursor && { cursor: String(end) }) },
+  });
+}
+
+// Until its next release, the deployed Site Admin ignores `scope` and lists uploads.
+function readSiteAdmin(headers) {
+  const token = headers.get("authorization")?.replace("Bearer ", "");
+  if (!verifySiteAdminAppToken(token, { environment: "production" }).ok) {
+    return Response.json({ ok: false, code: "UNAUTHORIZED" }, { status: 401 });
+  }
+  if (bucket.listedBy !== "site-admin") return Response.json({ ok: true, data: { assets: [] } });
+  const files = bucket.files.map((file) => ({
+    etag: etagOf(file),
+    httpMetadata: { contentType: file.type },
+    key: file.key,
+    metadata: {},
+    size: sizeOf(file),
+  }));
+  return Response.json({ ok: true, data: { files } });
+}
+
+// Like the CDN, it adds a script to an HTML file unless a range was asked for.
+function readMedia(pathname, headers) {
+  const file = bucket.files.find(({ key }) => key === decodeURIComponent(pathname.slice(1)));
+  if (!file) return new Response("Not found", { status: 404 });
+  const bytes = Buffer.from(file.body, "base64");
+  if (headers.has("range")) return new Response(bytes, { status: 206 });
+  return new Response(file.type === "text/html" ? `<script></script>${bytes}` : bytes);
+}
+
+/** Applies the events meant for this request; returns the answer one of them asks for. */
+async function applyEvents(address) {
+  for (const event of events) {
+    if (!address.includes(event.match)) continue;
+    event.seen = (event.seen ?? 0) + 1;
+    if (event.at !== undefined && event.at !== event.seen) continue;
+    if (event.sql) connection(Object.keys(databases)[0]).exec(event.sql);
+    if (event.stop === "kill") process.kill(process.pid, "SIGKILL");
+    if (event.stop) await new Promise(() => setInterval(() => {}, 1000));
+    if (event.status) return Response.json({ errors: [{ message: "a test failure" }] }, { status: event.status });
+  }
+  return null;
+}
+
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(input);
-  if (url.origin === site.origin) return readSite(url.pathname);
+  const headers = new Headers(init.headers);
+  const { sql = "" } = init.body ? JSON.parse(init.body) : {};
+  if (requestLog) fs.appendFileSync(requestLog, `${init.method ?? "GET"} ${url} ${sql.replace(/\s+/g, " ")}\n`);
+  const answer = await applyEvents(`${url} ${sql}`);
+  if (answer) return answer;
+  if (url.origin === site?.origin) return readSite(url.pathname);
+  if (url.host === "cdn.jinkunchen.com") return readMedia(url.pathname, headers);
+  if (url.host === "jinkunchen.com") return readSiteAdmin(headers);
+  if (url.pathname.endsWith("/r2/buckets/jinnkunn/objects")) return listBucket(url.searchParams);
   const database = /\/d1\/database\/([^/]+)\/query$/.exec(url.pathname)?.[1];
   if (database) return queryD1(database, JSON.parse(init.body));
   const [, name, detail] =

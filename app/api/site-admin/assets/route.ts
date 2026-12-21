@@ -12,6 +12,7 @@ import {
   AssetsValidationError,
   deleteAsset,
   listAssets,
+  listBucketFiles,
   uploadAsset,
 } from "@/lib/server/assets-store";
 import { readBytesWithLimit } from "@/lib/server/request-guards";
@@ -105,6 +106,9 @@ export async function GET(req: NextRequest) {
   return withSiteAdminContext(
     req,
     async () => {
+      if (new URL(req.url).searchParams.get("scope") === "bucket") {
+        return apiPayloadOk({ files: await listBucketFiles() });
+      }
       const assets = await listAssets();
       const usage = await loadAssetUsage(assets);
       return apiPayloadOk({
