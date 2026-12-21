@@ -135,12 +135,9 @@ export interface ReleasePlanInput {
   jobRunning: boolean;
   localDirty: boolean;
   localStagingMismatch: boolean;
-  productionAlreadyCurrent: boolean;
   productionCodeMatchesStaging: boolean;
-  productionOverlaySnapshot: string;
   ready: boolean;
   readyToPromote: boolean;
-  stagingOverlaySnapshot: string;
   status: StatusPayload | null;
   target: ReleaseTarget;
 }
@@ -244,13 +241,10 @@ export function deriveReleasePlan(input: ReleasePlanInput): ReleasePlan {
       tone: "warn",
     };
   }
-  const stagingOverlayDiffers =
-    Boolean(input.stagingOverlaySnapshot) &&
-    input.stagingOverlaySnapshot !== input.productionOverlaySnapshot;
   if (input.target === "staging") {
     return {
-      detail: stagingOverlayDiffers || !input.productionAlreadyCurrent
-        ? "Draft is current. Switch the target to Live site when public pages should match."
+      detail: input.readyToPromote
+        ? "Draft is current. Switch the target to Live site to update its code."
         : "Draft is current.",
       disabled: false,
       kind: "noop",
@@ -271,35 +265,17 @@ export function deriveReleasePlan(input: ReleasePlanInput): ReleasePlan {
       tone: "warn",
     };
   }
-  if (stagingOverlayDiffers) {
-    if (!input.productionCodeMatchesStaging) {
-      return {
-        detail: "Live must run the same Worker code before copying the verified Draft content.",
-        disabled: false,
-        kind: "promote-production-code",
-        label: "Update Live Site",
-        reason: "Live code must match Draft before content copy.",
-        script: RELEASE_PROD_FROM_STAGING_SCRIPT,
-        tone: "warn",
-      };
-    }
+  // Only the code decides. Draft and Live keep separate content, so different
+  // content is not release work; deriveLiveReleasePlan in
+  // scripts/_lib/release-live-status.mjs applies the same rule.
+  if (input.productionCodeMatchesStaging) {
     return {
-      detail: "Draft content is verified. Copy the exact same content to Live.",
-      disabled: false,
-      kind: "publish-content-production-from-staging",
-      label: "Publish Draft to Live",
-      reason: "Draft content is verified; Live content is behind.",
-      script: PUBLISH_CONTENT_PROD_FROM_STAGING_SCRIPT,
-      tone: "warn",
-    };
-  }
-  if (input.productionAlreadyCurrent) {
-    return {
-      detail: "Live code and content match Draft.",
+      detail:
+        "Draft and Live keep separate content. Review and publish Live drafts in the web Site Admin.",
       disabled: false,
       kind: "noop",
       label: "Live Current",
-      reason: "No release work is needed.",
+      reason: "Live runs the same code as Draft.",
       script: "",
       tone: "ok",
     };

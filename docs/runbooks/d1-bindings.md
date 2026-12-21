@@ -108,7 +108,9 @@ never deletes anything, and the same check applies to the file it names.
 `--json` prints the plan and the result as one JSON document.
 
 A copy changes saved drafts only. Visitors see the result after a publication in
-the target environment.
+the target environment. Replacing what production already publishes is a separate
+command with the same kind of check; see
+[Production Promotion](./production-promotion.md#replacing-productions-content-with-stagings).
 
 Before changing `content_files`, the script stores every version it is about to
 replace or delete in the target's `content_files_history`. If that fails, it
@@ -137,30 +139,49 @@ npx wrangler d1 execute SITE_ADMIN_DB --env=production --remote --command "
     FROM content_files_history WHERE id = <id>"
 ```
 
-## Content-only overlay table
+## Published content (static overlay)
 
-`scripts/content/publish-content.mjs` writes generated public HTML shells into
-`static_shell_overlays`:
+`scripts/content/publish-content.mjs` writes generated public HTML into the
+target's D1:
 
 - staging: `npm run publish:content:staging`
 - production: `npm run publish:content:prod`
 
-The Worker checks that table before bundled `ASSETS` when
-`STATIC_SHELL_OVERLAY=1`. This lets article/page/news text changes update
-without deploying a new Worker version. The script refuses to publish when
-new HTML references `/_next/static/*` assets that are not already live, which
-keeps content-only publishing from accidentally shipping code/CSS changes.
+With `STATIC_SHELL_OVERLAY=1`, the Worker serves public pages from there and
+never falls back to an older copy in its own build. Article, page, and news
+changes can go live without a new Worker version. The script refuses to publish
+HTML that references a `/_next/static/*` file which is neither part of the
+publication nor already live, which keeps content publishing from accidentally
+shipping code or CSS changes.
 
-`publish-content.mjs` now publishes incrementally:
+Each Worker version has its own published content, in three tables:
 
-- it compares generated shell hashes against existing overlay rows;
-- uploads only changed rows and deletes stale rows;
-- stores the previous overlay in `static_shell_overlay_snapshots` and
-  `static_shell_overlay_versions`; and
-- supports rollback/clear without rebuilding the Worker.
+- `static_shell_overlay_versions` stores complete generations: the pages, the
+  access rules, the search index, and the published sources they were built
+  from. A generation does not change after it is stored.
+- `static_shell_overlay_active` has one row per Worker version. It names the
+  generation that version serves and the one before it.
+- `static_shell_overlay_snapshots` lists the generations with their time and
+  source commit.
 
-Full Worker releases clear the target overlay after deploy so D1 overlay HTML
-does not shadow the freshly deployed bundle.
+A content publication stores a new generation, checks it, and then points the
+running Worker version at it. If the public site fails verification afterwards,
+the previous generation is put back. A content rollback switches to an earlier
+generation of the same Worker build and refuses any other.
+
+A full Worker release does not clear anything. It prepares a generation for the
+new Worker version from what the target already publishes, before that version
+goes live. The previous version keeps its own, so rolling back the Worker also
+brings back the content it served. See
+[Production Promotion](./production-promotion.md#code-release-and-live-content).
+
+Cleanup keeps the current Worker version, the five most recent others with the
+generations they need, and the ten newest generations.
+
+`static_shell_overlays` is the older table, with a single copy per environment.
+The scripts use it only for a Worker whose deployment message has no
+`overlay=versioned`. The `:clear` commands work only there; they refuse to clear
+versioned content.
 
 ## Operator commands
 
@@ -169,11 +190,13 @@ does not shadow the freshly deployed bundle.
 | Show what's edited in staging D1 vs. git | `npm run db:diff:staging` |
 | Same, machine-readable | `npm run db:diff:staging:json` |
 | List what replacing production's saved content with staging's would change (recovery only) | `npm run db:copy:staging-to-production -- --dry-run` |
+| List what replacing production's published content with staging's would change (recovery only) | `npm run publish:content:prod:from-staging:dry-run` |
 | Force a fresh git snapshot of staging D1 | dispatch `Snapshot staging D1 to git` workflow |
 | Publish content-only staging HTML without Worker deploy | `npm run publish:content:staging` |
 | Publish production D1 content to production static overlay without Worker deploy | `npm run publish:content:prod` |
 | Roll back staging content overlay | `npm run publish:content:staging:rollback` |
-| Clear staging content overlay | `npm run publish:content:staging:clear` |
+| Roll back production content overlay | `npm run publish:content:prod:rollback` |
+| Clear staging content overlay (refused for versioned content) | `npm run publish:content:staging:clear` |
 | List staging content overlay snapshots | `npm run publish:content:staging:snapshots` |
 | Show last 10 production deploys | `npm run snapshot:prod:list` |
 | Inspect production D1 directly (rare) | `npx wrangler d1 execute SITE_ADMIN_DB --env=production --remote --command "..."` |

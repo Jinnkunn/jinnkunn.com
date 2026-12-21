@@ -79,21 +79,32 @@ clone the repo, `npm ci` (root and `apps/workspace`), recreate `.env` from
 
 ## Run
 
-Release Center defaults to **Mac mini runner**. The Smart Release button creates
-a queued job, Site Admin wakes the Mac mini runner, and logs stream back through
-the Site Admin API. Non-Tauri clients, including a future mobile admin app, use
-the same remote runner path. The local desktop runner remains available from
-Recovery / Advanced for emergency recovery only.
+The routine way to start a job is the web Site Admin: **Review publication** in
+the editor, or **Publish live** on the **Publish** tab. Confirming the review
+queues a content publication for the environment you are in, Site Admin wakes the
+Mac mini runner, and the progress comes back through the Site Admin API. Code
+releases are run from the CLI instead; see
+[Production Promotion](./production-promotion.md#code-staging-first-then-production).
 
-Release Center also reads the runner heartbeat from `/api/site-admin/release-jobs`.
-When the Mac mini poller is healthy, the top panel shows the latest agent,
-last heartbeat, queued job count, and running job count. A stale or missing
-heartbeat means the LaunchAgent should be checked before queueing a release.
-The panel also keeps the latest remote jobs visible and exposes a read-only
-**Run status check** action, so mobile or web clients can verify the Mac mini
-path without starting a deploy.
+**Publish → Release activity** reads the runner and the latest jobs of all
+clients from `/api/site-admin/release-jobs`. If the runner is **Offline** or
+**Not seen**, check the LaunchAgent. A queued job is kept until the runner is
+back. After a failure, **Review and retry** starts from a new review instead of
+repeating the old job.
 
-Remote jobs support cancel and retry from Release Center:
+The iOS app and the desktop app use the same queue. The desktop app's **Release
+Center** is no longer the routine path, but it still has the controls the web
+page leaves out:
+
+- the runner's heartbeat and queue counts, and the job output;
+- **Run status check** and **Run self-test**, which verify the Mac mini path
+  without starting a deploy;
+- cancel and retry for remote jobs; and
+- the local desktop runner, under **Recovery / Advanced**, for emergency recovery
+  only.
+
+Cancel and retry are also available through the API
+(`/api/site-admin/release-jobs/:id/cancel` and `/retry`):
 
 - queued jobs are canceled before any runner picks them up;
 - running jobs are marked canceled immediately, and the runner polls that
@@ -211,6 +222,15 @@ The agent only runs explicit allowlisted actions:
 - `promote-production-code` -> `npm run release:prod:from-staging`
 - `publish-content-production` -> `npm run publish:content:prod`
 - `publish-content-production-from-staging` -> `npm run publish:content:prod:from-staging`
+- `publish-now-production-from-staging` -> `npm run publish:now:prod:from-staging`
+
+The last two copy staging's content over production's. They refuse while
+production may be newer, and the job then fails with that reason. A job cannot
+confirm the overwrite. If it is intended, run the command in a terminal; see
+[Production Promotion](./production-promotion.md#replacing-productions-content-with-stagings)
+for published content and
+[D1 Bindings](./d1-bindings.md#copying-saved-content-between-environments) for
+the Now draft.
 
 ## Public Exposure
 

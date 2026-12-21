@@ -44,9 +44,11 @@ CLOUDFLARE_API_TOKEN="$CF_TOKEN" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT" npx wrangle
   - `CONFIRM_PRODUCTION_DEPLOY=1 CONFIRM_PRODUCTION_SHA=<main-sha> npm run release:prod`
 - Content is edited, reviewed and published in the web Site Admin. Staging and
   production keep separate content, and that difference is not release work.
-  `npm run db:copy:staging-to-production` replaces production's saved content:
-  start with `-- --dry-run`, and set its confirmation variables only after
-  explicit approval. See `docs/runbooks/d1-bindings.md`.
+  `npm run db:copy:staging-to-production` replaces production's saved content,
+  and `npm run publish:content:prod:from-staging` replaces what it publishes:
+  start with a dry run, and set their confirmation variables only after
+  explicit approval. See `docs/runbooks/d1-bindings.md` and
+  `docs/runbooks/production-promotion.md`.
 
 ## Minimum Cloudflare Token Scope (Deploy Path)
 

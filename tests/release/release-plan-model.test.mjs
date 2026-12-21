@@ -39,6 +39,5 @@ test("release plan model: prioritizes blockers, staging code, content, productio
   assert.match(source, /if \(input\.contentChanged\)/);
   assert.match(source, /if \(input\.target === "staging"\)/);
   assert.match(source, /if \(input\.readyToPromote\)/);
-  assert.match(source, /const stagingOverlayDiffers =/);
-  assert.match(source, /if \(input\.productionAlreadyCurrent\)/);
+  assert.match(source, /if \(input\.productionCodeMatchesStaging\)/);
 });

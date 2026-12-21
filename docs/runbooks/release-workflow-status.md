@@ -1,24 +1,25 @@
-# Release workflow status (last audit: 2026-08-29)
+# Release workflow status (last audit: 2026-12-21)
 
-The Tauri-driven local release path is now the primary way both staging
-and production releases are issued. Content-only web edits can use
-`npm run publish:content:staging` / `npm run publish:content:prod`, which
-reads the target D1 database and updates that environment's static-shell
-overlay without a Worker deploy. That path is
-incremental, captures rollback snapshots, and is surfaced in the Tauri
-Release Center as **Publish Content**. Full releases build from an immutable
-archive of the selected Git SHA. Staging pins the already-published staging
-sources, restores their overlay under the new Worker, and verifies the actual
-deployment before marking it accepted. Production builds the accepted code
-against its own last published snapshot and activates the prepared pair. GitHub
-Actions remain wired only for manual
+Routine releases do not use GitHub Actions. Content and code are released
+separately, and [Production Promotion](./production-promotion.md) describes both:
+
+- **Content** is reviewed and published in the web Site Admin of the environment
+  where it was saved. That queues a job for the Mac mini runner, which updates
+  the published content without deploying a Worker. See
+  [Remote Release Runner](./release-runner.md).
+- **Code** is released with the CLI from a clean `main` checkout:
+  `npm run release:staging`, then `npm run release:prod:from-staging`.
+
+The desktop app can still queue the same jobs, but it is no longer the routine
+path.
+
+Full releases build from an immutable archive of the selected Git SHA, with the
+last published content of the target environment. They prepare that content for
+the new Worker version, activate the pair, and verify the actual deployment
+before accepting it. GitHub Actions remain wired only for manual
 fallback and for tasks that genuinely need a sandbox runner (e.g. signed
 `.dmg` builds). This file records the current status of every release-adjacent
 workflow so we can spot stragglers without grepping through `.github/workflows/`.
-
-The next release path is a Cloudflare-hosted job queue with a Mac mini
-outbound agent. See `docs/runbooks/release-runner.md`. This keeps mobile and
-Tauri clients on HTTPS while avoiding inbound exposure of the Mac mini.
 
 ## Active
 
@@ -32,7 +33,7 @@ Tauri clients on HTTPS while avoiding inbound exposure of the Mac mini.
 | Workflow | Trigger | Last fired | Status |
 |---|---|---|---|
 | `release-from-dispatch.yml` | `repository_dispatch` (release-staging / release-production) + `workflow_dispatch` | manual fallback | The app no longer auto-dispatches this from `/api/site-admin/deploy`; use it only when the local Cloudflare release cannot run. |
-| `snapshot-staging-d1.yml` | `workflow_dispatch` only (cron disabled) | manual | Disaster-recovery dump from staging D1 → `content/*` PR. Auto-commit in `release-cloudflare.mjs` (issue #4) covers most drift; this stays as the explicit "rebuild git from D1" button. |
+| `snapshot-staging-d1.yml` | `workflow_dispatch` only (cron disabled) | manual | Disaster-recovery dump from staging D1 → `content/*` PR. Normal releases no longer commit content to git; only the `:sync-git` commands do. This stays as the explicit "rebuild git from D1" button. |
 
 ## Removed (2026-05-02 cleanup)
 
@@ -41,16 +42,17 @@ Tauri clients on HTTPS while avoiding inbound exposure of the Mac mini.
 ## Quality gates (orthogonal to releases)
 
 `ci.yml`, `post-deploy-visual-check.yml`, `prod-smoke.yml`,
-`search-snapshots.yml`, `ui-compare.yml`, `ui-smoke.yml`. These run on
-PRs / push / cron and don't drive deploys. Out of scope for this audit.
+`public-calendar-health.yml`, `search-snapshots.yml`, `ui-compare.yml`,
+`ui-smoke.yml`. These run on PRs / push / cron, after a fallback release, or by
+hand, and don't drive deploys. Out of scope for this audit.
 
 ## Removal criteria
 
 A standby workflow should be removed when:
 
 1. It has not fired in 90 days, **and**
-2. The replacement path (Tauri local release + explicit manual fallback)
-   covers the same scenario, **and**
+2. The replacement path (the web Site Admin for content, the guarded CLI
+   commands for code) covers the same scenario, **and**
 3. No runbook references it as a "if X breaks, run Y" recovery step.
 
 Bias toward keeping over removing — a stale workflow costs nothing until

@@ -4,6 +4,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 import { readActiveDeployment } from "./cloudflare-api.mjs";
+import { newerSide } from "./content-overwrite-guard.mjs";
 import { effectiveCodeSha } from "./deploy-metadata.mjs";
 import { createNextAuthSessionCookie } from "./site-admin-auth-cookie.mjs";
 import { d1DatabaseIdForEnv } from "./wrangler-d1.mjs";
@@ -261,7 +262,9 @@ async function readContentFileStatus({ root, env, relPath }) {
   }
 }
 
-function buildNowPreview({ staging, production }) {
+// Now is written on production, so a different one there is usually the newer
+// one. Copying is suggested only when staging's is known to be newer.
+export function buildNowPreview({ staging, production }) {
   const comparable = Boolean(staging?.ok && production?.ok);
   const stagingHasNow = Boolean(staging?.exists && staging?.sha);
   const productionHasNow = Boolean(production?.exists && production?.sha);
@@ -276,7 +279,9 @@ function buildNowPreview({ staging, production }) {
         ? "unknown"
         : !stagingHasNow
           ? "noop"
-          : !productionHasNow || staging.sha !== production.sha
+          : !productionHasNow ||
+              (staging.sha !== production.sha &&
+                newerSide(staging.updatedAt, production.updatedAt) === "source")
             ? "copy-staging-now"
             : "noop",
     staging,
