@@ -11,6 +11,7 @@ import { SiteAdminSettingsForm } from "@/components/site-admin/config/settings-f
 import { useSiteAdminConfigData } from "@/components/site-admin/config/use-config-data";
 import type { NavItemRow } from "@/components/site-admin/config/types";
 import formStyles from "@/components/site-admin/config/settings-form.module.css";
+import { SiteAdminMediaLibrary, type SiteAdminAsset } from "./site-admin-media-library";
 import styles from "./site-admin-dashboard.module.css";
 
 export function SiteAdminSettingsPanel({
@@ -41,6 +42,9 @@ export function SiteAdminSettingsPanel({
     discardDrafts,
   } = useSiteAdminConfigData();
   const [section, setSection] = useState<"site" | "appearance" | "navigation">("site");
+  const [cvPickerOpen, setCvPickerOpen] = useState(false);
+  // Settings keep only the file's address, so its name is known just after a choice.
+  const [pickedCv, setPickedCv] = useState<SiteAdminAsset | null>(null);
   const pendingNavCount = Object.keys(navDraft).length;
 
   useEffect(() => {
@@ -130,7 +134,9 @@ export function SiteAdminSettingsPanel({
                     busy={busy}
                     dirty={settingsDirty}
                     view={section}
+                    cvFilename={pickedCv?.url === draftSettings.cvUrl ? pickedCv.filename : ""}
                     setDraftSettings={setDraftSettings}
+                    onChooseCv={() => setCvPickerOpen(true)}
                     onSaveSettings={() => void saveSettings()}
                   />
                 </div>
@@ -255,6 +261,23 @@ export function SiteAdminSettingsPanel({
           )}
         </div>
       </div>
+
+      {cvPickerOpen ? (
+        <div className={styles.drawerScrim} role="presentation">
+          <div className={styles.mediaPickerDialog} role="dialog" aria-modal="true" aria-label="Choose a CV">
+            <SiteAdminMediaLibrary
+              mode="pick"
+              kind="pdf"
+              onClose={() => setCvPickerOpen(false)}
+              onSelect={(asset) => {
+                setPickedCv(asset);
+                setDraftSettings((current) => (current ? { ...current, cvUrl: asset.url } : current));
+                setCvPickerOpen(false);
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

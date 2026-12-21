@@ -46,6 +46,7 @@
 }
 
 .host :global(.site-admin-form__row:has(textarea)),
+.host :global(.site-admin-form__row:has(.site-admin-form__file)),
 .host :global(.site-admin-form__row:has(.site-admin-form__checks)),
 .host :global(.site-admin-form__row:has(.site-admin-form__depth-grid)),
 .host :global(.site-admin-form__row:has(.site-admin-form__switch)) {
@@ -159,6 +160,27 @@
   font-size: 12px;
   font-weight: 650;
   color: var(--ds-text-secondary);
+}
+
+.host :global(.site-admin-form__file) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--ds-text-secondary);
+  font-size: 13px;
+}
+
+.host :global(.site-admin-form__file > :first-child) {
+  min-width: 0;
+  margin-right: 4px;
+  overflow-wrap: anywhere;
+}
+
+.host :global(.site-admin-form__file a) {
+  color: var(--ds-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .host :global(.site-admin-form__checks) {

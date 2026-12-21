@@ -20,6 +20,7 @@ const TEXT_FIELDS: readonly {
   { key: "seoDescription", label: "SEO Description", textarea: true },
   { key: "favicon", label: "Favicon URL" },
   { key: "ogImage", label: "OG Image URL" },
+  { key: "cvUrl", label: "CV File URL" },
   { key: "googleAnalyticsId", label: "Google Analytics ID" },
   { key: "contentGithubUsers", label: "Content GitHub Users", textarea: true },
   { key: "rootPageId", label: "Root Page ID" },

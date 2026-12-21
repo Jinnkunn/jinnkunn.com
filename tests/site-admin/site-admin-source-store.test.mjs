@@ -175,6 +175,31 @@ test("site-admin-source-store: settings patch can opt into stale sha replay", as
   assert.equal(savedConfig.integrations.googleAnalyticsId, "G-ABC123DEF4");
 });
 
+test("site-admin-source-store: the CV file is stored while one is chosen", async () => {
+  const root = createFixtureRoot();
+  const store = createLocalSiteAdminSourceStore({ rootDir: root });
+  const save = async (patch) => {
+    const { settings, sourceVersion } = await store.loadConfig();
+    await store.updateSettings({ rowId: settings.rowId, patch, expectedSiteConfigSha: sourceVersion.siteConfigSha });
+  };
+  const saved = () => JSON.parse(
+    fs.readFileSync(path.join(root, "content", "filesystem", "site-config.json"), "utf8"),
+  );
+  const cvUrl = `https://cdn.jinkunchen.com/uploads/2026/12/${"a".repeat(64)}.pdf`;
+  assert.equal((await store.loadConfig()).settings.cvUrl, "");
+
+  await save({ cvUrl });
+  assert.equal(saved().cvUrl, cvUrl);
+  await save({ siteName: "Renamed" });
+  assert.equal((await store.loadConfig()).settings.cvUrl, cvUrl);
+  await assert.rejects(save({ cvUrl: "https://elsewhere.example/cv.pdf" }), /Invalid CV file/);
+  assert.equal(saved().cvUrl, cvUrl);
+
+  await save({ cvUrl: "" });
+  assert.equal("cvUrl" in saved(), false);
+  assert.equal(saved().siteName, "Renamed");
+});
+
 test("site-admin-source-store: empty expected sha means file must not exist", async () => {
   const root = createFixtureRoot();
   const store = createLocalSiteAdminSourceStore({ rootDir: root });

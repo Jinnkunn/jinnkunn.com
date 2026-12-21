@@ -165,9 +165,11 @@ describe("normalizeSettings", () => {
   it("preserves explicit fields", () => {
     const out = normalizeSettings({
       siteName: "Test",
+      cvUrl: "/uploads/cv.pdf",
       sitemapAutoExcludeEnabled: false,
     });
     expect(out.siteName).toBe("Test");
+    expect(out.cvUrl).toBe("/uploads/cv.pdf");
     expect(out.sitemapAutoExcludeEnabled).toBe(false);
   });
 });
@@ -217,8 +219,8 @@ describe("settingsPatch", () => {
 
   it("picks up only the changed fields", () => {
     const base = defaultSettings();
-    const draft = { ...base, siteName: "New", lang: "zh" };
-    expect(settingsPatch(base, draft)).toEqual({ siteName: "New", lang: "zh" });
+    const draft = { ...base, siteName: "New", lang: "zh", cvUrl: "/uploads/cv.pdf" };
+    expect(settingsPatch(base, draft)).toEqual({ siteName: "New", lang: "zh", cvUrl: "/uploads/cv.pdf" });
   });
 
   it("replays a settings patch on top of the latest config", () => {

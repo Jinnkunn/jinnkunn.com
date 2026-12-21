@@ -39,6 +39,7 @@ export function useSiteAdminSettingsMutation({
         seoDescription: draftSettings.seoDescription,
         favicon: draftSettings.favicon,
         ogImage: draftSettings.ogImage,
+        cvUrl: draftSettings.cvUrl,
         seoPageOverrides: draftSettings.seoPageOverrides,
         googleAnalyticsId: draftSettings.googleAnalyticsId,
         contentGithubUsers: draftSettings.contentGithubUsers,

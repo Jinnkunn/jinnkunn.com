@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  assertPageSlugAvailable,
   isValidPageSlug,
   joinPageSlug,
   pageSlugLeaf,
   pageSlugParent,
 } from "../../lib/pages/slug.ts";
+import { importServerModule } from "../helpers/server-module-hooks.mjs";
 
 test("isValidPageSlug accepts flat single-segment slugs", () => {
   assert.equal(isValidPageSlug("about"), true);
@@ -39,6 +41,16 @@ test("isValidPageSlug rejects per-segment violations", () => {
 test("isValidPageSlug rejects empty / non-string", () => {
   assert.equal(isValidPageSlug(""), false);
   assert.equal(isValidPageSlug("//"), false);
+});
+
+test("a page cannot take /cv, which leads to the CV file", async () => {
+  assert.throws(() => assertPageSlugAvailable("cv"), /CV chosen in Settings/);
+  assert.throws(() => assertPageSlugAvailable("CV"), /invalid page slug/);
+  for (const slug of ["about", "cv-2026", "cv/teaching", "docs/cv"]) assertPageSlugAvailable(slug);
+
+  const { createPage, movePage } = await importServerModule("lib/pages/store.ts");
+  await assert.rejects(createPage("cv", "---\ntitle: CV\n---\n"), /CV chosen in Settings/);
+  await assert.rejects(movePage("about", "cv", "sha"), /CV chosen in Settings/);
 });
 
 test("pageSlugParent extracts parent path", () => {

@@ -73,7 +73,7 @@ export function reviewPageAccessChange(change: PublicationReview["changes"][numb
 
 const FIELD_LABELS: Record<string, string> = {
   title: "Title", bodyMdx: "Content", body: "Content", date: "Date", dateIso: "Date",
-  description: "Description", draft: "Hidden", tags: "Tags", cover: "Cover image", ogImage: "Social image",
+  description: "Description", draft: "Hidden", tags: "Tags", cover: "Cover image", ogImage: "Social image", cvUrl: "CV file",
   period: "Period", category: "Group", role: "Role", affiliation: "Organization", affiliationUrl: "Organization link",
   location: "Location", term: "Term", courseCode: "Course code", courseName: "Course name", courseUrl: "Course link",
   instructor: "Instructor", year: "Year", authors: "Authors", venue: "Venue", url: "Link", doiUrl: "DOI", arxivUrl: "arXiv",

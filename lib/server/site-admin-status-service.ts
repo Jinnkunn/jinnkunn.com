@@ -25,6 +25,7 @@ import { getSiteAdminSourceStore } from "@/lib/server/site-admin-source-store";
 import type { SiteAdminStatusPayload } from "@jinnkunn/contracts/api";
 import { parseAllowedContentUsers } from "@/lib/content-auth";
 import { parseAllowedAdminEmails, parseAllowedAdminUsers } from "@/lib/site-admin-auth";
+import { CV_PATH } from "@/lib/shared/cv-link";
 import { compactId, normalizeRoutePath } from "@/lib/shared/route-utils";
 import { getSiteConfig } from "@/lib/site-config";
 import { getSyncMeta } from "@/lib/sync-meta";
@@ -362,6 +363,7 @@ function buildPreflight(input: {
   const allowedInternalRoutes = new Set<string>([
     ...manifestRouteSet,
     "/blog",
+    CV_PATH,
     "/sitemap",
     "/site-admin",
   ]);

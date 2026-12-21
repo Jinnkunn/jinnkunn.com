@@ -23,6 +23,7 @@ import {
   normalizeProtectedAccessMode,
   type ProtectedAccessMode,
 } from "../shared/access.ts";
+import { normalizeCvUrl } from "../shared/cv-link.ts";
 import { parseDepthNumber } from "../shared/depth.ts";
 import { DEFAULT_SITE_CONFIG } from "../shared/default-site-config.ts";
 import { normalizeGoogleAnalyticsId } from "../shared/google-analytics.ts";
@@ -717,6 +718,7 @@ function mapSiteSettings(siteConfig: JsonRecord): SiteSettings {
       asString(seo.description) || DEFAULT_SITE_CONFIG.seo.description,
     favicon: asString(seo.favicon) || DEFAULT_SITE_CONFIG.seo.favicon,
     ogImage: asString(seo.ogImage) || DEFAULT_SITE_CONFIG.seo.ogImage,
+    cvUrl: normalizeCvUrl(siteConfig.cvUrl) || "",
     seoPageOverrides:
       Object.keys(pageOverrides).length > 0
         ? JSON.stringify(pageOverrides, null, 2)
@@ -834,6 +836,13 @@ function applySettingsPatch(
   if (patch.ogImage !== undefined) seo.ogImage = String(patch.ogImage || "").trim();
   if (patch.seoPageOverrides !== undefined) {
     seo.pageOverrides = normalizeSeoPageOverrides(patch.seoPageOverrides);
+  }
+
+  if (patch.cvUrl !== undefined) {
+    const cvUrl = normalizeCvUrl(patch.cvUrl);
+    if (cvUrl === null) throw new Error("Invalid CV file");
+    if (cvUrl) next.cvUrl = cvUrl;
+    else delete next.cvUrl;
   }
 
   if (patch.googleAnalyticsId !== undefined) {

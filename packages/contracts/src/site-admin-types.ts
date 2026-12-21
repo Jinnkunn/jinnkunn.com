@@ -6,6 +6,8 @@ export type SiteSettings = {
   seoDescription: string;
   favicon: string;
   ogImage: string;
+  /** Uploaded PDF that `/cv` leads to, or "". */
+  cvUrl: string;
   seoPageOverrides: string;
   googleAnalyticsId: string;
   contentGithubUsers: string;

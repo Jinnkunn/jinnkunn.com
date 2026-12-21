@@ -26,6 +26,7 @@ classes:
 - Blog post figures already mostly use `https://cdn.jinkunchen.com/blog/...`.
 - Site Admin uploads write to the `SITE_ASSETS` R2 binding when running on
   Cloudflare and return `https://cdn.jinkunchen.com/uploads/...` URLs.
+- Site Admin takes images up to 5 MB and PDFs up to 20 MB.
 - Local development and tests fall back to the GitHub-compatible content store
   under `public/uploads/<yyyy>/<mm>/<hash>.<ext>`.
 - `wrangler.toml` binds `SITE_ASSETS` to the existing `jinnkunn` bucket for
@@ -76,6 +77,35 @@ Recommended URL shape:
 
 Use immutable object names based on a content hash whenever possible. This
 lets the CDN cache aggressively without needing purges for normal updates.
+
+## PDFs and the `/cv` Address
+
+Site Admin → Media takes PDFs such as a CV, a paper, or slides. The server
+checks that the file starts with a PDF header, whatever type the browser
+reports. Like everything in this bucket, an uploaded PDF is public to anyone
+with its link.
+
+The 20 MB limit is `MAX_PDF_BYTES` in `lib/shared/pdf-assets.ts`. Raise
+`proxyClientMaxBodySize` in `next.config.mjs` with it, because Next.js cuts
+longer request bodies off without an error.
+
+`/cv` always leads to the current CV:
+
+1. Upload the PDF in Media.
+2. Choose it under Settings → Site and SEO → CV, and save.
+3. Publish. Until then the choice is a draft and `/cv` does not change.
+
+To replace the CV, upload the new version and choose it the same way. The file
+gets a new URL, and links to `/cv` keep working because the redirect is a `302`
+with `cache-control: no-store`. While no file is chosen, `/cv` is a `404`.
+
+- The choice is stored as `cvUrl` in `filesystem/site-config.json`.
+- `cloudflare/worker-entry.mjs` answers `/cv` from the active publication, after
+  applying the page access rules. `app/cv/page.ts` answers in local servers,
+  behind GitHub sign-in, and when no file is chosen.
+- An access rule on `/cv` protects the redirect. The PDF stays public at its own
+  URL.
+- Site Admin refuses to create a page at `/cv`.
 
 ## Why R2 Is Better Here
 

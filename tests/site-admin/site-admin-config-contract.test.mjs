@@ -17,6 +17,7 @@ function makeSettings() {
     seoDescription: "Research and publications",
     favicon: "/favicon.ico",
     ogImage: "/assets/profile.png",
+    cvUrl: "",
     seoPageOverrides: "",
     googleAnalyticsId: "G-XXXX",
     contentGithubUsers: "jinnkunn",
