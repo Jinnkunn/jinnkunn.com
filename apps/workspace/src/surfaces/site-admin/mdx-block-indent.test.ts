@@ -89,3 +89,24 @@ describe("full-width indents in MDX blocks", () => {
     expect(roundTrip(`<p className="notion-text">${html}</p>\n`)).toBe(`${markdown}\n`);
   });
 });
+
+// Pages imported from Notion can have the space between two words inside a mark.
+describe("spaces at the edges of legacy marks", () => {
+  it.each([
+    ["bold text", "one<strong> two </strong>three", "one **two** three"],
+    ["italic text", "one<em> two </em>three", "one *two* three"],
+    ["nested marks", "one<strong><em> two </em></strong>three", "one ***two*** three"],
+    [
+      "colored text",
+      `one<span className="highlighted-color color-red"> two </span>three`,
+      `one <span data-color="red">two</span> three`,
+    ],
+    ["underlined text", "one<u> two </u>three", "one<u> two </u>three"],
+    ["a link", `one<a href="/a"> two </a>three`, "one[ two ](/a)three"],
+    ["a span without color", `one<span className="notion-semantic-string"> two </span>three`, "one two three"],
+    ["bold text that ends in a line break", "<strong>one<br/></strong>two", "**one**\ntwo"],
+  ])("keeps them around %s", (_name, html, markdown) => {
+    expect(roundTrip(`<p className="notion-text">${html}</p>\n`)).toBe(`${markdown}\n`);
+    expect(roundTrip(`${html}\n`)).toBe(`${markdown}\n`);
+  });
+});

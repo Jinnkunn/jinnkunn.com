@@ -555,6 +555,14 @@ function legacyInlineHtmlToMarkdown(
   input: string,
   options: { preserveHardBreaks?: boolean } = {},
 ): string {
+  return trimMarkdown(convertLegacyInlineHtml(input, options));
+}
+
+// Not trimmed: a space at the edge of a mark separates it from the next word.
+function convertLegacyInlineHtml(
+  input: string,
+  options: { preserveHardBreaks?: boolean } = {},
+): string {
   let text = normalizeInlineBoundaryWhitespace(input).replace(LEGACY_HEADING_ANCHOR_RE, "");
   text = text.replace(/<br\s*\/?>/gi, "\n");
   text = text.replace(/<span\b([^>]*)\/>/gi, "");
@@ -567,7 +575,7 @@ function legacyInlineHtmlToMarkdown(
     const directLinkIcon = /\bdata-link-icon\s*=\s*["']([^"']+)["']/i.exec(rawAttrs)?.[1] ?? "";
     const bg = notionColorFromClassName(className, "bg");
     const fg = notionColorFromClassName(className, "color");
-    const body = legacyInlineHtmlToMarkdown(inner);
+    const body = convertLegacyInlineHtml(inner);
     if (directLinkStyle) {
       const iconAttr = directLinkIcon ? ` data-link-icon="${directLinkIcon}"` : "";
       return `<span data-link-style="icon"${iconAttr}>${body}</span>`;
@@ -582,17 +590,17 @@ function legacyInlineHtmlToMarkdown(
   text = text.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (_match, rawAttrs: string, inner: string) => {
     const attrs = parseAttrs(rawAttrs);
     const href = attrs.href || "";
-    const label = legacyInlineHtmlToMarkdown(inner);
+    const label = convertLegacyInlineHtml(inner);
     return href ? `[${label}](${href})` : label;
   });
   text = text.replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, (_match, inner: string) => {
-    return wrapMarkdownBoundary(legacyInlineHtmlToMarkdown(inner), "**");
+    return wrapMarkdownBoundary(convertLegacyInlineHtml(inner), "**");
   });
   text = text.replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, (_match, inner: string) => {
-    return wrapMarkdownBoundary(legacyInlineHtmlToMarkdown(inner), "*");
+    return wrapMarkdownBoundary(convertLegacyInlineHtml(inner), "*");
   });
   text = text.replace(/<u\b[^>]*>([\s\S]*?)<\/u>/gi, (_match, inner: string) => {
-    return `<u>${legacyInlineHtmlToMarkdown(inner)}</u>`;
+    return `<u>${convertLegacyInlineHtml(inner)}</u>`;
   });
   text = text.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_match, inner: string) => {
     return `\`${decodeHtmlEntities(inner)}\``;
@@ -612,10 +620,10 @@ function legacyInlineHtmlToMarkdown(
   });
   const decoded = decodeHtmlEntities(text);
   if (options.preserveHardBreaks) {
-    return trimMarkdown(decoded.replace(/\n[ \t]*/g, "\n"));
+    return decoded.replace(/\n[ \t]*/g, "\n");
   }
   // Trim spaces/tabs around line breaks in one pass instead of two.
-  return trimMarkdown(decoded.replace(/[ \t]*\n[ \t]*/g, "\n"));
+  return decoded.replace(/[ \t]*\n[ \t]*/g, "\n");
 }
 
 function parseLegacyHeading(paragraph: string): MdxBlock | null {
