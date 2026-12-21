@@ -106,9 +106,20 @@ function findProtectedByPageHierarchy(pageId, rules, parentByPageId) {
   return null;
 }
 
-export function pickStaticProtectedRule(pathname, policy) {
+// Next.js decodes a path before it chooses the page, so rules apply to the
+// decoded path too. A malformed escape never reaches a page; keep it as is.
+function decodePathname(pathname) {
+  try {
+    return decodeURIComponent(String(pathname || ""));
+  } catch {
+    return pathname;
+  }
+}
+
+export function pickStaticProtectedRule(rawPathname, policy) {
   const normalized = normalizeStaticProtectionPolicy(policy);
   if (normalized.rules.length === 0) return null;
+  const pathname = decodePathname(rawPathname);
   const pageId = lookupPageIdForPath(pathname, normalized.routesMap);
   const byPage = pageId
     ? findProtectedByPageHierarchy(pageId, normalized.rules, normalized.parentByPageId)

@@ -291,6 +291,12 @@ async function main() {
     const prompt = new URL(challenge.headers.get("location"));
     assert.equal(prompt.pathname, "/auth");
     assert.equal(prompt.searchParams.get("next"), returnPath);
+    const encodedGuidePath = guidePath.replace("/f", "/%66");
+    for (const address of [encodedGuidePath, `/pages${guidePath}`, `/pages${encodedGuidePath}`]) {
+      const response = await request(address);
+      assert.equal(response.status, 302, address);
+      assert.equal(new URL(response.headers.get("location")).pathname, "/auth", address);
+    }
     const promptResponse = await request(`${prompt.pathname}${prompt.search}`);
     assert.equal(promptResponse.status, 200);
     const promptHtml = await promptResponse.text();

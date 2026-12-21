@@ -12,6 +12,34 @@ import {
   normalizePathname,
   resolveNotionIdPathRedirect,
 } from "../../lib/routes/strategy.mjs";
+import * as moduleEntry from "../../lib/routes/strategy.mjs";
+import * as typedEntry from "../../lib/routes/strategy.ts";
+
+// The app bundles strategy.mjs for "@/lib/routes/strategy" while the Worker entry
+// imports strategy.ts, so a difference would give one page two access decisions.
+test("both strategy entries decide every address the same way", () => {
+  assert.deepEqual(Object.keys(moduleEntry).sort(), Object.keys(typedEntry).sort());
+  const id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const child = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+  const paths = ["/", "", "/guide", "/guide/", "/guide/part", "/guidebook", "/pages/guide", "/pages/guide/part", "/pages", "/pages/",
+    "/pages/pages/guide", "/list", "/list/post", "/blog", "/blog/post", "/blog/list/post", "/pages/blog/post", "/notes/a", "/pages/notes/a", `/${id}`];
+  const rulePaths = ["/", "/guide", "/guide/part", "/pages/guide", "/pages/pages/guide", "/blog/post", "/notes"];
+  const rules = rulePaths.flatMap((path) => ["exact", "prefix"].map((mode) => ({ id: `${mode} ${path}`, path, mode, token: "t" })));
+  const byPage = [{ id: "page", key: "pageId", pageId: id, path: "/unused", mode: "prefix", token: "t" }];
+  const routesMap = { "/guide": id, "/blog/list/post": child, "/notes/a": child };
+  const parents = { [id]: "", [child]: id };
+  for (const path of paths) {
+    for (const name of ["normalizePathname", "canonicalizePublicRoute", "blogSourceRouteForPublicPath"]) {
+      assert.equal(moduleEntry[name](path), typedEntry[name](path), `${name} ${path}`);
+    }
+    assert.equal(moduleEntry.lookupPageIdForPath(path, routesMap), typedEntry.lookupPageIdForPath(path, routesMap), `page id ${path}`);
+    assert.equal(moduleEntry.resolveNotionIdPathRedirect(path, { [id]: "/guide" }), typedEntry.resolveNotionIdPathRedirect(path, { [id]: "/guide" }), `redirect ${path}`);
+    for (const set of [...rules.map((rule) => [rule]), rules, byPage, [...byPage, ...rules]]) {
+      assert.equal(moduleEntry.findProtectedMatch(path, set)?.id, typedEntry.findProtectedMatch(path, set)?.id, `match ${path}`);
+      assert.equal(moduleEntry.pickProtectedRule(path, set, routesMap, parents)?.id, typedEntry.pickProtectedRule(path, set, routesMap, parents)?.id, `rule ${path}`);
+    }
+  }
+});
 
 test("normalizePathname()", () => {
   assert.equal(normalizePathname(""), "/");
@@ -54,6 +82,13 @@ test("findProtectedMatch(): exact protects subtree", () => {
   assert.equal(findProtectedMatch("/teaching", rules)?.id, "1");
   assert.equal(findProtectedMatch("/teaching/archive", rules)?.id, "1");
   assert.equal(findProtectedMatch("/other", rules), null);
+});
+
+test("findProtectedMatch(): covers a page's /pages address", () => {
+  const rules = [{ id: "1", path: "/teaching/archive", mode: "prefix", token: "x" }];
+  assert.equal(findProtectedMatch("/pages/teaching/archive", rules)?.id, "1");
+  assert.equal(findProtectedMatch("/pages/teaching/archive/2024", rules)?.id, "1");
+  assert.equal(findProtectedMatch("/pages/teaching", rules), null);
 });
 
 test("findProtectedByPageHierarchy(): returns nearest protected ancestor", () => {

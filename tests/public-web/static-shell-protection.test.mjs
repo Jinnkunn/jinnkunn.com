@@ -100,8 +100,25 @@ test("static shell protection allows password rule only with the HMAC cookie", a
   );
 });
 
+test("static shell protection matches a page under either address, encoded or not", () => {
+  const addresses = [
+    ["/teaching/archive/2024-25-fall/csci3141", "path-rule"],
+    ["/private-page", "page-rule"],
+  ];
+  for (const [address, id] of addresses) {
+    const encoded = `/%${address.charCodeAt(1).toString(16)}${address.slice(2)}`;
+    for (const path of [address, encoded, `/pages${address}`, `/pages${encoded}`, `/%70ages${address}`]) {
+      assert.equal(pickStaticProtectedRule(path, POLICY)?.id, id, path);
+    }
+  }
+  const unicode = { rules: [{ id: "u", path: "/\u7b14\u8bb0", mode: "prefix", auth: "password", token: "t" }] };
+  assert.equal(pickStaticProtectedRule(encodeURI("/\u7b14\u8bb0/a"), unicode)?.id, "u");
+});
+
 test("static shell protection does not match unrelated routes", () => {
   assert.equal(pickStaticProtectedRule("/teaching/archive", POLICY), null);
+  assert.equal(pickStaticProtectedRule("/pages/teaching/archive", POLICY), null);
+  assert.equal(pickStaticProtectedRule("/teaching/%E0%A4%A", POLICY), null);
 });
 
 // Releases run this against the content they are about to ship. Git holds neither
