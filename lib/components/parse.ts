@@ -149,13 +149,17 @@ export function parsePublicationsEntries(
   return readPublicationsDocument(source).entries;
 }
 
-export function publicationsDisplayedOnPage(body: string, component: string): IdentifiedPublication[] {
-  const inline = parsePublicationsEntries(body);
+/** The papers `<PublicationsBlock />` puts on a page, capped by its `limit`. */
+export function publicationsInBlock(body: string, component: string): IdentifiedPublication[] {
   const block = /^\s*<PublicationsBlock(?:\s+limit=\{(\d+)\})?\s*\/>\s*$/m.exec(body);
-  if (!block) return inline;
+  if (!block) return [];
   const entries = parsePublicationsEntries(component);
   const limit = Number(block[1] || 0);
-  return [...inline, ...(limit > 0 ? entries.slice(0, limit) : entries)];
+  return limit > 0 ? entries.slice(0, limit) : entries;
+}
+
+export function publicationsDisplayedOnPage(body: string, component: string): IdentifiedPublication[] {
+  return [...parsePublicationsEntries(body), ...publicationsInBlock(body, component)];
 }
 
 export function parseWorksEntries(source: string): WorksComponentEntry[] {

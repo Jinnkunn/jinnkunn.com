@@ -9,7 +9,13 @@ import { buildContentIndexes, extractSearchFieldsFromMdx } from "../../scripts/b
 import { parseComponentEntries } from "../../lib/components/parse.ts";
 import { parsePageFile } from "../../lib/pages/meta.ts";
 import { parsePostFile } from "../../lib/posts/meta.ts";
+import { buildSearchResponse } from "../../lib/search/api-service.ts";
 import { SITE_COMPONENT_DEFINITIONS } from "../../lib/site-admin/component-registry.ts";
+import {
+  legacyPublicationsSource,
+  readPublicationsDocument,
+  writePublicationsDocument,
+} from "../../packages/content-core/src/publications.ts";
 
 const REPO_ROOT = path.resolve(fileURLToPath(import.meta.url), "../../..");
 
@@ -229,6 +235,17 @@ function longestPlainRun(mdx) {
   return runs.reduce((longest, run) => (run.length > longest.length ? run : longest), "");
 }
 
+function assertIndexesEntries(item, needles) {
+  const indexed = [...(item.headings ?? []), item.text].join("\n");
+  const missing = needles.filter((needle) => !indexed.includes(needle));
+  assert.ok(missing.length < needles.length, `${item.routePath} indexes none of its entries`);
+  // Index text is cut at 2200 characters; only then may later entries be absent.
+  assert.ok(
+    missing.length === 0 || item.text.length > 2000,
+    `${item.routePath} body text (${item.text.length} characters) is missing "${missing[0]}"`,
+  );
+}
+
 test("content index: pages index the components they embed", () => {
   const { searchIndex } = buildContentIndexes(REPO_ROOT);
   const byRoute = new Map(searchIndex.map((item) => [item.routePath, item]));
@@ -249,16 +266,73 @@ test("content index: pages index the components they embed", () => {
     const source = fs.readFileSync(path.join(REPO_ROOT, "content", "components", `${name}.mdx`), "utf8");
     const needles = parseComponentEntries(name, source).entries.flatMap(shownText).map(longestPlainRun).filter(Boolean);
     assert.ok(needles.length > 0, `content/components/${name}.mdx has no entry text`);
-
-    const indexed = [...(item.headings ?? []), item.text].join("\n");
-    const missing = needles.filter((needle) => !indexed.includes(needle));
-    assert.ok(missing.length < needles.length, `/${name} indexes none of its entries`);
-    // Index text is cut at 2200 characters; only then may later entries be absent.
-    assert.ok(
-      missing.length === 0 || item.text.length > 2000,
-      `/${name} body text (${item.text.length} characters) is missing "${missing[0]}"`,
-    );
+    assertIndexesEntries(item, needles);
   }
+});
+
+/** Indexes a throwaway tree of `content/` files, given by relative path. */
+function indexFixture(t, files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "content-index-fixture-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [rel, body] of Object.entries(files)) {
+    const file = path.join(root, "content", rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+  }
+  return new Map(buildContentIndexes(root).searchIndex.map((item) => [item.routePath, item]));
+}
+
+test("content index: /publications indexes its papers, not the JSON that stores them", (t) => {
+  // The site stores its papers as JSON, while the copy in git may still use the
+  // older markup. Both have to index the current papers the same way.
+  const source = fs.readFileSync(path.join(REPO_ROOT, "content/components/publications.mdx"), "utf8");
+  const json = writePublicationsDocument(source);
+  const doc = readPublicationsDocument(json);
+  const [item, fromMarkup] = [json, legacyPublicationsSource(doc)].map((component) =>
+    indexFixture(t, {
+      "pages/publications.mdx": "---\ntitle: Publications\n---\n\n<PublicationsBlock />\n",
+      "components/publications.mdx": component,
+    }).get("/publications"));
+
+  assert.doesNotMatch(item.text, /authorsRich|entryId|isSelf|arxivUrl|doiUrl|externalUrls|frontmatter/);
+  assertIndexesEntries(item, doc.entries.map(({ title }) => title.trim()));
+  assert.deepEqual(item, fromMarkup);
+});
+
+test("content index: embedded papers read as on the page and make clean excerpts", (t) => {
+  const papers = [
+    {
+      title: "Does It Scale?",
+      year: "2026",
+      labels: ["conference", "arXiv.org"],
+      url: "https://example.com/scale",
+      authorsRich: [{ name: "A. Smith", isSelf: false }, { name: "J. Chen", isSelf: true }],
+      venues: [
+        { type: "conference", text: "Proceedings of TestConf 2026. doi: 10.1000/example" },
+        { type: "arXiv.org", text: "Available at: https://arxiv.org/abs/2601.00001" },
+      ],
+    },
+    // Older entries have a single venue and a plain list of authors.
+    { title: "An Earlier Study", year: "2023 and Before", venue: "Journal of Tests", authors: ["B. Doe"] },
+  ];
+  const index = indexFixture(t, {
+    "pages/publications.mdx": "---\ntitle: Publications\n---\n\n<PublicationsBlock />\n",
+    "pages/about.mdx": "---\ntitle: About\n---\n\nRecent work:\n\n<PublicationsBlock limit={1} />\n",
+    "components/publications.mdx": writePublicationsDocument(
+      papers.map((paper) => `<PublicationsEntry data='${JSON.stringify(paper)}' />`).join("\n"),
+    ),
+  });
+
+  const first = "2026 · Does It Scale? Proceedings of TestConf 2026. arXiv preprint. A. Smith, J. Chen.";
+  const second = "2023 and Before · An Earlier Study. Journal of Tests. B. Doe.";
+  assert.equal(index.get("/publications").text, `${first}\n${second}`);
+  assert.equal(index.get("/about").text, `Recent work:\n${first}`);
+
+  const excerpt = (q) => buildSearchResponse({
+    q, type: "all", offset: 0, limit: 20, scope: "", index: [...index.values()], manifest: [],
+  }).items.find(({ routePath }) => routePath === "/publications").snippet;
+  assert.equal(excerpt("journal"), "… Journal of Tests. …");
+  assert.equal(excerpt("earlier"), "… 2023 and Before · An Earlier Study. …");
 });
 
 test("content index: every registered embed tag resolves to its component source", () => {
