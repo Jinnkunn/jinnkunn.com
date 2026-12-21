@@ -1,6 +1,8 @@
 import type { SiteConfig } from "@/lib/site-config";
 import type { PublicationStructuredEntry } from "@/lib/seo/publications-items";
 
+import { publicationAuthors, publicationCitation } from "../shared/publication-citation.ts";
+import { publicationLinks } from "../shared/publication-links.ts";
 import { canonicalAbsolute, detectSiteOrigin, getMetadataBase, resolvePageImage, type ArticleImages } from "./metadata.ts";
 
 type JsonLdObject = Record<string, unknown>;
@@ -166,6 +168,14 @@ export function buildBlogPostStructuredData(
   return [person, website, article, crumbs];
 }
 
+/** Everyone the page lists, in the same order. The owner is a reference to
+ * their Person node, and stands in when an entry names no authors. */
+function articleAuthors(entry: PublicationStructuredEntry, personId: string) {
+  const authors = publicationAuthors(entry);
+  if (authors.length === 0) return { "@id": personId };
+  return authors.map(({ name, isSelf }) => (isSelf ? { "@id": personId } : { "@type": "Person", name }));
+}
+
 export function buildPublicationsStructuredData(
   cfg: SiteConfig,
   input: { title: string; description: string; items?: PublicationStructuredEntry[] },
@@ -230,19 +240,13 @@ export function buildPublicationsStructuredData(
             ),
           )
         : [];
-      const authors = Array.isArray(item.authors)
-        ? item.authors.map((name) => String(name || "").trim()).filter(Boolean).slice(0, 24)
-        : [];
       const venue = String(item.venue || "").trim();
       const article: JsonLdObject = {
         "@type": "ScholarlyArticle",
         "@id": `${pageId}#item-${index + 1}`,
         headline: item.title,
         name: item.title,
-        author:
-          authors.length > 0
-            ? authors.map((name) => ({ "@type": "Person", name }))
-            : { "@id": ids.personId },
+        author: articleAuthors(item, ids.personId),
         isPartOf: { "@id": pageId },
       };
       if (externalUrl) {
@@ -274,4 +278,38 @@ export function buildPublicationsStructuredData(
   };
 
   return [person, website, page, itemList, crumbs];
+}
+
+/** For the page of a single paper, such as /publications/<slug>. */
+export function buildPublicationPageStructuredData(
+  cfg: SiteConfig,
+  input: { pathname: string; description?: string | null; publication: PublicationStructuredEntry },
+  profile?: PersonProfile,
+): JsonLdObject[] {
+  const ids = baseIds();
+  const pageId = canonicalAbsolute(input.pathname);
+  const { title, year, doi } = publicationCitation(input.publication);
+  const sameAs = publicationLinks(input.publication)
+    .filter(({ label }) => label !== "Code")
+    .map(({ href }) => href);
+  const article: JsonLdObject = {
+    "@context": "https://schema.org",
+    "@type": "ScholarlyArticle",
+    "@id": pageId,
+    url: pageId,
+    headline: title,
+    name: title,
+    ...(input.description ? { description: input.description } : {}),
+    author: articleAuthors(input.publication, ids.personId),
+    mainEntityOfPage: { "@type": "WebPage", "@id": pageId },
+    ...(year ? { datePublished: `${year}-01-01` } : {}),
+    ...(doi ? { identifier: `https://doi.org/${doi}` } : {}),
+    ...(sameAs.length > 0 ? { sameAs } : {}),
+  };
+  const crumbs = buildBreadcrumbStructuredData([
+    { name: "Home", pathname: "/" },
+    { name: "Publications", pathname: "/publications" },
+    { name: title, pathname: input.pathname },
+  ]);
+  return [buildPersonStructuredData(cfg, profile), buildWebsiteStructuredData(cfg), article, crumbs];
 }

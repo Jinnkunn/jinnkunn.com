@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import type { PublicationAuthor } from "@/lib/seo/publications-items";
+import { publicationAuthors } from "@/lib/shared/publication-citation";
 import { publicationAnchorId, type IdentifiedPublication } from "@/lib/shared/publication-identity";
 
 import { publicationListMetadata } from "./labels";
@@ -54,8 +55,7 @@ function AuthorsLine({ authors }: { authors: PublicationAuthor[] }) {
 }
 
 export function PublicationRow({ entry }: { entry: IdentifiedPublication }) {
-  const authors =
-    entry.authorsRich ?? (entry.authors ?? []).map((name) => ({ name, isSelf: false }));
+  const authors = publicationAuthors(entry);
   const { typeLabels, venueLines } = publicationListMetadata(entry);
   const highlights = entry.highlights ?? [];
   const hasMetadata = typeLabels.length > 0 || highlights.length > 0;

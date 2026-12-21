@@ -243,6 +243,12 @@ async function main() {
       assert.equal(await authors.getByRole("link").count(), 0);
       assert.deepEqual(await row.locator(".pub-type-tag").allTextContents(), ["Journal"]);
       assert.deepEqual(await row.getByRole("group", { name: "Publication resources" }).getByRole("link").allTextContents(), ["DOI", "arXiv"]);
+      const cite = row.getByRole("button", { name: `Copy BibTeX for ${paperTitle}`, exact: true });
+      await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copiedText = text; }; });
+      await cite.click();
+      await row.getByText("BibTeX copied to clipboard", { exact: true }).waitFor({ state: "attached" });
+      assert.match(await page.evaluate(() => window.copiedText), /^@article\{spadon2024maritime,\n[\s\S]*doi = \{10\.1016\/j\.softx\.2024\.101952\}[\s\S]*\n\}$/);
+      assert.equal(await authors.isVisible(), true, "Copying a citation does not fold the authors away");
       assert.equal(await row.evaluate((element) => {
         const badges = element.querySelector(".pub-meta-line")?.getBoundingClientRect();
         const venue = element.querySelector(".pub-venue-line")?.getBoundingClientRect();
@@ -350,6 +356,13 @@ async function main() {
       await checkCalendarInViewport(viewport);
       await page.goto(origin);
     }
+    const withoutScripts = await browser.newContext({ javaScriptEnabled: false });
+    await withoutScripts.route((url) => url.origin !== origin, (route) => route.abort("blockedbyclient"));
+    const plain = await withoutScripts.newPage();
+    await plain.goto(`${origin}/publications`);
+    assert.ok(await plain.locator("button[data-bibtex]").count() > 0);
+    assert.equal(await plain.locator("button[data-bibtex]").filter({ visible: true }).count(), 0, "No BibTeX button is shown that JavaScript would have to handle");
+    await withoutScripts.close();
     const narrowViewport = { width: 320, height: 740 };
     await checkCalendarInViewport(narrowViewport);
     const missing = await page.goto(`${origin}/qa-page-that-does-not-exist-291837`);
@@ -359,7 +372,7 @@ async function main() {
     await page.waitForURL(`${origin}/`);
     assert.deepEqual(errors, []);
     assert.deepEqual(warnings.filter((message) => !/ERR_BLOCKED_BY_CLIENT|status of (503|404)/.test(message)), []);
-    console.log("[public-acceptance] PASS: desktop/mobile bilingual search, paper links and keyboard disclosure, BIO reading, Teaching terms, blog series, calendar occurrences, retry, More dismissal, 404 recovery, zero writes");
+    console.log("[public-acceptance] PASS: desktop/mobile bilingual search, paper links, BibTeX and keyboard disclosure, BIO reading, Teaching terms, blog series, calendar occurrences, retry, More dismissal, 404 recovery, zero writes");
   } catch (error) {
     console.error({ errors, warnings });
     console.error(server.getLogs());

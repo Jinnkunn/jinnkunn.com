@@ -1,11 +1,7 @@
 import "server-only";
 
 import { ClassicLink } from "@/components/classic/classic-link";
-import { publicationsDisplayedOnPage } from "@/lib/components/parse";
-import { readComponentSource } from "@/lib/components/source";
-import { readPage } from "@/lib/pages/store";
-import { getProtectedRoutes } from "@/lib/protected-routes";
-import { findProtectedMatch } from "@/lib/routes/strategy";
+import { loadPublicPublications } from "@/lib/publications/public-entries";
 import { publicationAnchorId } from "@/lib/shared/publication-identity";
 import { publicationLinks } from "@/lib/shared/publication-links";
 
@@ -16,10 +12,7 @@ const TOPICS = [
 ];
 
 export async function BioResearchReading() {
-  if (findProtectedMatch("/publications", getProtectedRoutes())) return null;
-  const [page, component] = await Promise.all([readPage("publications"), readComponentSource("publications")]);
-  if (!page || page.entry.draft) return null;
-  const entries = publicationsDisplayedOnPage(page.source, component);
+  const entries = await loadPublicPublications();
   const rows = TOPICS.flatMap(({ label, resource }) => {
     const entry = entries.find((entry) => publicationLinks(entry).some(({ href }) => {
       const url = new URL(href);
