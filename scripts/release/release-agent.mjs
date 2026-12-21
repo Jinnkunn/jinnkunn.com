@@ -10,6 +10,7 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
+import { linkReleasePackages, packageCacheRoot } from "../_lib/release-packages.mjs";
 import { releaseRefusal } from "../../lib/shared/release-refusal.mjs";
 
 const ROOT = process.cwd();
@@ -64,6 +65,8 @@ export function releasePhaseForOutput(action, line) {
   if (!CONTENT_PUBLISH_ACTIONS.has(String(action || ""))) return "";
   const message = String(line || "").toLowerCase();
   if (!message.includes("[publish-content]")) return "";
+  // These lines can quote npm, so they are matched before the words below.
+  if (message.includes("npm packages for ")) return "prepare-content";
   if (
     message.includes("verifying ") ||
     message.includes("checking ") || message.includes("frontend verified ")
@@ -388,67 +391,27 @@ function runRunnerGit({ args, onLine, repo, spawnSyncImpl }) {
   return output;
 }
 
-function readRunnerWorkspacePackages({ executionRepo, fsImpl }) {
-  const packagesRoot = path.join(executionRepo, "packages");
-  if (!fsImpl.existsSync(packagesRoot)) return [];
-
-  const packages = [];
-  for (const entry of fsImpl.readdirSync(packagesRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const packageRoot = path.join(packagesRoot, entry.name);
-    const manifestPath = path.join(packageRoot, "package.json");
-    if (!fsImpl.existsSync(manifestPath)) continue;
+/**
+ * Links the packages that the lockfiles of a job's clone ask for into it. They
+ * come from the package cache, which installs a missing set first. There is no
+ * fallback to other packages: a release built with old ones reports success and
+ * puts old frontend code back on the site.
+ */
+export async function prepareJobPackages({ action, cacheRoot, executionRepo, label, onLine }) {
+  // A content publish does not use the packages of Site Admin.
+  const directories = CONTENT_PUBLISH_ACTIONS.has(action) ? [""] : ["", path.join("apps", "workspace")];
+  for (const directory of directories) {
     try {
-      const manifest = JSON.parse(fsImpl.readFileSync(manifestPath, "utf8"));
-      const name = String(manifest?.name || "").trim();
-      if (!name.startsWith("@jinnkunn/")) continue;
-      packages.push({ name, packageRoot });
-    } catch {
-      // The build will report an invalid manifest with its normal package error.
+      await linkReleasePackages({
+        cacheRoot,
+        directory,
+        label,
+        log: (line) => onLine("status", line),
+        sourceRoot: executionRepo,
+      });
+    } catch (error) {
+      throw new Error(`Refused, nothing was changed: ${error.message}.`);
     }
-  }
-  return packages;
-}
-
-export function linkRunnerDependencies({ repo, executionRepo, fsImpl = fs }) {
-  const workspacePackages = readRunnerWorkspacePackages({ executionRepo, fsImpl });
-  const dependencyRoots = ["", path.join("apps", "workspace")];
-  let linkedRoot = false;
-
-  for (const relativeRoot of dependencyRoots) {
-    const sourceNodeModules = path.join(repo, relativeRoot, "node_modules");
-    if (!fsImpl.existsSync(sourceNodeModules)) continue;
-    const targetNodeModules = path.join(executionRepo, relativeRoot, "node_modules");
-    fsImpl.mkdirSync(targetNodeModules, { recursive: true });
-
-    for (const entry of fsImpl.readdirSync(sourceNodeModules, { withFileTypes: true })) {
-      // Workspace package links inside the persistent cache resolve back to
-      // that cache's checkout. Recreate this scope below against the exact
-      // source selected for the current job instead.
-      if (entry.name === "@jinnkunn") continue;
-      fsImpl.symlinkSync(
-        path.join(sourceNodeModules, entry.name),
-        path.join(targetNodeModules, entry.name),
-        entry.isDirectory() || entry.isSymbolicLink() ? "dir" : "file",
-      );
-    }
-
-    if (workspacePackages.length > 0) {
-      const scopeRoot = path.join(targetNodeModules, "@jinnkunn");
-      fsImpl.mkdirSync(scopeRoot, { recursive: true });
-      for (const workspacePackage of workspacePackages) {
-        fsImpl.symlinkSync(
-          workspacePackage.packageRoot,
-          path.join(scopeRoot, workspacePackage.name.slice("@jinnkunn/".length)),
-          "dir",
-        );
-      }
-    }
-    if (!relativeRoot) linkedRoot = true;
-  }
-
-  if (!linkedRoot) {
-    throw new Error("Release runner dependencies are missing; node_modules was not found.");
   }
 }
 
@@ -458,7 +421,6 @@ export function syncRepo({
   onLine,
   spawnSyncImpl = spawnSync,
   fsImpl = fs,
-  linkDependenciesImpl = linkRunnerDependencies,
 }) {
   // The long-lived clone is an object/dependency cache, not an execution
   // worktree. Content builds can materialize D1 files and generated indexes;
@@ -510,7 +472,6 @@ export function syncRepo({
       spawnSyncImpl,
     });
 
-    linkDependenciesImpl({ repo, executionRepo, fsImpl });
     onLine("status", `Release runner source: main ${canonicalSha.slice(0, 12)} (isolated)`);
   } catch (error) {
     fsImpl.rmSync(executionRepo, { force: true, recursive: true });
@@ -519,13 +480,14 @@ export function syncRepo({
 
   return {
     repo: executionRepo,
+    sha: canonicalSha,
     cleanup() {
       fsImpl.rmSync(executionRepo, { force: true, recursive: true });
     },
   };
 }
 
-export function runCommand({ action, repo, dryRun, onLine, abortStatus, reviewSnapshotSha, reviewBaselineSha, reviewScope, spawnImpl = spawn }) {
+export function runCommand({ action, repo, packageCache, dryRun, onLine, abortStatus, reviewSnapshotSha, reviewBaselineSha, reviewScope, spawnImpl = spawn }) {
   const command = COMMANDS[action];
   if (!command) throw new Error(`Unsupported release action: ${action}`);
   if (dryRun) {
@@ -544,6 +506,8 @@ export function runCommand({ action, repo, dryRun, onLine, abortStatus, reviewSn
         CONTENT_PUBLICATION_EXPECT_SNAPSHOT: /^[a-f0-9]{64}$/.test(reviewSnapshotSha || "") ? reviewSnapshotSha : "",
         CONTENT_PUBLICATION_EXPECT_BASELINE: /^[a-f0-9]{64}$/.test(reviewBaselineSha || "") ? reviewBaselineSha : "",
         CONTENT_PUBLICATION_SCOPE: typeof reviewScope === "string" ? reviewScope : "all",
+        // A content publish may need another set of packages than its own clone.
+        RELEASE_PACKAGE_CACHE: packageCache,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -630,6 +594,7 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
     lastPhase = nextPhase;
     log.push({ phase: nextPhase, stream, message: redact(line) });
   };
+  const packageCache = packageCacheRoot(repo);
   let executionRepo = repo;
   let cleanupExecutionRepo = () => undefined;
   try {
@@ -642,6 +607,13 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
       });
       executionRepo = execution.repo;
       cleanupExecutionRepo = execution.cleanup;
+      await prepareJobPackages({
+        action,
+        cacheRoot: packageCache,
+        executionRepo,
+        label: `main ${execution.sha.slice(0, 12)}`,
+        onLine: pushLine("sync"),
+      });
     }
     const result = await runCommand({
       action,
@@ -649,6 +621,7 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
       reviewBaselineSha: job.request?.reviewBaselineSha,
       reviewScope: job.request?.reviewScope,
       repo: executionRepo,
+      packageCache,
       dryRun,
       abortStatus: () => jobAbortStatus(baseUrl, token, agentId, id),
       onLine: pushLine("running"),

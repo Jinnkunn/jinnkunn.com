@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,6 +24,7 @@ import {
   publicationSearchSnapshot,
   publicationSnapshot,
 } from "../../lib/shared/publication-snapshot.mjs";
+import { releaseRefusal } from "../../lib/shared/release-refusal.mjs";
 import { activeOverlayTable, STATIC_POLICY_PATH } from "../../lib/shared/static-release.ts";
 import { d1DatabaseIdForEnv } from "../../scripts/_lib/wrangler-d1.mjs";
 
@@ -60,6 +61,20 @@ const { file, sql } = JSON.parse(process.env.DURING_BUILD || "{}");
 if (sql) new DatabaseSync(file).exec(sql);
 `;
 
+// Stands in for `npm ci`, which would need the registry: takes the packages this
+// test runs with, or fails like npm does without a network.
+const FAKE_NPM = `#!/bin/sh
+if [ "$1" != ci ]; then PATH="\${PATH#*:}" exec npm "$@"; fi
+if [ -e "$HOME/offline" ]; then
+  echo "npm http fetch GET https://registry.npmjs.org/next attempt 3 failed with ENOTFOUND" >&2
+  echo "npm error code ENOTFOUND" >&2
+  exit 1
+fi
+mkdir node_modules
+ln -s "${path.resolve("node_modules")}"/* "${path.resolve("node_modules/.package-lock.json")}" node_modules/
+`;
+const lockfile = (next) => JSON.stringify({ packages: { "node_modules/next": { version: next } } });
+
 // Every run finds the last two in `.env`. They must never count.
 const DOT_ENV = `CLOUDFLARE_ACCOUNT_ID=test
 CLOUDFLARE_API_TOKEN=test
@@ -77,6 +92,7 @@ const execute = (file, args, options) =>
 
 let checkout;
 let codeSha;
+let nextVersion;
 
 before(async () => {
   // Resolved, because the script only runs when its own path matches argv.
@@ -86,11 +102,15 @@ before(async () => {
   }
   await cp("content/home.json", path.join(checkout, "content/home.json"));
   await symlink(path.resolve("node_modules"), path.join(checkout, "node_modules"));
+  nextVersion = JSON.parse(await readFile("node_modules/next/package.json", "utf8")).version;
+  await mkdir(path.join(checkout, ".cache/bin"), { recursive: true });
+  await writeFile(path.join(checkout, ".cache/bin/npm"), FAKE_NPM, { mode: 0o755 });
   for (const [name, text] of Object.entries({
     ".env": DOT_ENV,
     ".gitignore": "node_modules\n.env\n.cache\n",
     "fake-build.mjs": FAKE_BUILD,
     "package.json": '{ "scripts": { "build": "node fake-build.mjs" } }',
+    "package-lock.json": lockfile(nextVersion),
   })) {
     await writeFile(path.join(checkout, name), text);
   }
@@ -104,6 +124,9 @@ before(async () => {
   await git("add", "--all");
   await git("commit", "--quiet", "--message=code");
   codeSha = await git("rev-parse", "HEAD");
+  // main is ahead of the live code and already asks for other packages.
+  await writeFile(path.join(checkout, "package-lock.json"), lockfile("0.0.0"));
+  await git("commit", "--quiet", "--all", "--message=newer code");
 });
 
 after(() => rm(checkout, { recursive: true, force: true }));
@@ -196,7 +219,8 @@ async function setup(t, publishPath) {
     return sources;
   }
 
-  async function run({ args = [], confirmation, duringBuild, productionCode = codeSha } = {}) {
+  async function run({ args = [], confirmation, duringBuild, offline, productionCode = codeSha } = {}) {
+    if (offline) await writeFile(path.join(folder, "offline"), "");
     const worker = (env, code) => ({
       message: `source=${code} branch=main code=${code}${overlayKey(env) ? " overlay=versioned" : ""}`,
       versionId: WORKER_VERSIONS[env],
@@ -226,7 +250,8 @@ async function setup(t, publishPath) {
         env: {
           // npm logs to HOME, and the command refuses to run in a changed checkout.
           HOME: folder,
-          PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}`,
+          PATH: [path.join(checkout, ".cache/bin"), path.dirname(process.execPath), process.env.PATH].join(path.delimiter),
+          ...(offline ? { RELEASE_PACKAGE_CACHE: path.join(folder, "packages") } : {}),
           FAKE_CLOUDFLARE: JSON.stringify(cloudflare),
           DURING_BUILD: JSON.stringify({ file: databaseFile("production"), sql: duringBuild }),
           ...confirmation,
@@ -381,6 +406,37 @@ describe("publish:content:prod:from-staging", { concurrency: 4 }, () => {
       assert.deepEqual(await writes(), []);
     });
   }
+
+  test("versioned: builds the live code with the packages of its own lockfile", async (t) => {
+    const { publish, run, served } = await setup(t, "versioned");
+    publish("staging", { "pages/about.mdx": ["staging text", LATER] });
+    publish("production", { "pages/about.mdx": ["production text", EARLIER] });
+
+    const { status, stderr, stdout } = await run();
+
+    assert.equal(status, 0, stderr);
+    const packages = `[publish-content] npm packages for code ${codeSha.slice(0, 12)}: Next ${nextVersion} `;
+    assert.ok(stdout.includes(packages), stdout);
+    assert.equal(served()["pages/about.mdx"], mdx("staging text"));
+  });
+
+  test("versioned: refuses when those packages cannot be installed", async (t) => {
+    const { publish, run, served, writes } = await setup(t, "versioned");
+    publish("staging", { "pages/about.mdx": ["staging text", LATER] });
+    publish("production", { "pages/about.mdx": ["production text", EARLIER] });
+    const before = served();
+
+    const { status, stderr, stdout } = await run({ offline: true });
+
+    assert.equal(status, 1);
+    // What the release activity shows for the job.
+    assert.equal(
+      releaseRefusal(stdout + stderr),
+      `Refused, nothing was changed: could not install the npm packages for code ${codeSha.slice(0, 12)} (Next ${nextVersion}): the npm registry could not be reached (ENOTFOUND).`,
+    );
+    assert.deepEqual((await writes()).filter((line) => !line.includes("release_history")), []);
+    assert.deepEqual(served(), before);
+  });
 
   test("versioned: content published during the build is not replaced", async (t) => {
     const { activate, publish, run, served } = await setup(t, "versioned");

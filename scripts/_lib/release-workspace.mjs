@@ -39,7 +39,11 @@ function pruneStaleSnapshots(snapshotsRoot, now = Date.now()) {
   }
 }
 
-function prepareSnapshotDependencies(root, snapshotRoot, relative, copy) {
+/**
+ * Gives a source tree the packages installed in `<root>/<relative>/node_modules`,
+ * except for the local `@jinnkunn/*` packages: those come from the tree itself.
+ */
+export function prepareSnapshotDependencies(root, snapshotRoot, relative = "", copy = false) {
   const installed = path.join(root, relative, "node_modules");
   const target = path.join(snapshotRoot, relative, "node_modules");
   if (!fs.existsSync(installed) || !fs.existsSync(path.dirname(target)) || fs.existsSync(target)) return;

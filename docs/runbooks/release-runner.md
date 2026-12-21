@@ -73,9 +73,9 @@ node scripts/release/setup-runner.mjs --check   # verify only, change nothing
 The script renders and installs the agent + tunnel plists, bootstraps and
 kickstarts them, creates the log directory, verifies every required env key by
 name, and warns when system sleep is enabled. Rebuilding a dead machine is:
-clone the repo, `npm ci` (root and `apps/workspace`), recreate `.env` from
+clone the repo, `npm ci`, recreate `.env` from
 [runner-secrets.md](./runner-secrets.md), run `setup-runner.mjs`, then
-`npm run verify:release-runner`.
+`npm run verify:release-runner`. Jobs install [their own npm packages](#npm-packages).
 
 ## Run
 
@@ -142,14 +142,14 @@ git clone --shared --no-checkout <runner-repo> <execution-repo>
 git -C <execution-repo> switch -C main <origin-main-sha>
 ```
 
-The persistent clone is only an object and dependency cache. D1 materialization
-and generated build indexes stay inside the per-job clone, which is deleted
-after completion. This means a previous content build cannot dirty the next
-job's source, while every release guard still sees a clean canonical `main`.
-Third-party dependencies are linked from the persistent cache one package at a
-time; local `@jinnkunn/*` workspace packages are always linked back to the
-isolated clone so a newly fetched package export cannot resolve against stale
-source in the persistent checkout.
+The persistent clone only provides Git objects and the
+[package cache](#npm-packages). D1 materialization and generated build indexes
+stay inside the per-job clone, which is deleted after completion. This means a
+previous content build cannot dirty the next job's source, while every release
+guard still sees a clean canonical `main`. Third-party packages are linked from
+the cache; local `@jinnkunn/*` workspace packages are always linked back to the
+isolated clone, so a newly fetched package export cannot resolve against stale
+source.
 Use `npm run release:agent -- --no-sync` only for local dry-run debugging.
 
 ## Mac mini LaunchAgent
@@ -236,6 +236,41 @@ confirm the overwrite. If it is intended, run the command in a terminal; see
 for published content and
 [D1 Bindings](./d1-bindings.md#copying-saved-content-between-environments) for
 the Now draft.
+
+## npm Packages
+
+Every job builds with the packages that the `package-lock.json` of its source
+asks for. Nothing has to be installed by hand after a dependency upgrade.
+
+- **Which lockfile.** The per-job clone gets the packages for `main`. A content
+  publish builds the commit the live site runs, which can be older than `main`,
+  and that build gets the packages of that commit.
+- **Where they are.** In `.cache/release/packages/` of the persistent clone, one
+  folder per lockfile: `root-<hash>-node<version>` for the site, and
+  `workspace-<hash>-node<version>` for `apps/workspace`, which content publishes
+  do without. `<hash>` is the start of `shasum -a 256 package-lock.json`.
+- **If a set is missing or damaged.** The job installs it with `npm ci` in a new
+  folder, which gets its final name once it is complete. A set that a build may
+  be using never changes.
+- **If that fails,** for example without a network, the job is refused with the
+  reason and nothing is changed. It does not use other packages instead: such a
+  publish reports success, but puts older frontend code back on the site. Retry
+  the job once the cause is gone.
+- **What is kept.** The three sets of each kind that were used last, about 3.4 GB
+  at most. Jobs remove older sets and what an interrupted installation left
+  behind, and nothing else. The folder can be deleted while no job is running;
+  the next job installs what it needs.
+
+The job output names the version of Next.js and the set:
+
+```text
+npm packages for main 0123456789ab: Next 16.5.3 from the package cache, set root-0123456789abcdef-node25
+[publish-content] npm packages for code ba9876543210: Next 16.5.2 is not in the package cache yet, installing it
+```
+
+The `node_modules` of the persistent clone is only for commands you run there
+yourself, such as `npm run verify:release-runner`. A content publish that you
+start yourself, in any checkout, uses the same kind of cache in that checkout.
 
 ## Public Exposure
 
