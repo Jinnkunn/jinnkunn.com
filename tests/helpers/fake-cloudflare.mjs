@@ -18,9 +18,12 @@
 //              ("kill") or a request that never ends ("hang") would
 //   now        the time the command sees
 //   requestLog file that gets one line per request
+//   undeletable  path the command is not allowed to delete. Folder permissions
+//              would not do: they do not stop root, who runs the tests in CI
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 
@@ -35,11 +38,20 @@ const {
   now,
   requestLog,
   site,
+  undeletable,
   workers,
   writeLog,
 } = JSON.parse(process.env.FAKE_CLOUDFLARE);
 const connections = new Map();
 if (now) mock.timers.enable({ apis: ["Date"], now });
+if (undeletable) {
+  const { rm } = fs.promises;
+  mock.method(fs.promises, "rm", async (target, options) => {
+    if (target !== undeletable) return rm(target, options);
+    throw Object.assign(new Error(`EACCES: permission denied, rm '${target}'`), { code: "EACCES" });
+  });
+  syncBuiltinESMExports();
+}
 
 function connection(id) {
   if (!databases[id]) throw new Error(`Unknown D1 database in a test: ${id}`);

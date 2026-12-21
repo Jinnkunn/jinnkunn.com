@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -116,7 +116,7 @@ async function setup(t) {
     CREATE TABLE _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID;
   `);
 
-  const options = ({ bucket, events, now = START, worker } = {}) => ({
+  const options = ({ bucket, events, now = START, undeletable, worker } = {}) => ({
     env: {
       HOME: folder,
       NODE_OPTIONS: `--no-warnings --import=${pathToFileURL(path.resolve("tests/helpers/fake-cloudflare.mjs"))}`,
@@ -126,6 +126,7 @@ async function setup(t) {
         events,
         now,
         requestLog,
+        undeletable,
         workers: { "jinnkunn-site": { message: "code=abc overlay=versioned", versionId: WORKER_VERSION, ...worker } },
         writeLog,
       }),
@@ -436,14 +437,12 @@ describe("a clean-up that fails", () => {
   test("keeps the new backup and is tried again the next day", async (t) => {
     const site = await setup(t);
     const [oldest, ...newer] = await addOlderBackups(site);
-    const daily = (day) => site.backUp({ args: ["--if-due"], now: START + day * DAY });
+    const daily = (day, situation) => site.backUp({ args: ["--if-due"], now: START + day * DAY, ...situation });
 
-    await chmod(path.join(site.root, oldest, "content"), 0o500);
-    failed(await daily(0), /EACCES/);
+    failed(await daily(0, { undeletable: path.join(site.root, oldest, "content") }), /EACCES/);
     assert.equal((await site.status()).failedStage, "clean-up");
     passed(await site.drill(`--backup=${backupName(START)}`));
 
-    await chmod(path.join(site.root, oldest, "content"), 0o700);
     passed(await daily(1));
     assert.equal((await site.status()).failedStage, null);
     assert.deepEqual(await site.names(), [...newer, backupName(START)]);
