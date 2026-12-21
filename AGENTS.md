@@ -53,14 +53,17 @@ CLOUDFLARE_API_TOKEN="$CF_TOKEN" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT" npx wrangle
 - Account:
   - `Workers Scripts: Edit`
   - `D1: Edit` (content dumps, overlay publishes, release locks/history)
-  - `Workers R2 Storage: Edit` (verified staging artifact mirror; without it
-    the R2 upload/download degrades to a warning and promotion stays pinned
-    to the staging machine's local cache)
   - `Workers Tail: Read` (recommended)
   - `Access: Apps and Policies: Read` (verify:release-runner)
 - Zone:
   - `Zone: Read`
   - `Workers Routes: Edit` (if route binding is managed by deploy)
+
+The token needs no R2 permission. Deploying a Worker with an R2 binding
+[does not require one](https://developers.cloudflare.com/workers/authorization/workers/#bindings),
+and Site Admin uploads media through that binding (`SITE_ASSETS`), not with this
+token. Everything in the bucket `jinnkunn` is public at `cdn.jinkunchen.com`, so
+keep build output, exports, and backups out of it.
 
 ## Quick Verification After Deploy
 

@@ -74,7 +74,7 @@ test("release script uses an immutable snapshot for every full release", async (
   assert.match(script, /evaluateStagingDirtyGuard\(git\)/);
   assert.match(script, /gitRefContainsCommit\("origin\/main", sha\)/);
   assert.match(script, /current HEAD is not available on origin\/main/);
-  assert.doesNotMatch(script, /RELEASE_REUSE_STAGING_BUILD|restoreBuildArtifacts/);
+  assert.doesNotMatch(script, /RELEASE_REUSE_STAGING_BUILD|restoreBuildArtifacts|uploadBuildArtifact/);
   assert.match(script, /contentSnapshotSha/);
   assert.match(script, /hashReleaseContent/);
   assert.match(script, /content\/local\/site-config\.json/);

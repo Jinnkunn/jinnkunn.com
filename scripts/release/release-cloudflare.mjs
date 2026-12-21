@@ -24,10 +24,6 @@ import {
   formatHeldLock,
   recordRemoteReleaseHistory,
 } from "../_lib/release-control-plane.mjs";
-import {
-  artifactStoreDisabled,
-  uploadBuildArtifact,
-} from "../_lib/release-artifact-store.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
@@ -774,16 +770,13 @@ async function main() {
   await cleanup();
 
   // Keep a verified staging artifact for audit/inspection, not as a source of production content.
+  // It stays local: the only R2 bucket is the public media bucket.
   if (args.env === "staging") {
     const paths = packBuildArtifacts({ repoRoot: ROOT, artifactRoot: releaseRoot, sha: git.sha });
     if (paths.length === BUILD_CACHE_PATHS.length) {
-      const markerPayload = { paths, branch: git.branch, contentSnapshotSha, env: args.env };
-      writeMarker({ repoRoot: ROOT, bucket: BUILD_CACHE_BUCKET, sha: git.sha, payload: markerPayload });
+      writeMarker({ repoRoot: ROOT, bucket: BUILD_CACHE_BUCKET, sha: git.sha,
+        payload: { paths, branch: git.branch, contentSnapshotSha, env: args.env } });
       pruneBuildCache({ repoRoot: ROOT, keepSha: git.sha });
-      if (!artifactStoreDisabled()) uploadBuildArtifact({
-        root: ROOT, codeSha: git.sha, contentSha: contentSnapshotSha,
-        cacheDir: path.join(ROOT, ".cache", "release", BUILD_CACHE_BUCKET, git.sha), markerPayload,
-      });
     }
     if (expectedProductionVersionFromShell) {
       run("npm", ["run", "verify:cf:prod"], { cwd: releaseRoot,
