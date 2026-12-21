@@ -114,6 +114,11 @@ Cancel and retry are also available through the API
 - jobs that stay `running` without log or heartbeat updates for 45 minutes are
   marked `failed/stale` automatically when the queue is read or claimed.
 
+The runner uploads job output in batches while the command runs: lines that
+arrive during one upload go out together in the next. One log entry can
+therefore hold many lines, all of the same phase and stream, up to 8,000
+characters.
+
 One-shot drain:
 
 ```bash
