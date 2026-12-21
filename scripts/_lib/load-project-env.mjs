@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { CONFIRMATION_VARIABLES } from "./content-overwrite-guard.mjs";
+
 function unquote(value) {
   const trimmed = String(value || "").trim();
   if (
@@ -50,6 +52,8 @@ export function loadProjectEnv(options = {}) {
     }
     const pairs = parseEnvFile(source);
     for (const [key, value] of pairs.entries()) {
+      // Also keeps them from reaching the commands a release script starts.
+      if (CONFIRMATION_VARIABLES.has(key)) continue;
       if (!override && Object.prototype.hasOwnProperty.call(process.env, key)) {
         continue;
       }

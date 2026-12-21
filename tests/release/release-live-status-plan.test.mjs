@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   buildContentPreview,
+  buildNowPreview,
   deriveLiveReleasePlan,
 } from "../../scripts/_lib/release-live-status.mjs";
 
@@ -132,6 +133,23 @@ test("release live status: Now-only change publishes one D1 row to production", 
 
   assert.equal(plan.kind, "publish-now-production-from-staging");
   assert.equal(plan.script, "publish:now:prod:from-staging");
+});
+
+test("release live status: copying Now is suggested only when staging's is newer", () => {
+  const saved = (sha, updatedAt) => ({ ok: true, exists: true, sha, updatedAt });
+  const missing = { ok: true, exists: false, sha: "", updatedAt: 0 };
+  const action = (staging, production) =>
+    buildNowPreview({ staging, production }).productionAction;
+
+  assert.equal(action(saved(NOW_SHA, 2_000), saved(OLD_NOW_SHA, 1_000)), "copy-staging-now");
+  assert.equal(action(saved(OLD_NOW_SHA, 1_000), saved(NOW_SHA, 2_000)), "noop");
+  // Equal or missing save times do not show which one is newer.
+  assert.equal(action(saved(NOW_SHA, 1_000), saved(OLD_NOW_SHA, 1_000)), "noop");
+  assert.equal(action(saved(NOW_SHA, 0), saved(OLD_NOW_SHA, 0)), "noop");
+
+  assert.equal(action(saved(NOW_SHA, 1_000), missing), "copy-staging-now");
+  assert.equal(action(missing, saved(NOW_SHA, 1_000)), "noop");
+  assert.equal(action({ ok: false, exists: false }, saved(NOW_SHA, 1_000)), "unknown");
 });
 
 test("release live status: staging target still publishes Draft when overlay is stale", () => {

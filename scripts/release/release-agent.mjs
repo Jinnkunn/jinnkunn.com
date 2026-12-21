@@ -10,6 +10,7 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
+import { releaseRefusal } from "../../lib/shared/release-refusal.mjs";
 
 const ROOT = process.cwd();
 
@@ -552,6 +553,13 @@ export function runCommand({ action, repo, dryRun, onLine, abortStatus, reviewSn
   });
 }
 
+/** What the release activity shows for a finished command; "" when it worked. */
+export function jobError({ aborted, code, tail }) {
+  if (aborted) return `Release job was already ${aborted}; the runner stopped the command.`;
+  if (code === 0) return "";
+  return releaseRefusal(tail.join("\n")) || `Command exited with status ${code}.`;
+}
+
 async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
   const id = String(job.id || "");
   const action = String(job.action || "");
@@ -609,11 +617,7 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
     const ok = result.code === 0;
     await complete(baseUrl, token, agentId, id, {
       status: result.aborted || (ok ? "succeeded" : "failed"),
-      error: result.aborted
-        ? `Release job was already ${result.aborted}; the runner stopped the command.`
-        : ok
-          ? ""
-          : `Command exited with status ${result.code}.`,
+      error: redact(jobError(result)),
       result: {
         action,
         command: `npm ${command.args.join(" ")}`,

@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { ACCESS_RULES_PATH, assertGitCopyCanPublish, assertNoAccessRulesInTree } from "../_lib/content-git-export.mjs";
+import { readConfirmation } from "../_lib/content-overwrite-guard.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
 import { readActiveDeployment } from "../_lib/cloudflare-api.mjs";
 import { prepareImmutableReleaseSnapshot, removeImmutableReleaseSnapshot } from "../_lib/release-workspace.mjs";
@@ -18,6 +19,7 @@ import { activeOverlayTable, PRIVATE_PASSWORD_SHELL_PREFIX, STATIC_POLICY_PATH, 
 import { listPasswordShellFiles } from "../build/export-static-shell-assets.mjs";
 import { activateVerifiedOverlay, prepareOverlayGeneration, readOverlayPointer, switchOverlayPointer, validateOverlayCandidate } from "../_lib/versioned-overlay.mjs";
 import { materializePublicationSnapshot, readPublicationSnapshot, validatePublishedSnapshot } from "../_lib/publication-snapshot-files.mjs";
+import { differingPaths, evaluatePublishedCopy, planPublishedCopy, publishedCopyLines } from "../_lib/published-content-guard.mjs";
 import { assertPublicationReady } from "../../lib/shared/publication-validation.ts";
 import { ALL_PUBLICATION_SCOPE, publicationCandidate } from "../../lib/shared/publication-scope.ts";
 import { assertPublicationSnapshot, PUBLICATION_BASELINE_PATH, publicationSearchSnapshot, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
@@ -1363,7 +1365,85 @@ function rewriteStatusRowForProduction({ row, git, productionWorker }) {
   };
 }
 
-async function copyStagingOverlayToProduction({ git, dryRun, skipVerify }) {
+// What an environment publishes right now, whichever code release put it there.
+// The pointer is read first: if someone publishes in between, activation finds
+// a different one and stops.
+async function readServedPublication(env, overlayKey) {
+  const pointer = overlayKey ? await readOverlayPointer(cfD1Query, env, overlayKey) : null;
+  let rows = [];
+  try {
+    rows = d1Rows(await cfD1Query({
+      env,
+      sql: `SELECT asset_path, body FROM ${activeOverlayTable(overlayKey)} WHERE asset_path IN (?, ?)`,
+      params: [PUBLICATION_BASELINE_PATH, OVERLAY_STATUS_PATH],
+    }));
+  } catch (error) {
+    if (!isMissingOverlayTableError(error)) throw error;
+  }
+  const document = (assetPath) =>
+    JSON.parse(rows.find((row) => row.asset_path === assetPath)?.body || "null");
+  const baseline = document(PUBLICATION_BASELINE_PATH);
+  return {
+    pointer,
+    snapshot: baseline ? validatePublishedSnapshot(baseline) : null,
+    overlaySha: String(document(OVERLAY_STATUS_PATH)?.snapshotSha || ""),
+  };
+}
+
+// Every save on record for these pages. Each path is bound twice, and D1 takes
+// at most 100 parameters per query.
+async function readSaves(env, paths) {
+  const rows = [];
+  for (const group of chunks(paths, 50)) {
+    const list = group.map(() => "?").join(", ");
+    rows.push(...d1Rows(await cfD1Query({
+      env,
+      sql: `SELECT rel_path, sha, updated_at, 1 AS is_current
+          FROM content_files WHERE rel_path IN (${list})
+        UNION ALL
+        SELECT rel_path, sha, updated_at, 0 AS is_current
+          FROM content_files_history WHERE rel_path IN (${list})`,
+      params: [...group, ...group],
+    })));
+  }
+  return rows;
+}
+
+// Production is usually the newer side, so list what the copy would change
+// there and refuse unless staging is newer or the operator confirmed this list.
+async function reviewStagingCopy({ confirmation, dryRun, productionWorker, staging }) {
+  const served = await readServedPublication("production", productionWorker.overlayKey);
+  const paths = differingPaths(staging, served.snapshot);
+  const plan = planPublishedCopy({
+    production: served.snapshot,
+    productionOverlaySha: served.overlaySha,
+    saves: {
+      production: await readSaves("production", paths),
+      staging: await readSaves("staging", paths),
+    },
+    staging,
+  });
+  const guard = evaluatePublishedCopy({ confirmation, plan });
+  const refused = !dryRun && !guard.ok;
+  (refused ? console.error : console.log)(publishedCopyLines({ dryRun, guard, plan }).join("\n"));
+  return { guard, plan, refused, reviewedPointer: served.pointer };
+}
+
+// Production already serves versioned content: rebuild staging's snapshot for
+// the code production runs, and publish that as a new version.
+async function publishStagingSnapshot({ git, productionWorker, publicationBaseline, reviewedPointer, skipVerify }) {
+  const buildSource = targetWorkerBuildSource({ deployment: productionWorker, git });
+  const releaseRoot = prepareContentPublishSnapshot({ env: "production", sha: buildSource.sha });
+  materializePublicationSnapshot(releaseRoot, publicationBaseline);
+  const liveBuildId = (await readOverlayStatus("production", productionWorker.overlayKey))?.targetBuildId;
+  if (!liveBuildId) throw new Error("The active production overlay has no verified build ID.");
+  const contentInputSha = hashContentInput(releaseRoot);
+  buildStaticShells({ nextBuildId: liveBuildId, root: releaseRoot });
+  return publishBuiltOverlay({ env: "production", releaseRoot, git: buildSource, publicationBaseline,
+    targetWorker: productionWorker, contentInputSha, liveBuildId, reviewedPointer, skipVerify });
+}
+
+async function copyStagingOverlayToProduction({ git, confirmation, dryRun, skipVerify }) {
   const stagingWorker = await readTargetWorkerDeployment("staging");
   const stagingRows = await readOverlayRows("staging", stagingWorker.overlayKey);
   if (stagingRows.length === 0) {
@@ -1371,7 +1451,8 @@ async function copyStagingOverlayToProduction({ git, dryRun, skipVerify }) {
   }
   const baseline = stagingRows.find((row) => row.asset_path === PUBLICATION_BASELINE_PATH);
   if (!baseline) throw new Error("Staging publication baseline is missing. Republish staging content first.");
-  assertPublicationReady(JSON.parse(baseline.body));
+  const publicationBaseline = validatePublishedSnapshot(JSON.parse(baseline.body));
+  assertPublicationReady(publicationBaseline);
   const stagingStatus = JSON.parse(stagingRows.find((row) => row.asset_path === OVERLAY_STATUS_PATH)?.body || "null");
   if (!stagingStatus?.ok) {
     throw new Error("Staging content overlay status is missing or unhealthy.");
@@ -1383,6 +1464,10 @@ async function copyStagingOverlayToProduction({ git, dryRun, skipVerify }) {
     );
   }
   const productionWorker = await readTargetWorkerDeployment("production");
+  const { guard, plan, refused, reviewedPointer } = await reviewStagingCopy({
+    confirmation, dryRun, productionWorker, staging: publicationBaseline,
+  });
+  if (refused) return { guard, plan, refused };
   if (productionWorker.workerCodeSha !== requiredCodeSha) {
     throw new Error(
       [
@@ -1396,18 +1481,9 @@ async function copyStagingOverlayToProduction({ git, dryRun, skipVerify }) {
   }
 
   if (productionWorker.overlayKey) {
-    const publicationBaseline = validatePublishedSnapshot(JSON.parse(baseline.body));
-    if (dryRun) return { copied: stagingRows.length, assets: { checked: 0 }, productionWorker, stagingStatus, backupSnapshot: null };
-    const buildSource = targetWorkerBuildSource({ deployment: productionWorker, git });
-    const releaseRoot = prepareContentPublishSnapshot({ env: "production", sha: buildSource.sha });
-    materializePublicationSnapshot(releaseRoot, publicationBaseline);
-    const liveBuildId = (await readOverlayStatus("production", productionWorker.overlayKey))?.targetBuildId;
-    if (!liveBuildId) throw new Error("The active production overlay has no verified build ID.");
-    const contentInputSha = hashContentInput(releaseRoot);
-    buildStaticShells({ nextBuildId: liveBuildId, root: releaseRoot });
-    const result = await publishBuiltOverlay({ env: "production", releaseRoot, git: buildSource, publicationBaseline,
-      targetWorker: productionWorker, contentInputSha, liveBuildId, skipVerify });
-    return { copied: result.fileCount, assets: result.assets, productionWorker, stagingStatus, serving: result.serving, backupSnapshot: result.upload.backupSnapshot };
+    if (dryRun) return { copied: stagingRows.length, assets: { checked: 0 }, guard, plan, productionWorker, stagingStatus, backupSnapshot: null };
+    const result = await publishStagingSnapshot({ git, productionWorker, publicationBaseline, reviewedPointer, skipVerify });
+    return { copied: result.fileCount, assets: result.assets, guard, plan, productionWorker, stagingStatus, serving: result.serving, backupSnapshot: result.upload.backupSnapshot };
   }
 
   const copiedRows = stagingRows.map((row) =>
@@ -1431,6 +1507,8 @@ async function copyStagingOverlayToProduction({ git, dryRun, skipVerify }) {
       assets,
       backupSnapshot: null,
       copied: copiedRows.length,
+      guard,
+      plan,
       productionWorker,
       stagingStatus,
     };
@@ -1484,6 +1562,8 @@ async function copyStagingOverlayToProduction({ git, dryRun, skipVerify }) {
     assets,
     backupSnapshot,
     copied: copiedRows.length,
+    guard,
+    plan,
     productionWorker,
     serving,
     stagingStatus,
@@ -1540,13 +1620,15 @@ async function assertCompatibleResources({ env, diff }) {
   }
 }
 
+// `reviewedPointer` is the publication an operator agreed to replace. Without
+// it, whatever is active once the build is done gets replaced.
 async function publishBuiltOverlay({ env, releaseRoot, git, publicationBaseline, targetWorker,
-  contentInputSha, liveBuildId, dryRun = false, skipVerify = false }) {
+  contentInputSha, liveBuildId, reviewedPointer = null, dryRun = false, skipVerify = false }) {
   const { shellFiles, files, nextStaticFiles, snapshotSha, diff, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId });
   if (targetWorker.overlayKey && !dryRun) {
     if (skipVerify) throw new Error("Versioned publications require verification.");
     await ensureOverlayTable(env);
-    const current = await readOverlayPointer(cfD1Query, env, targetWorker.overlayKey);
+    const current = reviewedPointer ?? await readOverlayPointer(cfD1Query, env, targetWorker.overlayKey);
     await assertCompatibleResources({ env, diff });
     logPhase(`uploading ${diff.candidateRows.length} files into an inactive overlay generation`);
     const candidate = await prepareOverlayGeneration({ query: cfD1Query, env, rows: diff.candidateRows, status, git, note: "verified content candidate" });
@@ -1752,9 +1834,14 @@ async function main() {
     assertContentOnlyClean(git);
     const copied = await copyStagingOverlayToProduction({
       git,
+      confirmation: readConfirmation(),
       dryRun: args.dryRun,
       skipVerify: args.skipVerify,
     });
+    if (copied.refused) {
+      process.exitCode = 1;
+      return;
+    }
     if (!args.dryRun) {
       appendReleaseHistory({
         env: "production",
@@ -1784,6 +1871,8 @@ async function main() {
             codeSha: copied.productionWorker.workerCodeSha,
             versionId: copied.productionWorker.versionId,
           },
+          plan: copied.plan,
+          guard: copied.guard,
           copied: copied.copied,
           referencedAssetsChecked: copied.assets.checked,
           backupSnapshotId: copied.backupSnapshot?.id || "",
@@ -1959,15 +2048,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   main()
     .catch((error) => {
       try {
-        const env = process.argv
-          .find((arg) => arg.startsWith("--env="))
-          ?.slice("--env=".length) || "staging";
-        appendReleaseHistory({
-          env,
-          sha: gitValue(["rev-parse", "HEAD"]) || "unknown",
-          failure: String(error?.message || error).split("\n")[0]?.slice(0, 240) ?? "unknown",
-          note: "content overlay publish failed",
-        });
+        const { dryRun, env } = parseArgs();
+        // The shared history is a live database, so a dry run stays out of it.
+        if (!dryRun) {
+          appendReleaseHistory({
+            env,
+            sha: gitValue(["rev-parse", "HEAD"]) || "unknown",
+            failure: String(error?.message || error).split("\n")[0]?.slice(0, 240) ?? "unknown",
+            note: "content overlay publish failed",
+          });
+        }
       } catch {
         // Keep the real error visible.
       }

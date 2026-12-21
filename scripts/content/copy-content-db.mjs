@@ -14,11 +14,17 @@
 //
 // Every version it replaces is kept in the target's `content_files_history`.
 
-import { createHash } from "node:crypto";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import {
+  evaluateConfirmation,
+  formatTime,
+  newerSide,
+  planId,
+  readConfirmation,
+} from "../_lib/content-overwrite-guard.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
 import { d1DatabaseIdForEnv } from "../_lib/wrangler-d1.mjs";
 
@@ -72,13 +78,6 @@ function parseArgs(argv = process.argv.slice(2)) {
 
 function readEnv(name) {
   return String(process.env[name] || "").trim();
-}
-
-function readConfirmation() {
-  return {
-    overwrite: readEnv("CONFIRM_CONTENT_OVERWRITE") === "1",
-    planId: readEnv("CONFIRM_CONTENT_PLAN"),
-  };
 }
 
 function accountId() {
@@ -240,14 +239,6 @@ function sameContent(left, right) {
   );
 }
 
-// Equal or missing save times prove nothing, so they never count as "the
-// source is newer".
-function newerSide(source, target) {
-  if (!(source.updatedAt > 0) || !(target.updatedAt > 0)) return "unclear";
-  if (source.updatedAt === target.updatedAt) return "unclear";
-  return source.updatedAt > target.updatedAt ? "source" : "target";
-}
-
 // The exact set of writes a mirror would make. Files that already match are
 // left alone, so nothing changes that the printed list does not name.
 export function planMirror({ only = [], sourceEnv, sourceRows, targetEnv, targetRows }) {
@@ -259,7 +250,7 @@ export function planMirror({ only = [], sourceEnv, sourceRows, targetEnv, target
     const target = targetByPath.get(source.relPath);
     if (!target) create.push(source);
     else if (!sameContent(source, target)) {
-      overwrite.push({ newer: newerSide(source, target), source, target });
+      overwrite.push({ newer: newerSide(source.updatedAt, target.updatedAt), source, target });
     }
   }
   const writes = {
@@ -274,15 +265,12 @@ export function planMirror({ only = [], sourceEnv, sourceRows, targetEnv, target
   return {
     ...writes,
     // Changes with any edit to a listed file on either side.
-    id: createHash("sha256").update(JSON.stringify(writes)).digest("hex").slice(0, 12),
+    id: planId(writes),
     unchanged: sourceRows.length - create.length - overwrite.length,
   };
 }
 
-// Same contract as the production release guard: a flag for the intent, plus
-// the id of what was reviewed, so neither a leftover export nor an edit saved
-// after the review can approve a different set of files.
-export function evaluateMirrorGuard({ confirmation = {}, plan }) {
+export function evaluateMirrorGuard({ confirmation, plan }) {
   const { sourceEnv, targetEnv } = plan;
   const newerOnTarget = plan.overwrite.filter((item) => item.newer === "target").length;
   const unclear = plan.overwrite.filter((item) => item.newer === "unclear").length;
@@ -290,17 +278,7 @@ export function evaluateMirrorGuard({ confirmation = {}, plan }) {
   if (newerOnTarget) risks.push(`newer on ${targetEnv} than on ${sourceEnv}: ${newerOnTarget}`);
   if (unclear) risks.push(`different, and save times do not show which is newer: ${unclear}`);
   if (plan.delete.length) risks.push(`only on ${targetEnv}, would be deleted: ${plan.delete.length}`);
-
-  const reasons = [];
-  if (risks.length > 0) {
-    if (!confirmation.overwrite) reasons.push("CONFIRM_CONTENT_OVERWRITE=1 is required");
-    if (!confirmation.planId) {
-      reasons.push(`CONFIRM_CONTENT_PLAN=${plan.id} is required`);
-    } else if (confirmation.planId !== plan.id) {
-      reasons.push(`CONFIRM_CONTENT_PLAN does not match the current plan ${plan.id}`);
-    }
-  }
-  return { ok: reasons.length === 0, risks, reasons };
+  return evaluateConfirmation({ confirmation, planId: plan.id, risks });
 }
 
 // Copies the target's current rows into its history, exactly as stored. The
@@ -393,11 +371,6 @@ function summarizeRows(rows) {
     if (row.relPath.startsWith("pages/")) pages += 1;
   }
   return { rows: rows.length, posts, pages };
-}
-
-function formatTime(updatedAt) {
-  const date = new Date(updatedAt ?? Number.NaN);
-  return updatedAt > 0 && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
 }
 
 function describePlan(plan) {
