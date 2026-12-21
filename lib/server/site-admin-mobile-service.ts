@@ -10,12 +10,13 @@ import { getLatestPublicCalendarData } from "@/lib/server/public-calendar-data";
 import { getSiteAdminStatusBackend } from "@/lib/server/site-admin-backend-service";
 import { loadSiteAdminNowData } from "@/lib/server/site-admin-now-service";
 import {
+  getBackupHealth,
   getReleaseRunnerStatus,
   listReleaseJobs,
 } from "@/lib/server/release-jobs-service";
 
 export async function getSiteAdminMobileSummary(): Promise<SiteAdminMobileSummary> {
-  const [statusOut, nowOut, calendarOut, jobsOut, runnersOut, postsOut, pagesOut] =
+  const [statusOut, nowOut, calendarOut, jobsOut, runnersOut, postsOut, pagesOut, backupOut] =
     await Promise.allSettled([
       getSiteAdminStatusBackend(),
       loadSiteAdminNowData(),
@@ -24,6 +25,7 @@ export async function getSiteAdminMobileSummary(): Promise<SiteAdminMobileSummar
       getReleaseRunnerStatus({ limit: 4 }),
       listPosts({ includeDrafts: true }),
       listPages({ includeDrafts: true }),
+      getBackupHealth(),
     ]);
 
   const status =
@@ -43,7 +45,11 @@ export async function getSiteAdminMobileSummary(): Promise<SiteAdminMobileSummar
   const posts = postsOut.status === "fulfilled" ? postsOut.value.length : 0;
   const pages = pagesOut.status === "fulfilled" ? pagesOut.value.length : 0;
 
+  const backup =
+    backupOut.status === "fulfilled" && backupOut.value.ok ? backupOut.value.data : null;
+
   return buildSiteAdminMobileSummary({
+    backup,
     calendar: calendar
       ? {
           eventCount: calendar.events.length,

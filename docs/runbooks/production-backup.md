@@ -99,9 +99,9 @@ The release agent sends a short report to Site Admin whenever it asks for work:
 times, sizes, counts, and the step that failed. Its age is judged when somebody
 looks, so a Mac mini that is switched off shows up as well.
 
-- **Site Admin** shows a warning on every page after a failed run, or when the
-  newest backup is more than 8 days old. **Publish → Release activity** always
-  shows the state.
+- **Site Admin** shows a warning after a failed run, or when the newest backup is
+  more than 8 days old. It stays out of the way while you edit a page. **Publish →
+  Release activity** always shows the state.
 - **`npm run release:status`** prints `backup=ok`, `failed`, `overdue`,
   `not-set-up` (nothing reported yet) or `unknown` (could not be read).
 

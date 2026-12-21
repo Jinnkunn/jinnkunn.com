@@ -8,6 +8,7 @@ import { newerSide } from "./content-overwrite-guard.mjs";
 import { effectiveCodeSha } from "./deploy-metadata.mjs";
 import { createNextAuthSessionCookie } from "./site-admin-auth-cookie.mjs";
 import { d1DatabaseIdForEnv } from "./wrangler-d1.mjs";
+import { backupHealth, parseBackupReport } from "../../lib/shared/backup-health.ts";
 import { activeOverlayTable, versionedOverlay } from "../../lib/shared/static-release.ts";
 
 export const DEFAULT_RELEASE_ROUTES = ["/", "/news", "/blog", "/calendar"];
@@ -210,6 +211,22 @@ async function readOverlayStatus({ root, env, overlayKey }) {
       snapshotSha: "",
       fileCount: 0,
     };
+  }
+}
+
+/** What the release runner last reported about its backups of production. */
+export async function readBackupHealth({ root }) {
+  try {
+    const result = await cfD1Query({
+      root,
+      // Both environments share the control-plane tables in the staging database.
+      env: "staging",
+      sql: "SELECT report_json FROM release_backup_report WHERE id = 'production'",
+    });
+    return backupHealth(parseBackupReport(JSON.parse(d1Rows(result)[0]?.report_json ?? "null")));
+  } catch (error) {
+    if (/no such table/i.test(String(error))) return backupHealth(null);
+    return { message: `Could not be read: ${error?.message || error}`, state: "unknown" };
   }
 }
 
@@ -710,11 +727,13 @@ export async function buildLiveReleaseStatus({
     production,
     stagingNow,
     productionNow,
+    backup,
   ] = await Promise.all([
     readDeployment({ root, env: "staging" }),
     readDeployment({ root, env: "production" }),
     readContentFileStatus({ root, env: "staging", relPath: "now.json" }),
     readContentFileStatus({ root, env: "production", relPath: "now.json" }),
+    readBackupHealth({ root }),
   ]);
   const [stagingOverlay, productionOverlay] = await Promise.all([
     readOverlayStatus({ root, env: "staging", overlayKey: staging.overlayKey }),
@@ -759,6 +778,7 @@ export async function buildLiveReleaseStatus({
     stagingDiffFromLocal,
     productionDiffFromLocal,
     routeParity,
+    backup,
   };
   status.contentPreview = buildContentPreview({
     contentInputSha,

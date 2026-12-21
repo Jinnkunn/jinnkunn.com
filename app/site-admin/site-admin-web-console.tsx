@@ -273,6 +273,13 @@ function formatValue(value: string | undefined) {
   return trimmed || "Not available";
 }
 
+const BACKUP_STATE_LABELS = {
+  "not-set-up": "Not set up",
+  ok: "Current",
+  failed: "Failed",
+  overdue: "Overdue",
+};
+
 function formatWhen(value: string | number | undefined) {
   if (!value) return "Not available";
   const date = new Date(value);
@@ -2588,6 +2595,9 @@ export function SiteAdminWebConsole({
       {notice ? <StatusNotice tone="success">{notice}</StatusNotice> : null}
       {warning ? <StatusNotice tone="warning">{warning}</StatusNotice> : null}
       {error ? <StatusNotice tone="danger">{error}</StatusNotice> : null}
+      {(summary?.backup?.state === "failed" || summary?.backup?.state === "overdue") && area !== "release" && (area !== "content" || !selected) ? (
+        <StatusNotice tone="warning">{summary.backup.message} The backup log is on the Mac mini.</StatusNotice>
+      ) : null}
       {(area !== "content" || !selected) && (originatingAttempt || singletonDraftVersion) ? (
         <SiteAdminPublicationStatus draftVersion={singletonDraftVersion} liveVersion={verifiedReview?.baselineSha} attempt={originatingAttempt}
           progress={originatingProgress} onReview={() => openPublicationReview(area === "home" ? "document:home.json" : area === "now" ? "document:now.json" : area === "announcements" ? "document:filesystem/announcements.json" : "all")} onActivity={() => changeArea("release")} />
@@ -3326,6 +3336,9 @@ export function SiteAdminWebConsole({
                     Release jobs use the shared Site Admin queue. A queued job is preserved if
                     the runner is temporarily unavailable.
                   </small>
+                  <span>Backup</span>
+                  <strong>{summary?.backup ? BACKUP_STATE_LABELS[summary.backup.state] : "Unavailable"}</strong>
+                  {summary?.backup ? <small>{summary.backup.message}</small> : null}
                 </div>
               </div>
               <div className={styles.releaseJobsHeader}>

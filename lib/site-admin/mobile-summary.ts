@@ -1,3 +1,4 @@
+import type { BackupHealth } from "../shared/backup-health.ts";
 import type {
   SiteAdminNowData,
   SiteAdminStatusPayload,
@@ -25,6 +26,8 @@ export type SiteAdminMobileJobLike = SiteAdminReleaseJobLike;
 export type SiteAdminMobileRunnerLike = SiteAdminReleaseRunnerLike;
 
 export type SiteAdminMobileSummary = {
+  /** Null when it could not be read. */
+  backup: BackupHealth | null;
   generatedAt: string;
   site: {
     name: string;
@@ -73,6 +76,7 @@ export type SiteAdminMobileSummary = {
 };
 
 export type BuildSiteAdminMobileSummaryInput = {
+  backup?: BackupHealth | null;
   calendar?: {
     generatedAt?: string;
     eventCount?: number;
@@ -196,6 +200,7 @@ export function buildSiteAdminMobileSummary(
 
   return {
     ...(status?.livePublication ? { livePublication: status.livePublication } : {}),
+    backup: input.backup ?? null,
     generatedAt,
     site: {
       name: status?.content?.siteName || "jinkunchen.com",

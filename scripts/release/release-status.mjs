@@ -70,6 +70,7 @@ function printHuman(status) {
       `[release-status] content staging=${status.contentPreview.staging.action} production=${status.contentPreview.production.action} files=${status.contentPreview.fileCount}`,
     );
   }
+  console.log(`[release-status] backup=${status.backup.state}: ${status.backup.message}`);
   console.log(`[release-status] next=${plan.label}${plan.script ? ` (${plan.script})` : ""}: ${plan.reason}`);
 }
 
