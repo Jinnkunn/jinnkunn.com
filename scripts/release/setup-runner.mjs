@@ -223,7 +223,7 @@ function main() {
   }
   if (!fs.existsSync(path.join(args.control, "scripts", "release", "release-agent.mjs"))) throw new Error("Control checkout is missing release-agent.mjs");
   if (!fs.existsSync(path.join(args.repo, "node_modules"))) {
-    warn(`${args.repo}/node_modules is missing — run \`npm ci\` there before the first job`);
+    warn(`${args.repo}/node_modules is missing — jobs install their own packages, but commands you run there need \`npm ci\` first`);
   }
   loadProjectEnv({ files: [args.envFile], override: false });
   loadProjectEnv({ cwd: args.repo, files: [".env", ".env.local"], override: false });

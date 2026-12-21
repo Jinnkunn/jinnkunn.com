@@ -10,6 +10,7 @@ import { ACCESS_RULES_PATH, assertGitCopyCanPublish, assertNoAccessRulesInTree }
 import { readConfirmation } from "../_lib/content-overwrite-guard.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
 import { readActiveDeployment } from "../_lib/cloudflare-api.mjs";
+import { linkReleasePackages, packageCacheRoot } from "../_lib/release-packages.mjs";
 import { prepareImmutableReleaseSnapshot, removeImmutableReleaseSnapshot } from "../_lib/release-workspace.mjs";
 import { effectiveCodeSha } from "../_lib/deploy-metadata.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
@@ -323,8 +324,24 @@ function assertContentOnlyClean(git) {
 
 let contentPublishRoot = null;
 
-function prepareContentPublishSnapshot({ env, sha }) {
-  contentPublishRoot = prepareImmutableReleaseSnapshot({ repoRoot: ROOT, sha, environment: `${env}-publication` });
+// The snapshot is the commit the live site runs, not necessarily the one this
+// checkout is on, so it gets the packages of its own lockfile.
+async function prepareContentPublishSnapshot({ env, sha }) {
+  contentPublishRoot = prepareImmutableReleaseSnapshot({
+    repoRoot: ROOT, sha, environment: `${env}-publication`, dependencyRoots: [],
+  });
+  try {
+    await linkReleasePackages({
+      cacheRoot: packageCacheRoot(ROOT),
+      label: `code ${sha.slice(0, 12)}`,
+      log: logPhase,
+      sourceRoot: contentPublishRoot,
+    });
+  } catch (error) {
+    // releaseRefusal() finds this line and shows it as the reason of the job.
+    console.error(`[publish-content] refused, nothing was changed: ${error.message}`);
+    throw error;
+  }
   return contentPublishRoot;
 }
 
@@ -1433,7 +1450,7 @@ async function reviewStagingCopy({ confirmation, dryRun, productionWorker, stagi
 // the code production runs, and publish that as a new version.
 async function publishStagingSnapshot({ git, productionWorker, publicationBaseline, reviewedPointer, skipVerify }) {
   const buildSource = targetWorkerBuildSource({ deployment: productionWorker, git });
-  const releaseRoot = prepareContentPublishSnapshot({ env: "production", sha: buildSource.sha });
+  const releaseRoot = await prepareContentPublishSnapshot({ env: "production", sha: buildSource.sha });
   materializePublicationSnapshot(releaseRoot, publicationBaseline);
   const liveBuildId = (await readOverlayStatus("production", productionWorker.overlayKey))?.targetBuildId;
   if (!liveBuildId) throw new Error("The active production overlay has no verified build ID.");
@@ -1915,7 +1932,7 @@ async function main() {
     });
   }
   const releaseRoot = useD1Snapshot
-    ? prepareContentPublishSnapshot({ env: args.env, sha: buildSource.sha })
+    ? await prepareContentPublishSnapshot({ env: args.env, sha: buildSource.sha })
     : ROOT;
   const scope = readEnv("CONTENT_PUBLICATION_SCOPE") || ALL_PUBLICATION_SCOPE;
   const expectedBaseline = readEnv("CONTENT_PUBLICATION_EXPECT_BASELINE");

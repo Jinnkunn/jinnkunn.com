@@ -1,13 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 
 import { wakeReleaseRunnerForJob } from "../../lib/server/release-runner-wake.ts";
 import {
   isWakeAuthorized,
-  linkRunnerDependencies,
   normalizeWakePayload,
   releasePhaseForOutput,
   syncRepo,
@@ -35,6 +31,11 @@ test("release agent progress: maps content publish checkpoints to stable phases"
   assert.equal(
     releasePhaseForOutput(action, "[publish-content] verifying production overlay on public routes"),
     "verify",
+  );
+  // Lines about packages can quote npm, which uses the same words.
+  assert.equal(
+    releasePhaseForOutput(action, "[publish-content] npm packages for code abc: npm error checking the registry"),
+    "prepare-content",
   );
   assert.equal(releasePhaseForOutput(action, "ordinary build output"), "");
   assert.equal(
@@ -132,23 +133,14 @@ test("release agent sync: executes canonical main from an isolated clone", () =>
   const lines = [];
   const execution = syncRepo({
     fsImpl: {
-      existsSync(file) {
-        return file === "/runner/repo/node_modules";
-      },
       mkdirSync(file, options) {
         fileCalls.push(["mkdir", file, options]);
       },
       rmSync(file, options) {
         fileCalls.push(["rm", file, options]);
       },
-      symlinkSync(target, file, type) {
-        fileCalls.push(["symlink", target, file, type]);
-      },
     },
     jobId: "job-123",
-    linkDependenciesImpl({ repo, executionRepo }) {
-      fileCalls.push(["link-dependencies", repo, executionRepo]);
-    },
     onLine: (_stream, line) => lines.push(line),
     repo: "/runner/repo",
     spawnSyncImpl: (command, args, options) => {
@@ -193,12 +185,10 @@ test("release agent sync: executes canonical main from an isolated clone", () =>
     "Release runner source: main abc123456789 (isolated)",
   );
   assert.equal(execution.repo, "/runner/repo/.cache/release/agent-execution/job-123");
-  assert.deepEqual(fileCalls.at(-1), [
-    "link-dependencies",
-    "/runner/repo",
-    "/runner/repo/.cache/release/agent-execution/job-123",
-  ]);
+  assert.equal(execution.sha, "abc1234567890");
+  const prepared = fileCalls.length;
   execution.cleanup();
+  assert.equal(fileCalls.length, prepared + 1);
   assert.deepEqual(fileCalls.at(-1), [
     "rm",
     "/runner/repo/.cache/release/agent-execution/job-123",
@@ -210,13 +200,10 @@ test("release agent sync: never inspects or rewrites the persistent worktree", (
   const calls = [];
   const execution = syncRepo({
     fsImpl: {
-      existsSync: () => true,
       mkdirSync: () => undefined,
       rmSync: () => undefined,
-      symlinkSync: () => undefined,
     },
     jobId: "dirty-safe",
-    linkDependenciesImpl: () => undefined,
     onLine: () => undefined,
     repo: "/runner/repo",
     spawnSyncImpl: (_command, args) => {
@@ -233,61 +220,4 @@ test("release agent sync: never inspects or rewrites the persistent worktree", (
   assert.equal(calls.some((args) => args[0] === "status"), false);
   assert.equal(calls.some((args) => args[0] === "reset" || args[0] === "restore"), false);
   execution.cleanup();
-});
-
-test("release agent dependencies: reuse third-party modules but bind workspace packages to the isolated source", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "release-runner-deps-"));
-  t.after(() => fs.rmSync(root, { force: true, recursive: true }));
-  const repo = path.join(root, "repo");
-  const executionRepo = path.join(root, "execution");
-  const packageRoot = path.join(executionRepo, "packages", "calendar-core");
-
-  fs.mkdirSync(path.join(repo, "node_modules", "next"), { recursive: true });
-  fs.mkdirSync(path.join(repo, "node_modules", "@jinnkunn", "calendar-core"), {
-    recursive: true,
-  });
-  fs.mkdirSync(path.join(repo, "apps", "workspace", "node_modules", "vite"), {
-    recursive: true,
-  });
-  fs.mkdirSync(
-    path.join(repo, "apps", "workspace", "node_modules", "@jinnkunn", "calendar-core"),
-    { recursive: true },
-  );
-  fs.mkdirSync(packageRoot, { recursive: true });
-  fs.writeFileSync(
-    path.join(packageRoot, "package.json"),
-    `${JSON.stringify({ name: "@jinnkunn/calendar-core" })}\n`,
-  );
-  fs.mkdirSync(path.join(executionRepo, "apps", "workspace"), { recursive: true });
-
-  linkRunnerDependencies({ repo, executionRepo });
-
-  assert.equal(fs.lstatSync(path.join(executionRepo, "node_modules")).isSymbolicLink(), false);
-  assert.equal(
-    fs.realpathSync(path.join(executionRepo, "node_modules", "next")),
-    fs.realpathSync(path.join(repo, "node_modules", "next")),
-  );
-  assert.equal(
-    fs.realpathSync(
-      path.join(executionRepo, "node_modules", "@jinnkunn", "calendar-core"),
-    ),
-    fs.realpathSync(packageRoot),
-  );
-  assert.equal(
-    fs.realpathSync(path.join(executionRepo, "apps", "workspace", "node_modules", "vite")),
-    fs.realpathSync(path.join(repo, "apps", "workspace", "node_modules", "vite")),
-  );
-  assert.equal(
-    fs.realpathSync(
-      path.join(
-        executionRepo,
-        "apps",
-        "workspace",
-        "node_modules",
-        "@jinnkunn",
-        "calendar-core",
-      ),
-    ),
-    fs.realpathSync(packageRoot),
-  );
 });

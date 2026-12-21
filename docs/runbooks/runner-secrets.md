@@ -12,7 +12,7 @@ archaeology project.
 mkdir -p ~/Services/jinnkunn-release-runner
 git clone git@github.com:Jinnkunn/jinnkunn.com.git ~/Services/jinnkunn-release-runner/repo
 cd ~/Services/jinnkunn-release-runner/repo
-npm ci && npm ci --prefix apps/workspace
+npm ci
 # Recreate .env/.env.local from the tables below, then:
 node scripts/release/setup-runner.mjs
 npm run verify:release-runner
@@ -74,6 +74,6 @@ them):
 | Cloudflare Tunnel credentials (`~/.cloudflared/`) | `cloudflared tunnel login`, `cloudflared tunnel create jinnkunn-release-runner` (or reuse the existing tunnel id), `cloudflared tunnel route dns` for `release-runner.jinkunchen.com` |
 | LaunchAgents | `node scripts/release/setup-runner.mjs` renders + loads both from the templates in `scripts/release/launchd/` |
 | Sleep settings | `sudo pmset -c sleep 0` (setup-runner warns when sleep is enabled) |
-| `node_modules` caches | `npm ci` at repo root and `apps/workspace` |
+| npm packages of the release jobs (`.cache/release/packages/`) | Nothing to restore: a job [installs what is missing](./release-runner.md#npm-packages). The `npm ci` above is only for the commands you run in the clone yourself |
 | Per-SHA staging build artifacts (`.cache/release/build/`) | Nothing to restore: promotion does not read them, and the next `release:staging` from the CLI writes a new one |
 | Release history | Written to the shared `release_history` table in the staging control-plane D1 (plus a per-machine JSONL under `.cache/release/`) |
