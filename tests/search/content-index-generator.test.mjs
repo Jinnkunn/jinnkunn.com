@@ -190,17 +190,32 @@ test("content index: an empty result with content present is a build failure", (
   }
 });
 
+// A fixture, because git holds no protected page to test with.
 test("content index: password-protected routes stay out of the search index", () => {
-  const protectedPrefixes = readProtectedPrefixes();
-  assert.ok(protectedPrefixes.length > 0, "expected a protected-route rule to exercise this");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "content-index-protected-"));
+  const write = (rel, body) => {
+    const file = path.join(root, "content", rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+  };
+  try {
+    write("pages/course.mdx", "---\ntitle: Course\n---\n\nGated text.\n");
+    write("pages/course/notes.mdx", "---\ntitle: Notes\n---\n\nGated notes.\n");
+    write("pages/open.mdx", "---\ntitle: Open\n---\n\nOpen text.\n");
+    write(
+      "filesystem/protected-routes.json",
+      JSON.stringify([{ id: "course", path: "/course", mode: "prefix", auth: "password", token: "fixture" }]),
+    );
 
-  const { routes, searchIndex } = buildContentIndexes(REPO_ROOT);
-  const covered = routes.filter((r) => !r.draft && isProtected(r.routePath, protectedPrefixes));
-  assert.ok(covered.length > 0, "expected a published page behind a password rule");
-
-  for (const route of covered) {
-    const leaked = searchIndex.find((item) => item.routePath === route.routePath);
-    assert.equal(leaked, undefined, `protected route is publicly searchable: ${route.routePath}`);
+    const { routes, searchIndex } = buildContentIndexes(root);
+    assert.deepEqual(
+      routes.map((r) => [r.routePath, r.protected]),
+      [["/course", true], ["/course/notes", true], ["/open", false]],
+    );
+    assert.deepEqual(searchIndex.map((item) => item.routePath), ["/open"]);
+    assert.doesNotMatch(JSON.stringify(searchIndex), /Gated/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

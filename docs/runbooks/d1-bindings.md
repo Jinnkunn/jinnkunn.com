@@ -105,6 +105,27 @@ does not shadow the freshly deployed bundle.
 | Show last 10 production deploys | `npm run snapshot:prod:list` |
 | Inspect production D1 directly (rare) | `npx wrangler d1 execute SITE_ADMIN_DB --env=production --remote --command "..."` |
 
+## What the git copy leaves out
+
+This repository is public, so anything exported into `content/` is published.
+`scripts/content/dump-content-from-db.mjs` therefore:
+
+- leaves out every page covered by a rule in `filesystem/protected-routes.json`,
+  and removes an earlier copy if the page became protected later;
+- writes that rules file as `[]`, because it holds password verifiers and the
+  build imports it;
+- stops if the rules are missing or unreadable.
+
+`--include-protected` keeps everything. Publishing and publication checks use it
+for their throwaway snapshots, and it refuses any target git could track.
+
+`publish:content:staging:sync-git` publishes the git copy itself, so it is
+refused while staging has any access rule. `release:staging:sync-git` still works
+as a backup: it commits the filtered copy and releases published content.
+
+Protected pages and access rules therefore exist only in D1. Restore them with
+D1 Time Travel or from a private backup, not from git.
+
 ## See also
 
 - `docs/runbooks/production-promotion.md` — the full promote flow

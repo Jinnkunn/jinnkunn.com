@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { ACCESS_RULES_PATH, assertGitCopyCanPublish, assertNoAccessRulesInTree } from "../_lib/content-git-export.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
 import { readActiveDeployment } from "../_lib/cloudflare-api.mjs";
 import { prepareImmutableReleaseSnapshot, removeImmutableReleaseSnapshot } from "../_lib/release-workspace.mjs";
@@ -246,6 +247,7 @@ async function ensureOverlayTable(env) {
 function autoCommitContent(git) {
   const contentDirty = git.dirtyFiles.filter((file) => file.startsWith("content/"));
   if (contentDirty.length === 0) return null;
+  assertNoAccessRulesInTree(ROOT);
   run("git", ["add", "--", "content"], { label: "git add content/" });
   run(
     "git",
@@ -485,6 +487,8 @@ function syncD1ToContent({ env, targetRoot = ROOT }) {
       // is the throwaway .cache/ snapshot, and a dry run has to hash the same
       // tree a real publish would build or its plan is a fiction.
       "--prune",
+      // What ships must include protected pages and their access rules.
+      "--include-protected",
       `--target=${target}`,
     ],
     { label: `dump ${env} D1 to content/`, cwd: ROOT },
@@ -1795,7 +1799,10 @@ async function main() {
   let git = readGitState();
   const useD1Snapshot = !args.syncContentToGit;
   if (useD1Snapshot) assertContentPublishBranch(git);
-  else assertContentOnlyClean(git);
+  else {
+    assertContentOnlyClean(git);
+    assertGitCopyCanPublish((await readSavedPublication(args.env)).sources[ACCESS_RULES_PATH], args.env);
+  }
   if (args.env === "staging" && args.syncContentToGit) {
     git = readGitState();
   }

@@ -16,6 +16,43 @@ function readHomeMdx(): string {
   return home.bodyMdx ?? "";
 }
 
+// Same legacy markup as an archived course page. Those pages can be password-
+// protected and are never in this repository, so the words here are made up.
+const LEGACY_COURSE_PAGE = `<span className="notion-heading__anchor" />
+<h1 className="notion-heading notion-semantic-string">Example Course</h1>
+
+<hr />
+
+<blockquote className="notion-quote">
+
+<span className="highlighted-color color-gray">Example Term<br />Example Faculty<br />Example University</span>
+
+</blockquote>
+
+<details>
+
+<summary><em><strong>Example toggle title</strong></em></summary>
+
+<p className="notion-text notion-text__content notion-semantic-string"><span className="highlighted-color color-gray">Text before </span><span className="highlighted-background bg-yellow"><strong><a href="https://example.com/" className="notion-link link" target="_blank" rel="noopener noreferrer">a marked link</a></strong></span><span className="highlighted-color color-gray">, and text after it.</span></p>
+
+<p className="notion-text notion-text__content notion-semantic-string"><span className="highlighted-color color-gray">A second paragraph inside the toggle.</span></p>
+
+</details>
+
+<hr />
+
+<span className="notion-heading__anchor" />
+<h2 className="notion-heading notion-semantic-string">Example Section</h2>
+
+<p className="notion-text notion-text__content notion-semantic-string"><span className="highlighted-color color-gray">A paragraph (with brackets) — and a dash.</span></p>
+
+<blockquote className="notion-quote">
+
+<span className="highlighted-color color-gray">One line (with / punctuation).</span>
+
+</blockquote>
+`;
+
 describe("content MDX block roundtrip contract", () => {
   const fixtures = [
     { name: "home", source: readHomeMdx },
@@ -23,11 +60,8 @@ describe("content MDX block roundtrip contract", () => {
     { name: "publications page", source: () => readRepoFile("content/pages/publications.mdx") },
     { name: "teaching page", source: () => readRepoFile("content/pages/teaching.mdx") },
     { name: "works page", source: () => readRepoFile("content/pages/works.mdx") },
-    {
-      name: "CSCI3141 archive page",
-      source: () =>
-        readRepoFile("content/pages/teaching/archive/2024-25-fall/csci3141.mdx"),
-    },
+    { name: "teaching archive page", source: () => readRepoFile("content/pages/teaching/archive.mdx") },
+    { name: "legacy course page", source: () => LEGACY_COURSE_PAGE },
   ];
 
   for (const fixture of fixtures) {
