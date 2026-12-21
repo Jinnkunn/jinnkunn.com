@@ -333,7 +333,6 @@ type PromotePreview =
       staging: EnvironmentSnapshot;
       production: EnvironmentSnapshot | null;
       stagingMatchesMain: boolean;
-      productionDifferent: boolean;
       runsListUrl: string;
       contentDelta: ContentDelta;
     }
@@ -563,7 +562,6 @@ function parsePromotePreview(raw: unknown): PromotePreview {
       staging,
       production: parseSnapshot(inner.production),
       stagingMatchesMain: inner.stagingMatchesMain === true,
-      productionDifferent: inner.productionDifferent !== false,
       runsListUrl: asString(inner.runsListUrl),
       contentDelta: parseContentDelta(inner.contentDelta),
     };
@@ -599,6 +597,7 @@ function releaseChecks(
   status: StatusPayload | null,
   isStaging: boolean,
   preview: PromotePreview | null,
+  productionCodeMatchesStaging: boolean,
   localSource: SiteAdminLocalReleaseSource | null,
 ): ReleaseCheck[] {
   const source = status?.source;
@@ -607,7 +606,6 @@ function releaseChecks(
   const codeSha = normalizeString(source?.codeSha);
   const contentSha = normalizeString(source?.contentSha);
   const previewReady = preview?.ok === true;
-  const productionDifferent = previewReady ? preview.productionDifferent : false;
   const localSha = normalizeString(localSource?.sha);
   const stagingCodeSha = normalizeString(previewReady ? preview.staging.codeSha : codeSha);
   const productionHistoryOnlyDirty = isOnlyProductionHistoryDirty(localSource?.dirty_files);
@@ -682,13 +680,13 @@ function releaseChecks(
     },
     {
       detail: previewReady
-        ? productionDifferent
-          ? "Live differs from the verified Draft candidate."
-          : "Live already runs the same active snapshot."
+        ? productionCodeMatchesStaging
+          ? "Live runs the same code as Draft."
+          : "Live differs from the verified Draft code."
         : preview?.detail || "Load preflight.",
-      label: "Live delta",
-      tone: previewReady ? (productionDifferent ? "warn" : "ok") : "muted",
-      value: previewReady ? (productionDifferent ? "Differs" : "Current") : "Unknown",
+      label: "Live code",
+      tone: previewReady ? (productionCodeMatchesStaging ? "ok" : "warn") : "muted",
+      value: previewReady ? (productionCodeMatchesStaging ? "Current" : "Differs") : "Unknown",
     },
     {
       detail: !previewReady
@@ -696,16 +694,10 @@ function releaseChecks(
         : preview.contentDelta.error
           ? `Could not compute content delta: ${preview.contentDelta.error}`
           : preview.contentDelta.changedRows === 0
-            ? "No Draft edits since the last Live publish."
-            : `${preview.contentDelta.changedRows} content file${preview.contentDelta.changedRows === 1 ? "" : "s"} will land on Live.`,
-      label: "Content delta",
-      tone: !previewReady
-        ? "muted"
-        : preview.contentDelta.error
-          ? "warn"
-          : preview.contentDelta.changedRows === 0
-            ? "ok"
-            : "warn",
+            ? "No Draft edits since the last Live release."
+            : `${preview.contentDelta.changedRows} content file${preview.contentDelta.changedRows === 1 ? "" : "s"} edited in Draft since the last Live release. Live keeps its own content.`,
+      label: "Draft content",
+      tone: !previewReady ? "muted" : preview.contentDelta.error ? "warn" : "ok",
       value: !previewReady
         ? "Unknown"
         : preview.contentDelta.error
@@ -938,7 +930,7 @@ function actionForState({
   localDirty,
   localStagingMismatch,
   preview,
-  productionAlreadyCurrent,
+  productionCodeMatchesStaging,
   ready,
   readyToPromote,
   status,
@@ -948,7 +940,7 @@ function actionForState({
   localDirty: boolean;
   localStagingMismatch: boolean;
   preview: PromotePreview | null;
-  productionAlreadyCurrent: boolean;
+  productionCodeMatchesStaging: boolean;
   ready: boolean;
   readyToPromote: boolean;
   status: StatusPayload | null;
@@ -1015,11 +1007,11 @@ function actionForState({
       kind: "promote" as const,
     };
   }
-  if (productionAlreadyCurrent) {
+  if (productionCodeMatchesStaging) {
     return {
       stage: "current" as ReleaseStage,
       label: "Refresh Status",
-      detail: "Live already matches Draft.",
+      detail: "Live runs the same code as Draft.",
       disabled: false,
       kind: "refresh" as const,
     };
@@ -1095,7 +1087,14 @@ export function ReleasePanel() {
   const canRunLocalRelease = isTauriRuntime();
   const ready = Boolean(connection.baseUrl && connection.authToken);
   const stagingWorkflow = releaseWorkflowRecovery(status?.source);
-  const productionAlreadyCurrent = preview?.ok === true && !preview.productionDifferent;
+  // Only the code decides whether Live needs a release. The preview API also
+  // reports productionDifferent, but that is true for different content too, and
+  // Draft and Live keep separate content.
+  const productionCodeMatchesStaging = Boolean(
+    preview?.ok === true &&
+      preview.production &&
+      normalizeString(preview.production.codeSha) === normalizeString(preview.staging.codeSha),
+  );
   const localSha = normalizeString(localSource?.sha);
   const stagingCodeSha = normalizeString(
     preview?.ok === true ? preview.staging.codeSha : status?.source?.codeSha,
@@ -1118,8 +1117,14 @@ export function ReleasePanel() {
     status.source.pendingDeploy !== true &&
     preview?.ok === true &&
     preview.stagingMatchesMain &&
-    !productionAlreadyCurrent;
-  const checks = releaseChecks(status, isStaging, preview, localSource);
+    !productionCodeMatchesStaging;
+  const checks = releaseChecks(
+    status,
+    isStaging,
+    preview,
+    productionCodeMatchesStaging,
+    localSource,
+  );
   const blockers = checks.filter((check) => check.tone !== "ok");
   const blockingChecks = blockers.filter((check) => check.tone === "blocked");
   const primaryAction = actionForState({
@@ -1128,7 +1133,7 @@ export function ReleasePanel() {
     localDirty,
     localStagingMismatch,
     preview,
-    productionAlreadyCurrent,
+    productionCodeMatchesStaging,
     ready,
     readyToPromote,
     status,
@@ -1141,23 +1146,15 @@ export function ReleasePanel() {
   const productionOverlaySnapshot =
     normalizeString(liveStatus?.overlays?.production?.status?.snapshotSha) ||
     overlaySnapshotFromEntry(productionContent);
-  const productionCodeMatchesStaging = Boolean(
-    preview?.ok === true &&
-      preview.production &&
-      normalizeString(preview.production.codeSha) === normalizeString(preview.staging.codeSha),
-  );
   const fallbackSmartPlan = deriveReleasePlan({
     contentChanged: Boolean(contentSuggestion),
     isStaging,
     jobRunning: job?.status === "running",
     localDirty,
     localStagingMismatch,
-    productionAlreadyCurrent,
     productionCodeMatchesStaging,
-    productionOverlaySnapshot,
     ready,
     readyToPromote,
-    stagingOverlaySnapshot,
     status,
     target: releaseTarget,
   });
@@ -1173,40 +1170,27 @@ export function ReleasePanel() {
       stagingOverlayPublishedAtMs &&
       stagingOverlayPublishedAtMs >= contentSuggestion.atMs,
   );
-  const canContinueAfterStagingContent =
+  const canContinueToLive =
     (pendingProductionContinuation || contentSuggestionSatisfiedByStagingOverlay) &&
-    (livePlan?.kind === "publish-content-production-from-staging" ||
-      livePlan?.kind === "promote-production-code");
-  const liveSmartPlan =
-    !contentSuggestion || canContinueAfterStagingContent
-      ? livePlan
-      : null;
+    livePlan?.kind === "promote-production-code";
+  const liveSmartPlan = !contentSuggestion || canContinueToLive ? livePlan : null;
   const continuationPlan: ReleasePlan | null =
     pendingProductionContinuation &&
     releaseTarget === "production" &&
     isStaging &&
     ready &&
     !localDirty &&
+    !productionCodeMatchesStaging &&
     job?.status !== "running"
-      ? productionCodeMatchesStaging
-        ? {
-            detail: "The Draft preview is verified. Copy the same content to Live.",
-            disabled: false,
-            kind: "publish-content-production-from-staging",
-            label: "Publish Draft to Live",
-            reason: "Draft content is verified; Live is next.",
-            script: PUBLISH_CONTENT_PROD_FROM_STAGING_SCRIPT,
-            tone: "warn",
-          }
-        : {
-            detail: "The Draft preview is verified. Update Live code before copying content.",
-            disabled: false,
-            kind: "promote-production-code",
-            label: "Update Live Site",
-            reason: "Draft is verified; Live is next.",
-            script: RELEASE_PROD_FROM_STAGING_SCRIPT,
-            tone: "warn",
-          }
+      ? {
+          detail: "The Draft preview is verified. Update Live to the same code.",
+          disabled: false,
+          kind: "promote-production-code",
+          label: "Update Live Site",
+          reason: "Draft is verified; Live is next.",
+          script: RELEASE_PROD_FROM_STAGING_SCRIPT,
+          tone: "warn",
+        }
       : null;
   const smartPlan = continuationPlan || liveSmartPlan || fallbackSmartPlan;
   const autoCommitSummary = useMemo(
@@ -1424,8 +1408,7 @@ export function ReleasePanel() {
         const shouldContinueToProduction =
           releaseTarget === "production" &&
           payload.state.status === "succeeded" &&
-          (payload.state.script === RELEASE_STAGING_SCRIPT ||
-            payload.state.script === PUBLISH_CONTENT_STAGING_SCRIPT);
+          payload.state.script === RELEASE_STAGING_SCRIPT;
         if (shouldContinueToProduction) setPendingProductionContinuation(true);
         void loadStatus({ silent: true });
         void loadHistory();
@@ -1489,8 +1472,7 @@ export function ReleasePanel() {
         const shouldContinueToProduction =
           releaseTarget === "production" &&
           remoteJob.status === "succeeded" &&
-          (remoteJob.script === RELEASE_STAGING_SCRIPT ||
-            remoteJob.script === PUBLISH_CONTENT_STAGING_SCRIPT);
+          remoteJob.script === RELEASE_STAGING_SCRIPT;
         if (shouldContinueToProduction) setPendingProductionContinuation(true);
         void loadStatus({ silent: true });
         void loadHistory();
@@ -1912,8 +1894,9 @@ export function ReleasePanel() {
           <span>Site publishing</span>
           <h1>Draft to Live</h1>
           <p>
-            Draft is where edits land first. Live changes only after the verified Draft
-            preview is published. {smartPlan.reason} {smartPlan.detail}
+            New code lands in Draft first and reaches Live once the Draft preview is
+            verified. {smartPlan.reason}
+            {smartPlan.detail === smartPlan.reason ? "" : ` ${smartPlan.detail}`}
           </p>
           <div className="release-center__controls">
             <ReleaseTargetControl
@@ -1987,7 +1970,7 @@ export function ReleasePanel() {
             <strong>Publishing starts from Draft</strong>
             <span>
               Live remains inspect-only here. Switch to Draft, update the preview,
-              then publish the verified result to Live.
+              then release the verified code to Live.
             </span>
           </div>
           {stagingProfile ? (
@@ -2057,9 +2040,7 @@ export function ReleasePanel() {
           plan={smartPlan}
           preview={preview}
           productionCodeMatchesStaging={productionCodeMatchesStaging}
-          productionSnapshot={productionOverlaySnapshot}
           releaseTarget={releaseTarget}
-          stagingSnapshot={stagingOverlaySnapshot}
         />
 
         <ReleaseStepper
@@ -2076,7 +2057,7 @@ export function ReleasePanel() {
           localSource={localSource}
           localStagingMismatch={localStagingMismatch}
           preview={preview}
-          productionAlreadyCurrent={productionAlreadyCurrent}
+          productionCodeMatchesStaging={productionCodeMatchesStaging}
           productionOverlaySnapshot={productionOverlaySnapshot}
           stagingOverlaySnapshot={stagingOverlaySnapshot}
           status={status}
@@ -2177,10 +2158,6 @@ export function ReleasePanel() {
             <pre>{productionCommandFor(status, preview)}</pre>
           </div>
           <div>
-            <h2>Live Content From Draft</h2>
-            <pre>{PUBLISH_CONTENT_PROD_FROM_STAGING_COMMAND}</pre>
-          </div>
-          <div>
             <h2>Live Now From Draft</h2>
             <pre>{PUBLISH_NOW_PROD_FROM_STAGING_COMMAND}</pre>
           </div>
@@ -2197,9 +2174,15 @@ export function ReleasePanel() {
           <summary>Dangerous recovery commands</summary>
           <p>
             These bypass the normal Draft-first Smart Release path. Use only
-            when recovering a broken release.
+            when recovering a broken release. Live Content From Draft replaces
+            every page Live publishes; it refuses to run when Live may be newer,
+            until you confirm the listed changes in a terminal.
           </p>
           <div className="release-panel__commands-grid">
+            <div>
+              <h2>Live Content From Draft</h2>
+              <pre>{PUBLISH_CONTENT_PROD_FROM_STAGING_COMMAND}</pre>
+            </div>
             <div>
               <h2>Live Content Direct</h2>
               <pre>{PUBLISH_CONTENT_PROD_COMMAND}</pre>
@@ -2429,7 +2412,7 @@ function ReleaseRoutineSummary({
           : liveNeedsUpdate
             ? plan.detail
             : plan.kind === "noop"
-              ? "Live already matches the verified Draft"
+              ? plan.reason
               : "Live waits for a verified Draft preview",
       key: "live",
       label: "Live",
@@ -2439,7 +2422,7 @@ function ReleaseRoutineSummary({
           : liveNeedsUpdate
             ? "warn"
             : plan.kind === "noop"
-              ? "ok"
+              ? plan.tone
               : "muted",
       value:
         releaseTarget === "staging"
@@ -2447,7 +2430,9 @@ function ReleaseRoutineSummary({
           : liveNeedsUpdate
             ? "Needs update"
             : plan.kind === "noop"
-              ? "Current"
+              ? plan.tone === "ok"
+                ? "Current"
+                : "Not checked"
               : "Waiting",
     },
     {
@@ -2578,37 +2563,32 @@ function ReleaseEnvironmentNotice({
   plan,
   preview,
   productionCodeMatchesStaging,
-  productionSnapshot,
   releaseTarget,
-  stagingSnapshot,
 }: {
   contentChanged: boolean;
   pendingProductionContinuation: boolean;
   plan: ReleasePlan;
   preview: PromotePreview | null;
   productionCodeMatchesStaging: boolean;
-  productionSnapshot: string;
   releaseTarget: ReleaseTarget;
-  stagingSnapshot: string;
 }) {
-  const overlayDiffers = Boolean(stagingSnapshot) && stagingSnapshot !== productionSnapshot;
   if (pendingProductionContinuation) {
     return (
       <section className="release-center__notice" data-tone="warn" aria-label="Live continuation">
         <strong>Live is next</strong>
         <span>
-          Draft preview is verified. Use the top action to publish the same candidate to Live.
+          Draft preview is verified. Use the top action to update Live to the same code.
         </span>
       </section>
     );
   }
-  if (releaseTarget === "staging" && preview?.ok === true && preview.productionDifferent) {
+  if (releaseTarget === "staging" && preview?.ok === true && !productionCodeMatchesStaging) {
     return (
       <section className="release-center__notice" data-tone="muted" aria-label="Draft-only release target">
         <strong>Draft preview only</strong>
         <span>
-          Draft can be current while Live still differs. Switch to Live site
-          when public pages should match.
+          Draft can be current while Live still runs other code. Switch to Live
+          site to update it.
         </span>
       </section>
     );
@@ -2624,18 +2604,16 @@ function ReleaseEnvironmentNotice({
       </section>
     );
   }
-  if (releaseTarget === "production" && preview?.ok === true && preview.productionDifferent) {
+  if (releaseTarget === "production" && preview?.ok === true && !productionCodeMatchesStaging) {
     const stagingCode = shortSha(preview.staging.codeSha);
     const productionCode = preview.production ? shortSha(preview.production.codeSha) : "none";
-    const detail = !productionCodeMatchesStaging
-      ? `Draft is ${stagingCode}; Live is ${productionCode}. Public pages can differ until Live is updated.`
-      : overlayDiffers
-        ? `Worker code matches, but Live content is behind Draft. Publish the verified Draft content next.`
-        : "Live still differs from Draft. Refresh if a release just finished.";
     return (
       <section className="release-center__notice" data-tone="warn" aria-label="Live behind Draft">
         <strong>Live behind Draft</strong>
-        <span>{detail} Next: {plan.label}.</span>
+        <span>
+          Draft code is {stagingCode}; Live code is {productionCode}. Public pages can differ
+          until Live is updated. Next: {plan.label}.
+        </span>
       </section>
     );
   }
@@ -2648,7 +2626,7 @@ function ReleaseFlowMap({
   localSource,
   localStagingMismatch,
   preview,
-  productionAlreadyCurrent,
+  productionCodeMatchesStaging,
   productionOverlaySnapshot,
   stagingOverlaySnapshot,
   status,
@@ -2658,7 +2636,7 @@ function ReleaseFlowMap({
   localSource: SiteAdminLocalReleaseSource | null;
   localStagingMismatch: boolean;
   preview: PromotePreview | null;
-  productionAlreadyCurrent: boolean;
+  productionCodeMatchesStaging: boolean;
   productionOverlaySnapshot: string;
   stagingOverlaySnapshot: string;
   status: StatusPayload | null;
@@ -2697,7 +2675,7 @@ function ReleaseFlowMap({
         : "muted";
   const productionTone: ReleaseTone =
     preview?.ok
-      ? productionAlreadyCurrent
+      ? productionCodeMatchesStaging
         ? "ok"
         : "warn"
       : "muted";
@@ -2708,8 +2686,8 @@ function ReleaseFlowMap({
           <h2>Draft / Live route</h2>
           <p>Technical comparison between the release source, Draft preview, and Live site.</p>
         </div>
-        <strong data-tone={productionAlreadyCurrent ? "ok" : productionTone}>
-          {productionAlreadyCurrent ? "Current" : "Review"}
+        <strong data-tone={productionTone}>
+          {productionCodeMatchesStaging ? "Current" : "Review"}
         </strong>
       </header>
       <div className="release-center__route-path">
@@ -2748,8 +2726,8 @@ function ReleaseFlowMap({
               : "Not loaded"
           }
           detail={
-            productionAlreadyCurrent
-              ? "Matches Draft"
+            productionCodeMatchesStaging
+              ? "Same code as Draft"
               : preview?.ok
                 ? "Behind Draft"
                 : "Read from preflight"
@@ -2871,7 +2849,7 @@ function ContentOverlayStatusPanel({
 function contentPreviewActionLabel(action: string): string {
   if (action === "noop") return "Current";
   if (action === "publish-overlay") return "Publish Draft";
-  if (action === "copy-staging-overlay") return "Copy to Live";
+  if (action === "copy-staging-overlay") return "Differs from Draft";
   if (action === "deploy-code-first") return "Update Draft code first";
   if (action === "promote-code-first") return "Update Live code first";
   if (action === "wait-for-staging-overlay") return "Waiting for Draft";
@@ -2897,19 +2875,15 @@ function ContentDiffPreviewPanel({
         ? "warn"
         : "blocked";
   const productionTone: ReleaseTone =
-    preview?.production.action === "noop"
-      ? "ok"
-      : preview?.production.action === "copy-staging-overlay"
-        ? "warn"
-        : "muted";
+    preview?.production.action === "noop" ? "ok" : "muted";
   return (
     <section className="release-center__content-preview" aria-label="Content publish preview">
       <header>
         <div>
           <h2>Draft Changes</h2>
-          <p>Content files that will move from Draft preview to Live.</p>
+          <p>Content files changed in Draft. They stay there; Live keeps its own content.</p>
         </div>
-        <strong data-tone={files.length || contentDelta?.changedRows ? "warn" : "ok"}>
+        <strong data-tone={preview && stagingTone !== "ok" ? "warn" : "ok"}>
           {files.length || contentDelta?.changedRows
             ? `${Math.max(files.length, contentDelta?.changedRows || 0)} change${Math.max(files.length, contentDelta?.changedRows || 0) === 1 ? "" : "s"}`
             : "No content changes"}
@@ -2953,7 +2927,7 @@ function ContentDiffPreviewPanel({
               {file.updatedAtMs ? <time>{formatRelativeTime(file.updatedAtMs)}</time> : null}
             </li>
           ))}
-          {contentDelta?.truncated ? <li>More Live content rows are hidden.</li> : null}
+          {contentDelta?.truncated ? <li>More content files are hidden.</li> : null}
         </ul>
       ) : null}
     </section>

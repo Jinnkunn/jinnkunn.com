@@ -21,10 +21,10 @@ export function ContentDeltaDetails({
   return (
     <details
       className="release-panel__content-delta"
-      aria-label="Files that will land on production"
+      aria-label="Draft files edited since the last Live release"
     >
       <summary>
-        <span>What will land on production</span>
+        <span>Edited in Draft since the last Live release</span>
         <strong>
           {delta.changedRows} file{delta.changedRows === 1 ? "" : "s"}
         </strong>

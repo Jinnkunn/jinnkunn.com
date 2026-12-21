@@ -873,7 +873,11 @@ test("tauri-ui-engineering: publish surfaces stale staging candidates as a rebui
   assert.match(releasePanel, /Live differs/);
   assert.match(releasePanel, /GitHub Dispatch Fallback/);
   assert.match(releaseHistoryPanel, /Release History/);
-  assert.match(releaseFlow, /Publish Draft to Live/);
+  assert.doesNotMatch(
+    `${releaseFlow}${releasePanel}`,
+    /Publish Draft to Live/,
+    "Draft and Live keep separate content, so the app must not offer to replace Live's",
+  );
   assert.match(releasePanel, /PUBLISH_CONTENT_STAGING_COMMAND/);
   assert.match(releasePanel, /PUBLISH_CONTENT_PROD_FROM_STAGING_COMMAND/);
 });

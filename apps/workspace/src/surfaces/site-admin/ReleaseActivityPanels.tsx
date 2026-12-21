@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { releaseRefusal } from "../../../../../lib/shared/release-refusal.mjs";
 import type { SiteAdminReleaseJobState } from "../../modules/site-admin/tauri";
 
 export type ReleaseLogLine = {
@@ -41,6 +42,7 @@ export function ReleaseJobPanel({
 
   if (!job && lines.length === 0) return null;
   const finished = job?.status && job.status !== "running";
+  const refusal = releaseRefusal([job?.stdout_tail, job?.stderr_tail].join("\n"));
   return (
     <section
       className="release-center__job"
@@ -93,7 +95,16 @@ export function ReleaseJobPanel({
           Logs hidden after successful release. Use Show logs if you need the build output.
         </div>
       )}
-      {job?.error ? <div className="release-panel__action-error">{job.error}</div> : null}
+      {refusal || job?.error ? (
+        <div className="release-panel__action-error">{refusal || job?.error}</div>
+      ) : null}
+      {refusal ? (
+        <div className="release-panel__action-hint">
+          Draft and Live keep separate content. Publish Live drafts in the web Site
+          Admin. To replace Live content anyway, run the command in a terminal,
+          review its list, and confirm it there.
+        </div>
+      ) : null}
     </section>
   );
 }
