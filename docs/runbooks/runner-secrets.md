@@ -57,6 +57,13 @@ them):
 | `RELEASE_AGENT_REPO` | Runner repo path | Config |
 | `RELEASE_RUNNER_HOST` | Set to `1` on the runner machine so `verify:release-runner` treats missing LaunchAgents as a hard failure | Config |
 
+Weekly backup of production ([production-backup.md](./production-backup.md)):
+
+| Key | Purpose | Where to re-issue |
+| --- | --- | --- |
+| `SITE_BACKUP_DIR` | Private folder for the backups, as an absolute path. Without it, `setup-runner.mjs` does not schedule them | Config |
+| `SITE_ADMIN_EMAILS` (or `SITE_ADMIN_GITHUB_USERS`) | An admin of the site. The backup signs in with it to list the media bucket | Config; same value as in `wrangler.toml` |
+
 ## Worker-side secrets (`wrangler secret put`, staging AND production)
 
 `verify:release-runner` asserts these exist on both environments:
@@ -72,7 +79,8 @@ them):
 | State | Rebuild |
 | --- | --- |
 | Cloudflare Tunnel credentials (`~/.cloudflared/`) | `cloudflared tunnel login`, `cloudflared tunnel create jinnkunn-release-runner` (or reuse the existing tunnel id), `cloudflared tunnel route dns` for `release-runner.jinkunchen.com` |
-| LaunchAgents | `node scripts/release/setup-runner.mjs` renders + loads both from the templates in `scripts/release/launchd/` |
+| LaunchAgents | `node scripts/release/setup-runner.mjs` renders + loads them from the templates in `scripts/release/launchd/` |
+| Backups of production (`SITE_BACKUP_DIR`) | Nothing to restore: the first run makes a new one. Copy the old folder over if you still need earlier states |
 | Sleep settings | `sudo pmset -c sleep 0` (setup-runner warns when sleep is enabled) |
 | `node_modules` caches | `npm ci` at repo root and `apps/workspace` |
 | Per-SHA staging build artifacts (`.cache/release/build/`) | Nothing to restore: promotion does not read them, and the next `release:staging` from the CLI writes a new one |

@@ -62,11 +62,11 @@ one) lives in [runner-secrets.md](./runner-secrets.md).
 
 ## Provision / rebuild
 
-The runner's defining state is versioned. Both LaunchAgents are rendered from
+The runner's defining state is versioned. Its LaunchAgents are rendered from
 templates in `scripts/release/launchd/` by:
 
 ```bash
-node scripts/release/setup-runner.mjs           # install + (re)load both agents
+node scripts/release/setup-runner.mjs           # install + (re)load the agents
 node scripts/release/setup-runner.mjs --check   # verify only, change nothing
 ```
 
@@ -146,6 +146,13 @@ time; local `@jinnkunn/*` workspace packages are always linked back to the
 isolated clone so a newly fetched package export cannot resolve against stale
 source in the persistent checkout.
 Use `npm run release:agent -- --no-sync` only for local dry-run debugging.
+
+## Weekly backup
+
+The Mac mini also makes the weekly backup of production. `setup-runner.mjs`
+installs a third LaunchAgent for it, `com.jinnkunn.production-backup`, when
+`SITE_BACKUP_DIR` is set. The release agent reports the state of the backups to
+Site Admin. See [Production Backup](./production-backup.md).
 
 ## Mac mini LaunchAgent
 

@@ -103,6 +103,12 @@ export function assertUntrackedTarget(target) {
   throw new Error(`refusing to write protected content into ${target}: it is not in an ignored folder and this repository is public`);
 }
 
+/** Stricter, for data that has to outlive a checkout: `git clean` empties ignored folders too. */
+export function assertOutsideGit(target) {
+  const gitRoot = enclosingGitRoot(target);
+  if (gitRoot) throw new Error(`refusing to keep private data in ${target}: it is inside the git checkout ${gitRoot}`);
+}
+
 /**
  * Access rules go live together with the content they were published with, so
  * publishing git's copy would take protected pages and their rules off the site.

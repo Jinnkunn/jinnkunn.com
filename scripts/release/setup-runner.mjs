@@ -6,8 +6,10 @@
 // What it manages:
 //   - ~/Library/LaunchAgents/com.jinnkunn.release-runner.plist        (agent)
 //   - ~/Library/LaunchAgents/com.jinnkunn.release-runner-tunnel.plist (tunnel)
-//     both rendered from scripts/release/launchd/*.plist.template
-//   - launchctl bootstrap/enable/kickstart for both agents
+//   - ~/Library/LaunchAgents/com.jinnkunn.production-backup.plist     (weekly
+//     backup; only when SITE_BACKUP_DIR is set)
+//     all rendered from scripts/release/launchd/*.plist.template
+//   - launchctl bootstrap/enable/kickstart for each of them
 //   - the runner log directory
 //   - presence checks for every required env key (names only, never values —
 //     see docs/runbooks/runner-secrets.md for where to re-issue each one)
@@ -33,6 +35,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const TEMPLATE_DIR = path.join(__dirname, "launchd");
 const AGENT_LABEL = "com.jinnkunn.release-runner";
 const TUNNEL_LABEL = "com.jinnkunn.release-runner-tunnel";
+const BACKUP_LABEL = "com.jinnkunn.production-backup";
 
 // Required for the agent to claim and execute jobs at all.
 const REQUIRED_ENV_KEYS = [
@@ -81,7 +84,7 @@ function warn(message) {
   console.warn(`[setup-runner] warning: ${message}`);
 }
 
-function renderTemplate(name, substitutions) {
+export function renderTemplate(name, substitutions) {
   const raw = fs.readFileSync(path.join(TEMPLATE_DIR, name), "utf8");
   return raw.replace(/\{\{([A-Z_]+)\}\}/g, (match, key) => {
     if (!(key in substitutions)) throw new Error(`template ${name} uses unknown key ${key}`);
@@ -271,6 +274,24 @@ function main() {
       }),
       check: args.check,
     });
+  }
+
+  if (process.env.SITE_BACKUP_DIR) {
+    installAgent({
+      uid,
+      label: BACKUP_LABEL,
+      plistPath: path.join(agentsDir, `${BACKUP_LABEL}.plist`),
+      rendered: renderTemplate(`${BACKUP_LABEL}.plist.template`, {
+        NODE_BIN: args.nodeBin,
+        REPO_ROOT: args.repo,
+        CONTROL_ROOT: args.control,
+        ENV_FILE: args.envFile,
+        LOG_DIR: logDir,
+      }),
+      check: args.check,
+    });
+  } else {
+    log("production backup not scheduled: SITE_BACKUP_DIR is not set (docs/runbooks/production-backup.md)");
   }
 
   log(

@@ -112,6 +112,7 @@ export type R2BucketLike = {
     prefix?: string;
     cursor?: string;
     limit?: number;
+    include?: ("httpMetadata" | "customMetadata")[];
   }): Promise<R2ListResultLike>;
   delete(key: string): Promise<void>;
 };
@@ -301,22 +302,26 @@ async function uploadR2Asset(input: {
   };
 }
 
+async function listR2Objects(
+  bucket: R2BucketLike,
+  options: Parameters<R2BucketLike["list"]>[0],
+): Promise<R2ObjectLike[]> {
+  const objects: R2ObjectLike[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ ...options, cursor, limit: 1000 });
+    objects.push(...page.objects);
+    if (page.truncated && !page.cursor) throw new Error("The media bucket returned an incomplete list.");
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return objects;
+}
+
 async function listR2Assets(input: {
   bucket: R2BucketLike;
   publicBaseUrl?: string;
 }): Promise<AssetListItem[]> {
-  const objects: R2ObjectLike[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await input.bucket.list({
-      prefix: `${R2_UPLOADS_PREFIX}/`,
-      cursor,
-      limit: 1000,
-    });
-    objects.push(...page.objects);
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor);
-
+  const objects = await listR2Objects(input.bucket, { prefix: `${R2_UPLOADS_PREFIX}/` });
   return objects
     .map((object) => r2AssetFromObject(object, input.publicBaseUrl))
     .sort((a, b) => b.key.localeCompare(a.key));
@@ -450,6 +455,23 @@ export async function listAssets(input?: {
       uploadedAt: uploadedAtFromKey(entry.relPath),
     }))
     .sort((a, b) => b.key.localeCompare(a.key));
+}
+
+/**
+ * Every object in the media bucket, for the backup of production. The Media
+ * page and its delete button stay limited to `uploads/`.
+ */
+export async function listBucketFiles(bucket?: R2BucketLike | null) {
+  const source = await resolveR2Bucket({ bucket });
+  if (!source) throw new Error("The media bucket is not connected.");
+  const objects = await listR2Objects(source, { include: ["customMetadata", "httpMetadata"] });
+  return objects.map(({ customMetadata, etag, httpMetadata, key, size }) => ({
+    etag,
+    httpMetadata,
+    key,
+    metadata: customMetadata,
+    size,
+  }));
 }
 
 export async function deleteAsset(

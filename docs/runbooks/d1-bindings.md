@@ -199,6 +199,7 @@ versioned content.
 | Clear staging content overlay (refused for versioned content) | `npm run publish:content:staging:clear` |
 | List staging content overlay snapshots | `npm run publish:content:staging:snapshots` |
 | Show last 10 production deploys | `npm run snapshot:prod:list` |
+| Back up production's database and media to a private folder | `npm run backup:prod -- --dir=<folder>` |
 | Inspect production D1 directly (rare) | `npx wrangler d1 execute SITE_ADMIN_DB --env=production --remote --command "..."` |
 
 ## What the git copy leaves out
@@ -220,11 +221,12 @@ refused while staging has any access rule. `release:staging:sync-git` still work
 as a backup: it commits the filtered copy and releases published content.
 
 Protected pages and access rules therefore exist only in D1. Restore them with
-D1 Time Travel or from a private backup, not from git.
+D1 Time Travel or from a [private backup](./production-backup.md), not from git.
 
 ## See also
 
 - `docs/runbooks/production-promotion.md` — the full promote flow
+- `docs/runbooks/production-backup.md` — the weekly backup, and how to restore from it
 - `lib/server/promote-to-production-service.ts` — Cloudflare preflight +
   GitHub fallback URL service used by the workspace's production promotion panel
 - `scripts/content/dump-content-from-db.mjs` — the dump script (with `--diff-only`)
