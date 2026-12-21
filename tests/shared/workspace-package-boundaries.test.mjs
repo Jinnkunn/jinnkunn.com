@@ -10,6 +10,7 @@ import {
   parseSiteAdminCalendarPublicSaveCommand,
 } from "@jinnkunn/contracts/calendar-commands";
 import {
+  apiSuccessEnvelopeSchema,
   siteAdminConfigCommandInputSchema,
   siteAdminRoutesCommandInputSchema,
 } from "@jinnkunn/contracts/schemas";
@@ -177,6 +178,17 @@ test("shared packages: config and routes reject commands outside the allowlist",
     }).success,
     true,
   );
+});
+
+test("shared packages: schemas keep navigation fields and allow an envelope without data", () => {
+  for (const command of [
+    { kind: "nav-update", rowId: "row-1", patch: { label: "Works", order: 2 } },
+    { kind: "nav-create", input: { label: "Works", href: "/works" } },
+  ]) {
+    assert.deepEqual(siteAdminConfigCommandInputSchema.parse(command), command);
+  }
+  // zod 4 treats a bare z.unknown() field as required.
+  assert.equal(apiSuccessEnvelopeSchema.safeParse({ ok: true }).success, true);
 });
 
 test("shared packages: document paths use one content-root vocabulary", () => {

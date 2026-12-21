@@ -11,7 +11,7 @@ export const apiErrorSchema = z
 export const apiSuccessEnvelopeSchema = z
   .object({
     ok: z.literal(true),
-    data: z.unknown(),
+    data: z.unknown().optional(),
   })
   .passthrough();
 
@@ -75,7 +75,7 @@ export const siteAdminConfigCommandInputSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("settings"),
       rowId: z.unknown().optional(),
-      patch: z.record(z.unknown()).optional(),
+      patch: z.record(z.string(), z.unknown()).optional(),
       expectedSiteConfigSha: z.unknown().optional(),
       allowStaleSiteConfigSha: z.unknown().optional(),
     })
@@ -84,14 +84,14 @@ export const siteAdminConfigCommandInputSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("nav-update"),
       rowId: z.unknown().optional(),
-      patch: z.record(z.unknown()).optional(),
+      patch: z.record(z.string(), z.unknown()).optional(),
       expectedSiteConfigSha: z.unknown().optional(),
     })
     .passthrough(),
   z
     .object({
       kind: z.literal("nav-create"),
-      input: z.record(z.unknown()).optional(),
+      input: z.record(z.string(), z.unknown()).optional(),
       expectedSiteConfigSha: z.unknown().optional(),
     })
     .passthrough(),
