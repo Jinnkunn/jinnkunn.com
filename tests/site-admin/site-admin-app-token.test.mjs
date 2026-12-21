@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   inferSiteAdminAppTokenEnvironment,
   issueSiteAdminAppToken,
+  renewSiteAdminAppToken,
   verifySiteAdminAppToken,
 } from "../../lib/server/site-admin-app-token.ts";
 
@@ -79,6 +80,18 @@ test("site-admin app token: invalid signature is rejected", () => {
     const tampered = `${issued.token}tampered`;
     const verified = verifySiteAdminAppToken(tampered);
     assert.equal(verified.ok, false);
+  });
+});
+
+test("site-admin app token: a short-lived token does not grow when it is renewed", () => {
+  withTokenSecret("test-site-admin-app-secret", () => {
+    const issued = issueSiteAdminAppToken("jinnkunn", { ttlSeconds: 600 });
+    const renewed = renewSiteAdminAppToken(issued.token);
+    assert.equal(renewed.ok, true);
+    if (!renewed.ok) return;
+    const remaining = Date.parse(renewed.expiresAt) - Date.now();
+    assert.ok(remaining > 590_000 && remaining <= 600_000, `${remaining} ms left`);
+    assert.ok(renewed.renewAfter < renewed.expiresAt);
   });
 });
 

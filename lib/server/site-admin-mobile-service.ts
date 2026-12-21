@@ -2,10 +2,12 @@ import "server-only";
 
 import { listPages } from "@/lib/pages/store";
 import { listPosts } from "@/lib/posts/store";
+import { calendarSyncSource, type CalendarSync } from "@/lib/shared/calendar-sync-status";
 import {
   buildSiteAdminMobileSummary,
   type SiteAdminMobileSummary,
 } from "@/lib/site-admin/mobile-summary";
+import { readCalendarCollectorStatus } from "@/lib/server/calendar-sync-store";
 import { getLatestPublicCalendarData } from "@/lib/server/public-calendar-data";
 import { getSiteAdminStatusBackend } from "@/lib/server/site-admin-backend-service";
 import { loadSiteAdminNowData } from "@/lib/server/site-admin-now-service";
@@ -14,8 +16,17 @@ import {
   listReleaseJobs,
 } from "@/lib/server/release-jobs-service";
 
+async function readCalendarSync(): Promise<CalendarSync> {
+  const collector = await readCalendarCollectorStatus();
+  return {
+    source: collector ? calendarSyncSource(collector.collectorId) : "",
+    lastSyncedAt: collector?.lastSyncedAt ?? "",
+    loginExpiresAt: collector?.loginExpiresAt ?? null,
+  };
+}
+
 export async function getSiteAdminMobileSummary(): Promise<SiteAdminMobileSummary> {
-  const [statusOut, nowOut, calendarOut, jobsOut, runnersOut, postsOut, pagesOut] =
+  const [statusOut, nowOut, calendarOut, jobsOut, runnersOut, postsOut, pagesOut, calendarSyncOut] =
     await Promise.allSettled([
       getSiteAdminStatusBackend(),
       loadSiteAdminNowData(),
@@ -24,6 +35,7 @@ export async function getSiteAdminMobileSummary(): Promise<SiteAdminMobileSummar
       getReleaseRunnerStatus({ limit: 4 }),
       listPosts({ includeDrafts: true }),
       listPages({ includeDrafts: true }),
+      readCalendarSync(),
     ]);
 
   const status =
@@ -44,14 +56,15 @@ export async function getSiteAdminMobileSummary(): Promise<SiteAdminMobileSummar
   const pages = pagesOut.status === "fulfilled" ? pagesOut.value.length : 0;
 
   return buildSiteAdminMobileSummary({
-    calendar: calendar
-      ? {
-          eventCount: calendar.events.length,
-          generatedAt: calendar.generatedAt,
-          rangeStartsAt: calendar.range.startsAt,
-          rangeEndsAt: calendar.range.endsAt,
-        }
-      : undefined,
+    calendar: {
+      ...(calendar && {
+        eventCount: calendar.events.length,
+        generatedAt: calendar.generatedAt,
+        rangeStartsAt: calendar.range.startsAt,
+        rangeEndsAt: calendar.range.endsAt,
+      }),
+      sync: calendarSyncOut.status === "fulfilled" ? calendarSyncOut.value : undefined,
+    },
     content: { posts, pages },
     generatedAt: new Date().toISOString(),
     jobs,

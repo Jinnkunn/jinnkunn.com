@@ -167,6 +167,7 @@ npm run workspace:tauri:dev
 
 Desktop auth flow endpoint:
 - `GET /api/site-admin/app-auth/authorize?redirect_uri=http://127.0.0.1:<port>/callback&state=<nonce>`
+- `POST /api/site-admin/app-auth/renew` exchanges a valid app token for a new one; see [Keep Docs Signed In](docs/runbooks/calendar-observation-sync.md#keep-docs-signed-in)
 
 See `apps/workspace/README.md` for setup and scope.
 

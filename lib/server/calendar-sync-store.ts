@@ -974,6 +974,77 @@ export async function cleanupCalendarCollectorObservations(
   }
 }
 
+/**
+ * Remember when the calendar app's website sign-in ends. This only feeds a
+ * reminder, so it stays outside the verified mirror and never fails a sync.
+ */
+export async function recordCalendarCollectorLogin(
+  collectorId: string,
+  loginExpiresAt: string,
+  { staging, live }: { staging: DbExecutor; live: DbExecutor },
+): Promise<void> {
+  const write: DbStatement = {
+    sql: `INSERT INTO calendar_collector_logins (collector_id, login_expires_at, updated_at)
+          VALUES (?, ?, ?)
+          ON CONFLICT(collector_id) DO UPDATE SET
+            login_expires_at = excluded.login_expires_at,
+            updated_at = excluded.updated_at`,
+    args: [collectorId, loginExpiresAt, new Date().toISOString()],
+  };
+  const results = await Promise.allSettled([staging.execute(write), live.execute(write)]);
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) {
+    logWarn({
+      source: "calendar-sync-store",
+      message: "sign-in expiry was not recorded",
+      detail: failed.reason,
+    });
+  }
+}
+
+export type CalendarCollectorStatus = {
+  collectorId: string;
+  lastSyncedAt: string;
+  loginExpiresAt: string | null;
+};
+
+/**
+ * The calendar app that feeds the public calendar and its last sync, or null
+ * if nothing has synced yet. Docs supersedes the older collectors, so cleaning
+ * up one of those must not make a stopped Docs sync look recent.
+ */
+export async function readCalendarCollectorStatus(
+  executor: DbExecutor | null = tryGetD1Executor(),
+): Promise<CalendarCollectorStatus | null> {
+  if (!executor) throw new Error("Calendar sync database is not configured.");
+  const latest = await executor.execute({
+    sql: `SELECT collector_id, MAX(synced_at) AS last_synced_at
+          FROM calendar_sync_state
+          GROUP BY collector_id
+          ORDER BY collector_id LIKE 'electron-macos:%' DESC, last_synced_at DESC
+          LIMIT 1`,
+  });
+  const row = latest.rows[0];
+  if (!row) return null;
+  const collectorId = String(row.collector_id);
+  let loginExpiresAt: string | null = null;
+  try {
+    const login = await executor.execute({
+      sql: "SELECT login_expires_at FROM calendar_collector_logins WHERE collector_id = ?",
+      args: [collectorId],
+    });
+    const value = login.rows[0]?.login_expires_at;
+    loginExpiresAt = typeof value === "string" ? value : null;
+  } catch (err) {
+    logWarn({
+      source: "calendar-sync-store",
+      message: "sign-in expiry could not be read",
+      detail: err,
+    });
+  }
+  return { collectorId, lastSyncedAt: String(row.last_synced_at), loginExpiresAt };
+}
+
 export async function readCalendarSyncHealth(
   executor: DbExecutor | null = tryGetD1Executor(),
 ): Promise<CalendarSyncHealth | null> {

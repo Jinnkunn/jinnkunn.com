@@ -9,6 +9,7 @@ type SiteAdminAuditResult = "success" | "source_conflict" | "not_found" | "error
 type SiteAdminAuditAction =
   | "auth.denied"
   | "app-auth.token.issue"
+  | "app-auth.token.renew"
   | "config.save"
   | "routes.override.save"
   | "routes.protected.save"

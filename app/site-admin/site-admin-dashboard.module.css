@@ -117,6 +117,7 @@
   background: var(--ds-surface-soft);
 }
 
+.statusPill[data-state="attention"],
 .statusPill[data-state="smart-release"],
 .statusPill[data-state="watch-release"] {
   color: var(--ds-warning-text);
@@ -3591,6 +3592,10 @@ button.statusPill:disabled {
 
 .releaseOverview .panelActions {
   justify-content: flex-start;
+}
+
+.releaseOverview .kvGrid {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
 }
 
 .releaseDisclosure {

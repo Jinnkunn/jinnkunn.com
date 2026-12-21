@@ -13,6 +13,7 @@ import {
   publishCalendarObservationsToLive,
   readCalendarPublicationStatus,
   readCalendarSyncHealth,
+  recordCalendarCollectorLogin,
   writeCalendarObservationSync,
 } from "@/lib/server/calendar-sync-store";
 import { normalizeCalendarObservationSyncPayload } from "@jinnkunn/calendar-core/core";
@@ -207,6 +208,13 @@ export async function POST(req: NextRequest) {
         return calendarPublishPending("sync");
       }
       revalidatePublicCalendar();
+      if (ctx.appTokenExpiresAt) {
+        await recordCalendarCollectorLogin(
+          parsed.value.collector.id,
+          ctx.appTokenExpiresAt,
+          databases,
+        );
+      }
 
       return apiPayloadOk({
         sourcesWritten: result.sourcesWritten,

@@ -28,6 +28,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
   const jobs = [];
   let releaseSnapshot = null;
   let runnerOnline = true;
+  let calendarSync;
   const snapshot = (from) => publicationSnapshot(Object.fromEntries([...from].map(([name, body]) => [name === POST_PATH ? name : `components/${name}.mdx`, body])));
   const entries = (name) => parseCollectionDraft(name, saved.get(name)).value.items;
   const summaries = () => Object.fromEntries(SITE_COMPONENT_DEFINITIONS.map((def) => [def.name, {
@@ -39,7 +40,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
     generatedAt: new Date().toISOString(),
     site: { name: "Isolated Collections QA", environment: "staging", runtime: "fixture" },
     now: { text: "", context: "", location: "", updatedAt: "", historyCount: 0 },
-    calendar: { eventCount: 0, generatedAt: "", rangeStartsAt: "", rangeEndsAt: "" },
+    calendar: { eventCount: 0, generatedAt: "", rangeStartsAt: "", rangeEndsAt: "", sync: calendarSync },
     content: { posts: includePost ? 1 : 0, pages: 0 },
     source: { storeKind: "d1", branch: "main", codeSha: "fixture", contentSha: "fixture", pendingDeploy: pending(), deployableVersionReady: true },
     release: {
@@ -140,5 +141,6 @@ export function createCollectionsFixture({ includePost = false } = {}) {
   }
   return { handle, saved, published, writes, unexpected, jobs, failures, entries, completeRelease,
     setRunnerOnline(value) { runnerOnline = value; },
+    setCalendarSync(value) { calendarSync = value; },
     changeRemotely(name, source) { saved.set(name, source); versions.set(name, versions.get(name) + 1); } };
 }

@@ -4,7 +4,28 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 import { createClient } from "@libsql/client";
 import { issueSiteAdminAppToken } from "../../lib/server/site-admin-app-token.ts";
+import { calendarSyncReport } from "../../lib/shared/calendar-sync-status.ts";
 import { registerServerModuleHooks } from "../helpers/server-module-hooks.mjs";
+
+registerServerModuleHooks();
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return nextResolve(
+      specifier === "next/server" || specifier === "next/cache" ? specifier + ".js" : specifier,
+      context,
+    );
+  },
+  // Next bundles JSON without the import attribute that Node asks for.
+  load(url, context, nextLoad) {
+    return nextLoad(url, url.endsWith(".json") ? { ...context, importAttributes: { type: "json" } } : context);
+  },
+});
+
+const CALENDAR_MIGRATIONS = [
+  "007_calendar_observations.sql",
+  "011_calendar_observation_revision.sql",
+  "012_calendar_projection_exclusions.sql",
+];
 
 test("calendar observations route uses a calendar-specific body limit", async () => {
   const source = await readFile(
@@ -53,16 +74,7 @@ test("calendar observation mutations do not report success without Live", async 
   assert.match(source, /status: 502,\s*code: "LIVE_DB_WRITE_FAILED",\s*extras: { stagingSaved: true/);
 });
 
-test("calendar receipts and revision-pinned retries require authentication and do not upload observations", async (t) => {
-  registerServerModuleHooks();
-  registerHooks({
-    resolve(specifier, context, nextResolve) {
-      return nextResolve(
-        specifier === "next/server" || specifier === "next/cache" ? specifier + ".js" : specifier,
-        context,
-      );
-    },
-  });
+async function isolatedCalendarRoutes(t, migrations = CALENDAR_MIGRATIONS) {
   const { NextRequest } = await import("next/server");
   const observations = await import("../../app/api/site-admin/calendar-observations/route.ts");
   const publish = await import("../../app/api/site-admin/calendar-observations/publish-live/route.ts");
@@ -91,7 +103,7 @@ test("calendar receipts and revision-pinned retries require authentication and d
   async function isolatedBinding() {
     const client = createClient({ url: ":memory:" });
     t.after(() => client.close());
-    for (const name of ["007_calendar_observations.sql", "011_calendar_observation_revision.sql", "012_calendar_projection_exclusions.sql"]) {
+    for (const name of migrations) {
       await client.executeMultiple(await readFile(new URL("../../migrations/" + name, import.meta.url), "utf8"));
     }
     const prepare = (sql, args = []) => ({
@@ -116,11 +128,20 @@ test("calendar receipts and revision-pinned retries require authentication and d
     if (previousContext === undefined) delete globalThis[context];
     else globalThis[context] = previousContext;
   });
-  const token = issueSiteAdminAppToken(keys.SITE_ADMIN_EMAILS, { environment: "staging" }).token;
-  const request = (suffix, method = "GET", authorized = true) => new NextRequest(
+  const login = issueSiteAdminAppToken(keys.SITE_ADMIN_EMAILS, { environment: "staging" });
+  const request = (suffix, method = "GET", authorized = true, body = undefined) => new NextRequest(
     "https://staging.example.test/api/site-admin/calendar-observations" + suffix,
-    { method, headers: authorized ? { authorization: "Bearer " + token } : {} },
+    {
+      method,
+      headers: authorized ? { authorization: "Bearer " + login.token } : {},
+      ...(body && { body: JSON.stringify(body) }),
+    },
   );
+  return { observations, publish, staging, live, login, request };
+}
+
+test("calendar receipts and revision-pinned retries require authentication and do not upload observations", async (t) => {
+  const { observations, publish, staging, request } = await isolatedCalendarRoutes(t);
   const collector = "electron-macos:fixture";
   const read = (authorized = true) => observations.GET(
     request("?view=publication&collectorId=" + collector, "GET", authorized),
@@ -160,4 +181,82 @@ test("calendar receipts and revision-pinned retries require authentication and d
   assert.equal(publication.live.collectorSyncedAt, synced);
   assert.equal(publication.live.revision, 8);
   assert.ok(publication.live.updatedAt);
+});
+
+test("a calendar sync records when its app sign-in ends, and never depends on that", async (t) => {
+  const collectorId = "electron-macos:fixture";
+  const range = { startsAt: "2026-11-18T00:00:00.000Z", endsAt: "2026-11-20T00:00:00.000Z" };
+  const payload = {
+    collector: { id: collectorId, kind: "tauri-macos" },
+    sources: [{ id: "docs", provider: "apple", title: "Fixture" }],
+    range,
+    syncMode: "snapshot",
+    observedAt: "2026-11-18T18:45:04.000Z",
+    observations: [{
+      sourceId: "docs", sourceEventId: "event", title: "Private fixture",
+      startsAt: "2026-11-18T20:00:00Z", endsAt: "2026-11-18T21:00:00Z",
+    }],
+  };
+  const sync = async (migrations) => {
+    const routes = await isolatedCalendarRoutes(t, migrations);
+    const response = await routes.observations.POST(routes.request("", "POST", true, payload));
+    const body = await response.json();
+    assert.equal(response.status, 200, body.error);
+    assert.equal(body.data.livePublish.status, "published");
+    assert.equal(JSON.stringify(body).includes(routes.login.expiresAt), false);
+    return routes;
+  };
+
+  const { staging, live, login } = await sync([...CALENDAR_MIGRATIONS, "013_calendar_collector_logins.sql"]);
+  for (const { client } of [staging, live]) {
+    const { rows } = await client.execute("SELECT collector_id, login_expires_at FROM calendar_collector_logins");
+    assert.deepEqual(rows.map((row) => ({ ...row })), [
+      { collector_id: collectorId, login_expires_at: login.expiresAt },
+    ]);
+  }
+
+  t.mock.method(console, "warn", () => {});
+  await sync(CALENDAR_MIGRATIONS);
+  assert.match(console.warn.mock.calls[0].arguments[0], /sign-in expiry was not recorded/);
+});
+
+test("the production admin summary reports the sync that staging mirrored to Live", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const { GET } = await import("../../app/api/site-admin/mobile/summary/route.ts");
+  const { NextRequest } = await import("next/server");
+  const collectorId = "electron-macos:fixture-device";
+  const synced = "2026-12-18T18:29:00.000Z";
+  const { live, login } = await isolatedCalendarRoutes(t, [...CALENDAR_MIGRATIONS, "013_calendar_collector_logins.sql"]);
+  const readCalendar = async (binding) => {
+    globalThis[Symbol.for("__cloudflare-context__")] = { env: { SITE_ADMIN_DB: binding } };
+    const response = await GET(new NextRequest("https://staging.example.test/api/site-admin/mobile/summary", {
+      headers: { authorization: "Bearer " + login.token },
+    }));
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    assert.equal(text.includes("fixture-device"), false, "The device identifier stays on the server.");
+    return JSON.parse(text).data.summary.calendar;
+  };
+
+  const none = await readCalendar(live.binding);
+  assert.deepEqual(none.sync, { source: "", lastSyncedAt: "", loginExpiresAt: null });
+
+  await live.client.batch([
+    {
+      sql: `INSERT INTO calendar_sync_state (id, collector_id, source_id, sync_mode,
+              range_starts_at, range_ends_at, event_count, synced_at, updated_at)
+            VALUES ('fixture', ?, 'docs', 'snapshot', ?, ?, 0, ?, 1)`,
+      args: [collectorId, synced, synced, synced],
+    },
+    {
+      sql: "INSERT INTO calendar_collector_logins (collector_id, login_expires_at, updated_at) VALUES (?, ?, ?)",
+      args: [collectorId, synced, synced],
+    },
+  ]);
+  const { sync } = await readCalendar(live.binding);
+  assert.deepEqual(sync, { source: "Jinnkunn Docs", lastSyncedAt: synced, loginExpiresAt: synced });
+  assert.equal(calendarSyncReport(sync, Date.parse("2026-12-21T12:00:00.000Z"), String).needsAttention, true);
+
+  const unreadable = await readCalendar(undefined);
+  assert.equal("sync" in unreadable, false, "A failed read is not reported as a sync that never happened.");
 });

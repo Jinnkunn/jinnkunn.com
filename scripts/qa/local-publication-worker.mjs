@@ -110,7 +110,7 @@ async function main() {
     const db = await worker.getD1Database("SITE_ADMIN_DB");
     for (const file of ["001_content_files.sql", "002_content_files_history.sql", "003_calendar_public.sql", "004_static_shell_overlays.sql",
       "007_calendar_observations.sql", "009_release_control_plane.sql", "010_static_shell_overlay_active.sql", "011_calendar_observation_revision.sql",
-      "012_calendar_projection_exclusions.sql"]) {
+      "012_calendar_projection_exclusions.sql", "013_calendar_collector_logins.sql"]) {
       // D1.exec executes a statement per line; preserve the migration's multi-line DDL.
       for (const sql of fs.readFileSync(path.join(root, "migrations", file), "utf8").replace(/^--.*$/gm, "").split(/;[ \t]*$/m).map((part) => part.trim()).filter(Boolean)) await db.prepare(sql).run();
     }
