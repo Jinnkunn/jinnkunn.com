@@ -31,8 +31,9 @@ test("mdx-blocks: current page and post bodies round-trip", () => {
   assert.ok(fixtures.length > 0);
 
   for (const filePath of fixtures) {
-    const body = splitFrontmatter(fs.readFileSync(filePath, "utf8")).trimStart();
-    const expected = body.trim() ? (body.endsWith("\n") ? body : `${body}\n`) : "";
+    // Not trimStart(): a full-width indent on the first paragraph is content.
+    const body = splitFrontmatter(fs.readFileSync(filePath, "utf8")).replace(/^[ \t\r\n]+/, "");
+    const expected = !body || body.endsWith("\n") ? body : `${body}\n`;
     assert.equal(
       serializeMdxBlocks(parseMdxBlocks(body)),
       expected,

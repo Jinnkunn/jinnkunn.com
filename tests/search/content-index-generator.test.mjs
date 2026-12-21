@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildContentIndexes, extractSearchFieldsFromMdx } from "../../scripts/build/prebuild.mjs";
+import { parseComponentEntries } from "../../lib/components/parse.ts";
 import { parsePageFile } from "../../lib/pages/meta.ts";
 import { parsePostFile } from "../../lib/posts/meta.ts";
 import { SITE_COMPONENT_DEFINITIONS } from "../../lib/site-admin/component-registry.ts";
@@ -219,23 +220,44 @@ test("content index: password-protected routes stay out of the search index", ()
   }
 });
 
+// Plain words come through markup stripping unchanged, so the longest run of
+// them can be looked up in the index as is. Leaves out tags, image alt text and
+// anything in parentheses, such as link targets.
+function longestPlainRun(mdx) {
+  const prose = mdx.replace(/<[^>]*>|!\[[^\]]*\]|\([^)]*\)/g, "\n");
+  const runs = prose.match(/[\p{L}\p{N}]+(?: [\p{L}\p{N}]+)*/gu) ?? [];
+  return runs.reduce((longest, run) => (run.length > longest.length ? run : longest), "");
+}
+
 test("content index: pages index the components they embed", () => {
   const { searchIndex } = buildContentIndexes(REPO_ROOT);
   const byRoute = new Map(searchIndex.map((item) => [item.routePath, item]));
 
   // `content/pages/{news,publications,works}.mdx` are thin wrappers around a
   // `<XxxBlock />`; without following the embed these pages index as empty and
-  // nothing in them is findable.
-  for (const [routePath, needle] of [
-    ["/news", "reviewer"],
-    ["/publications", "AAAI"],
-    ["/works", "Instructor"],
-    ["/teaching", "CSCI"],
+  // nothing in them is findable. The entries change on the live site, so the
+  // words to look for come from the component files.
+  for (const [name, shownText] of [
+    ["news", (entry) => [entry.body]],
+    ["publications", (entry) => [entry.title]],
+    ["works", (entry) => [entry.role, entry.body]],
+    ["teaching", (entry) => [entry.courseCode, entry.courseName]],
   ]) {
-    const item = byRoute.get(routePath);
-    assert.ok(item, `search index is missing ${routePath}`);
-    assert.ok(item.text.length > 400, `${routePath} has almost no indexed text (${item.text.length})`);
-    assert.ok(item.text.includes(needle), `${routePath} body text is missing "${needle}"`);
+    const item = byRoute.get(`/${name}`);
+    assert.ok(item, `search index is missing /${name}`);
+
+    const source = fs.readFileSync(path.join(REPO_ROOT, "content", "components", `${name}.mdx`), "utf8");
+    const needles = parseComponentEntries(name, source).entries.flatMap(shownText).map(longestPlainRun).filter(Boolean);
+    assert.ok(needles.length > 0, `content/components/${name}.mdx has no entry text`);
+
+    const indexed = [...(item.headings ?? []), item.text].join("\n");
+    const missing = needles.filter((needle) => !indexed.includes(needle));
+    assert.ok(missing.length < needles.length, `/${name} indexes none of its entries`);
+    // Index text is cut at 2200 characters; only then may later entries be absent.
+    assert.ok(
+      missing.length === 0 || item.text.length > 2000,
+      `/${name} body text (${item.text.length} characters) is missing "${missing[0]}"`,
+    );
   }
 });
 

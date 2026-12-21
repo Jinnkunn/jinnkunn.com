@@ -127,6 +127,14 @@ describe("rich-text: blocksFromPlainTextPaste", () => {
     })).toBe(true);
   });
 
+  it("keeps the full-width indent of pasted Chinese paragraphs", () => {
+    const blocks = blocksFromPlainTextPaste("\u3000\u3000第一段。\n\n\u3000\u3000第二段。");
+    expect(blocks.map((block) => block.text)).toEqual([
+      "\u3000\u3000第一段。",
+      "\u3000\u3000第二段。",
+    ]);
+  });
+
   it("preserves a markdown heading and a paragraph as separate blocks", () => {
     const blocks = blocksFromPlainTextPaste("# Title\n\nBody copy.");
     expect(blocks.length).toBeGreaterThanOrEqual(2);

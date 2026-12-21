@@ -96,28 +96,55 @@ test("publication resources: accepts optional venue fields and entries without l
   assert.deepEqual(publicationLinks({ venues: [{}, { text: "Test Conference 2026" }] }), []);
 });
 
-test("publication presentation: real preprint and published entries keep their resource links and meaningful venues", async () => {
+test("publication presentation: every real entry keeps its types, venue names and resource links", async () => {
   const source = await readFile(new URL("../../content/components/publications.mdx", import.meta.url), "utf8");
   const entries = parsePublicationsEntries(source);
-  const maritime = entries.find((entry) => entry.title.includes("AISDB"));
-  const cab = entries.find((entry) => entry.title.startsWith("CAB-KWS"));
-  const preprint = entries.find((entry) => entry.title.startsWith("Static Sandboxes"));
-  assert.ok(maritime);
-  assert.ok(cab);
-  assert.ok(preprint);
-  assert.deepEqual(publicationListMetadata(preprint), { typeLabels: ["Preprint"], venueLines: [] });
-  assert.deepEqual(publicationLinks(preprint), [{ href: "https://arxiv.org/abs/2510.13982", label: "arXiv" }]);
-  assert.deepEqual(publicationListMetadata(maritime), {
-    typeLabels: ["Journal"],
-    venueLines: ["SoftwareX, vol 28, 101952. Elsevier"],
-  });
-  assert.deepEqual(publicationLinks(maritime).map(({ label }) => label), ["DOI", "arXiv"]);
-  const { typeLabels, venueLines } = publicationListMetadata(cab);
-  assert.deepEqual(typeLabels, ["Conference", "Journal"]);
-  assert.equal(venueLines.length, 2);
-  assert.match(venueLines[1], /Lecture Notes in Computer Science/);
-  assert.doesNotMatch(venueLines.join(" "), /https?:|\b(?:doi|dio):|Available at/i);
-  assert.deepEqual(publicationLinks(cab).map(({ label }) => label), ["DOI", "arXiv"]);
+  assert.ok(entries.some((entry) => publicationListMetadata(entry).venueLines.length && publicationLinks(entry).length));
+
+  const formalTypes = ["Conference", "Journal", "Workshop"];
+  const repository = /^(?:arxiv(?:\.org)?(?:\s+preprint)?|preprint)$/i;
+  const words = (text) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
+  const resourceKey = (href) => {
+    const { hostname, pathname, search } = new URL(href);
+    return `${hostname.replace(/^www\./, "")}${pathname.replace(/\/$/, "")}${search}`;
+  };
+
+  // The list is edited on the live site, so each entry supplies its own expectations.
+  for (const entry of entries) {
+    const { title, labels = [], venues = [] } = entry;
+    const { typeLabels, venueLines } = publicationListMetadata(entry);
+
+    // Every formal type is shown; "Preprint" stands in only when there is none.
+    const declared = [...labels, ...venues.map(({ type }) => type)].map((type) => type.trim().toLowerCase());
+    const formal = formalTypes.filter((type) => declared.includes(type.toLowerCase()));
+    const preprint = formal.length === 0 && declared.some((type) => repository.test(type));
+    assert.deepEqual(typeLabels.filter((label) => formalTypes.includes(label)).sort(), formal, title);
+    assert.deepEqual(typeLabels.filter((label) => repository.test(label)), preprint ? ["Preprint"] : [], title);
+
+    // A venue keeps its name, without the link, identifier or repository note.
+    for (const line of venueLines) {
+      assert.doesNotMatch(line, /https?:|\b(?:doi|dio):|\b10\.\d{4,}\/|Available at/i, title);
+      assert.doesNotMatch(line, repository, title);
+    }
+    for (const { text } of venues) {
+      const name = words(text.split(/https?:|\b(?:doi|dio)\b|Available at|arXiv|^\s*preprint/i)[0]);
+      assert.ok(!name || venueLines.some((line) => words(line).startsWith(name)), `${title}: missing venue "${name}"`);
+    }
+
+    // Every resource is linked once, however many fields repeat it.
+    const links = publicationLinks(entry);
+    const linked = links.map(({ href }) => resourceKey(href));
+    assert.equal(new Set(linked).size, linked.length, title);
+    for (const href of [entry.doiUrl, entry.arxivUrl, entry.url, ...(entry.externalUrls ?? []), ...venues.map(({ url }) => url)]) {
+      if (!/^https?:/.test(href ?? "") || !URL.canParse(href)) continue;
+      assert.ok(linked.includes(resourceKey(href)), `${title}: missing link ${href}`);
+    }
+    for (const { href, label } of links) {
+      const host = new URL(href).hostname.replace(/^www\./, "");
+      assert.equal(label === "DOI", host === "doi.org", `${title}: ${label} ${href}`);
+      assert.equal(label === "arXiv", host === "arxiv.org", `${title}: ${label} ${href}`);
+    }
+  }
 });
 
 test("publication presentation: both rendering paths keep venue metadata in the summary and authors alone in expanded content", async () => {
