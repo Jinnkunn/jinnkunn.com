@@ -6,7 +6,8 @@ import { pathToFileURL } from "node:url";
 
 import matter from "gray-matter";
 import { readPublicationSnapshot } from "../_lib/publication-snapshot-files.mjs";
-import { publicationsDisplayedOnPage } from "../../lib/components/parse.ts";
+import { publicationsDisplayedOnPage, publicationsInBlock } from "../../lib/components/parse.ts";
+import { publicationAuthors } from "../../lib/shared/publication-citation.ts";
 import { publicationAnchorId } from "../../lib/shared/publication-identity.ts";
 import { normalizeWorksAffiliation } from "../../lib/shared/works-affiliation.ts";
 import { venueSummaryText } from "../../components/publications/labels.ts";
@@ -311,6 +312,23 @@ function resolveEmbeddedComponents(root, body) {
   return out;
 }
 
+/**
+ * A paper as its page shows it: "2024 · Title. Venue. A. Author, B. Author."
+ * Search excerpts are cut at the ends of sentences. Without the full stops, an
+ * excerpt would open with the last author of the paper above.
+ */
+function publicationSearchLine(entry) {
+  const venues = entry.venues?.length ? entry.venues : [{ text: entry.venue }];
+  return [
+    [entry.year.trim(), entry.title.trim()].filter(Boolean).join(" · "),
+    ...venues.map(venueSummaryText),
+    publicationAuthors(entry).map(({ name }) => name).join(", "),
+  ]
+    .filter(Boolean)
+    .map((part) => (/[.!?。！？]$/.test(part) ? part : `${part}.`))
+    .join(" ");
+}
+
 function frontmatterDateIso(value) {
   if (value instanceof Date) {
     const ms = value.getTime();
@@ -334,6 +352,7 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
   if (!title) throw new Error(`${kind}: frontmatter.title is required (${slug})`);
 
   const collected = collectSearchLines(parsed.content);
+  const pageBody = collected.contentLines.join("\n");
   const publicationPage = routePath === "/publications";
   let publicationsSource = "";
   let contentMtimeMs = Number.isFinite(mtimeMs) ? mtimeMs : 0;
@@ -341,7 +360,11 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
     let embedded = null;
     try {
       const embeddedSource = fs.readFileSync(embed.file, "utf8");
-      embedded = collectSearchLines(matter(embeddedSource).content);
+      // Publications are stored as JSON, so the lines of that file are source
+      // code; only the papers in it are page text.
+      embedded = embed.name === "publications"
+        ? { headings: [], bodyLines: publicationsInBlock(pageBody, embeddedSource).map(publicationSearchLine) }
+        : collectSearchLines(matter(embeddedSource).content);
       if (publicationPage && embed.name === "publications") publicationsSource = embeddedSource;
       contentMtimeMs = Math.max(contentMtimeMs, fs.statSync(embed.file).mtimeMs);
     } catch (err) {
@@ -370,7 +393,7 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
   }
 
   const publicationEntries = publicationPage
-    ? publicationsDisplayedOnPage(collected.contentLines.join("\n"), publicationsSource) : [];
+    ? publicationsDisplayedOnPage(pageBody, publicationsSource) : [];
   return {
     routePath,
     kind,
