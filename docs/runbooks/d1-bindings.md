@@ -44,8 +44,9 @@ but each environment uses only its own already-published sources.
 - The release script records a post-build `content=` snapshot hash in Worker
   metadata. This is what lets production preflight detect content-only edits
   even when `code=` is unchanged.
-- The staging artifact mirror is useful for inspection, not as the
-  source of production content. Production builds its own candidate.
+- The staging build that a CLI release keeps in `.cache/release/build/` is
+  useful for inspection, not as the source of production content. Production
+  builds its own candidate.
 - The fallback workflow uses the same guarded CLI entrypoints.
 - `.github/workflows/snapshot-staging-d1.yml` is manual-only. Dispatch it
   when staging D1 needs a git recovery/audit snapshot; the weekday

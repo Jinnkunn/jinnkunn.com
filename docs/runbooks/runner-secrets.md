@@ -18,11 +18,11 @@ node scripts/release/setup-runner.mjs
 npm run verify:release-runner
 ```
 
-If promotion is needed before the new machine has staged anything, the
-verified staging artifact is fetched from R2 automatically (see
-`scripts/_lib/release-artifact-store.mjs`); no rebuild-from-scratch of the
-staging release is required as long as the artifact store was enabled when
-staging was last released.
+The new machine can promote the commit that staging already runs without
+releasing staging again. `release:prod:from-staging` reads the active staging
+Worker from Cloudflare, runs the staging checks again (each machine only knows
+its own recent results), and builds production itself. No staging build has to
+be copied over.
 
 ## Runner `.env` / `.env.local` keys
 
@@ -39,7 +39,7 @@ Required (agent refuses to run or deploy without these):
 | Key | Purpose | Where to re-issue |
 | --- | --- | --- |
 | `SITE_ADMIN_RELEASE_AGENT_TOKEN` | Authorizes claiming/updating release jobs | Generate (`openssl rand -hex 32`); set the SAME value as a `wrangler secret put` on staging + production workers |
-| `CLOUDFLARE_API_TOKEN` | Deploy token: Workers Scripts Edit, D1 Edit, R2 Edit, Access Read | Cloudflare dashboard → My Profile → API Tokens |
+| `CLOUDFLARE_API_TOKEN` | Deploy token: Workers Scripts Edit, D1 Edit, Access Read | Cloudflare dashboard → My Profile → API Tokens |
 | `CLOUDFLARE_ACCOUNT_ID` | Account identifier (not secret) | Cloudflare dashboard account home |
 
 Wake path + verification (agent still polls without them, but the wake
@@ -75,5 +75,5 @@ them):
 | LaunchAgents | `node scripts/release/setup-runner.mjs` renders + loads both from the templates in `scripts/release/launchd/` |
 | Sleep settings | `sudo pmset -c sleep 0` (setup-runner warns when sleep is enabled) |
 | `node_modules` caches | `npm ci` at repo root and `apps/workspace` |
-| Per-SHA staging build artifacts | Mirrored to R2 after each verified staging release; local cache refills on the next `release:staging` |
+| Per-SHA staging build artifacts (`.cache/release/build/`) | Nothing to restore: promotion does not read them, and the next `release:staging` from the CLI writes a new one |
 | Release history | Written to the shared `release_history` table in the staging control-plane D1 (plus a per-machine JSONL under `.cache/release/`) |
