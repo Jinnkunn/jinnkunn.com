@@ -123,6 +123,9 @@ export async function GET(req: NextRequest) {
     }
     return auth.res;
   }
+  // Issuing a new sign-in for an app token would restart the maximum lifetime
+  // that renewals keep, so only a person signed in to the browser gets one.
+  if (auth.value.appTokenExpiresAt) return toLoginRedirect(req);
 
   const sameSite = checkSameSiteRequest(req);
   if (!sameSite.ok) {

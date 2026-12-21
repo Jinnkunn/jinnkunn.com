@@ -20,6 +20,102 @@ Update Docs after the website rollout and verify one full sync. Existing clients
 can keep sending snapshots without scope declarations; those do not supersede
 any other collector's records.
 
+## Keep Docs Signed In
+
+Docs signs in through the browser and receives an app token that lasts 30 days.
+When that token ends, Docs stops syncing until someone signs in again, and the
+public calendar stops updating. To avoid that, Docs exchanges its token for a
+new one before the old one ends.
+
+**This only works once Docs makes the call described here.** Until then, sign in
+again at least every 30 days: in Docs, open Settings → Website Calendar
+(设置 → 网站日历) and choose 连接网站管理. Syncing then resumes by itself.
+
+One browser sign-in can be renewed for up to 180 days. After that, a person has
+to sign in through the browser again. The limit is `APP_SESSION_MAX_SECONDS` in
+[`site-admin-app-token.ts`](../../lib/server/site-admin-app-token.ts).
+
+### Request
+
+Use the host that issued the token. For Docs that is staging, the same host it
+sends syncs to. A token from one environment is refused by the other.
+
+```http
+POST /api/site-admin/app-auth/renew
+Host: staging.jinkunchen.com
+Authorization: Bearer <current token>
+```
+
+There is no request body.
+
+### Response
+
+```json
+{
+  "ok": true,
+  "data": {
+    "token": "<new token>",
+    "login": "<signed-in login>",
+    "expiresAt": "2027-02-19T12:00:00.000Z",
+    "sessionExpiresAt": "2027-06-19T12:00:00.000Z",
+    "renewAfter": "2027-01-28T00:00:00.000Z"
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `token` | Replaces the current token. Its environment and login are unchanged. |
+| `expiresAt` | When the new token ends: 30 days from now, or `sessionExpiresAt` if that is sooner. |
+| `sessionExpiresAt` | When renewals stop working, counted from the last browser sign-in. |
+| `renewAfter` | When to renew next, about a week from now. `null` means the token already lasts until `sessionExpiresAt`, so renewing again gains nothing. |
+
+### When Docs Calls It
+
+1. At launch and before each sync, renew if `renewAfter` has passed. Also renew
+   if there is no stored `renewAfter`: the browser sign-in does not return one,
+   and neither did older versions of Docs.
+2. On `200`, save all returned fields together in place of the old ones, then
+   sync with the new token. The old token stays valid until its own expiry, so
+   if a response is lost or Docs quits before saving, it can simply ask again.
+3. When `renewAfter` is `null`, stop renewing and ask for a browser sign-in
+   during the last seven days before `sessionExpiresAt`.
+4. Docs holds the token twice: in the app, and in the background sync agent,
+   which keeps running while the app is closed. Each follows these steps for its
+   own copy. That is safe because a renewal does not end older tokens, and both
+   copies share one `sessionExpiresAt`.
+5. The app sends its copy to the agent when calendar settings change. That copy
+   can be older than the one the agent has, so the agent must then drop its
+   stored `renewAfter` and renew before its next sync.
+
+A Mac can stay off for about three weeks between renewals without losing its
+sign-in.
+
+### If It Fails
+
+| Response | Meaning | What Docs does |
+| --- | --- | --- |
+| `401 APP_TOKEN_EXPIRED` | The token ended before it was renewed. | Ask for a new sign-in. |
+| `401 APP_SESSION_ENDED` | The 180 days are over. | Ask for a new sign-in. |
+| `401 APP_TOKEN_INVALID` | The token is missing or damaged, or the signing secret changed. | Ask for a new sign-in. |
+| `401 APP_TOKEN_WRONG_ENVIRONMENT` | The token came from the other environment. | Ask for a new sign-in on this host. |
+| `403 APP_LOGIN_NOT_ALLOWED` | The login is no longer an administrator, or the site no longer accepts app sign-ins. | Ask for a new sign-in. |
+| `429 RATE_LIMITED` | More than 10 requests in a minute from one address. | Keep the token and wait for `Retry-After`. |
+| `5xx`, a timeout, or no network | The site could not answer. | Keep the token and try again after an hour. |
+
+To ask for a new sign-in: stop syncing, keep the selected calendars and other
+settings, show a notification, and offer the existing browser sign-in. Do not
+repeat the request by itself, because the answer will not change. In the last
+two rows the current token still works, so keep syncing until its `expiresAt`.
+
+### Records and Revocation
+
+- Renewals and refusals are recorded as `app-auth.token.renew` when the
+  [audit log](./site-admin-audit-log.md) is enabled.
+- One token cannot be revoked on its own. To cut off access at once, take the
+  login off the allowlist, or set a new `SITE_ADMIN_APP_TOKEN_SECRET`, which
+  signs out every app.
+
 ## Complete Calendar Scope
 
 - Docs includes `sources[].syncScope.completeCalendarIds` on complete snapshots

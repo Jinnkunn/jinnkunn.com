@@ -84,7 +84,8 @@ export type SiteAdminGuardResult<T> =
   | { ok: true; value: T }
   | { ok: false; res: ApiErrorResponse };
 export type SiteAdminOkPayload<T extends Record<string, unknown>> = T;
-export type SiteAdminContext = { login: string };
+/** `appTokenExpiresAt` is set only when an app token signed the request in. */
+export type SiteAdminContext = { login: string; appTokenExpiresAt?: string };
 
 export type RequireSiteAdminResult =
   | { ok: true }
@@ -93,7 +94,7 @@ export type RequireSiteAdminContextResult =
   | { ok: true; value: SiteAdminContext }
   | { ok: false; res: ReturnType<typeof apiError> };
 
-function readBearerToken(req: NextRequest): string {
+export function readBearerToken(req: NextRequest): string {
   const raw = String(req.headers.get("authorization") || "").trim();
   if (!raw) return "";
   const [scheme, ...rest] = raw.split(/\s+/);
@@ -237,7 +238,10 @@ export async function requireSiteAdminContext(
     if (!verified.ok || !isAllowedAdminActor(verified.login)) {
       return { ok: false, res: apiError("Unauthorized", { status: 401, code: "UNAUTHORIZED" }) };
     }
-    return { ok: true, value: { login: verified.login } };
+    return {
+      ok: true,
+      value: { login: verified.login, appTokenExpiresAt: verified.expiresAt },
+    };
   }
 
   const identity = await getSiteAdminSessionIdentity(req);
@@ -262,7 +266,10 @@ type WithSiteAdminOptions = RequireSiteAdminOptions & {
  * token/session decoding and protects the heavier downstream work
  * (Notion reads, D1 writes) from a flood.
  */
-function applyAdminRateLimit(req: NextRequest, opts?: AdminRateLimitOptions): Response | null {
+export function applyAdminRateLimit(
+  req: NextRequest,
+  opts?: AdminRateLimitOptions,
+): Response | null {
   if (!opts) return null;
   const ip = requestIpFromHeaders(req.headers);
   const result = checkRateLimit({
