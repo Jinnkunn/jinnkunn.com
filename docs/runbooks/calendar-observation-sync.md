@@ -20,6 +20,10 @@ Update Docs after the website rollout and verify one full sync. Existing clients
 can keep sending snapshots without scope declarations; those do not supersede
 any other collector's records.
 
+For the sign-in date in Site Admin, apply [`013_calendar_collector_logins.sql`](../../migrations/013_calendar_collector_logins.sql)
+to both databases. Until then syncs still work, but Site Admin cannot show or
+announce when the Docs sign-in ends.
+
 ## Keep Docs Signed In
 
 Docs signs in through the browser and receives an app token that lasts 30 days.
@@ -108,8 +112,13 @@ settings, show a notification, and offer the existing browser sign-in. Do not
 repeat the request by itself, because the answer will not change. In the last
 two rows the current token still works, so keep syncing until its `expiresAt`.
 
-### Records and Revocation
+### Status and Reminders
 
+- Each accepted sync records when its token ends, as a date only. This needs no
+  change in Docs.
+- The Publish tab in Site Admin shows the last sync, the app it came from, and
+  when its sign-in ends. The other tabs show a warning if the last sync is over
+  24 hours old, or if the sign-in ends within seven days.
 - Renewals and refusals are recorded as `app-auth.token.renew` when the
   [audit log](./site-admin-audit-log.md) is enabled.
 - One token cannot be revoked on its own. To cut off access at once, take the

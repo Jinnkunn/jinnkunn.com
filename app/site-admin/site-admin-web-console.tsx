@@ -23,6 +23,7 @@ import {
   type SiteComponentName,
 } from "@jinnkunn/content-core/components";
 import type { SiteAdminMobileSummary } from "@/lib/site-admin/mobile-summary";
+import { calendarSyncReport } from "@/lib/shared/calendar-sync-status";
 import {
   contentListPlaceholder,
   contentSaveEffects,
@@ -85,6 +86,7 @@ import { useSiteAdminPublicationReview } from "./use-site-admin-publication-revi
 import { SiteAdminPublicationReviewDialog } from "./site-admin-publication-review-dialog";
 import { documentFieldProblems, documentDraftProblems } from "@/lib/shared/document-fields";
 import { SiteAdminAnnouncementsPanel } from "./site-admin-announcements-panel";
+import { SiteAdminCalendarSync } from "./site-admin-calendar-sync";
 import { SiteAdminPublishingProgress } from "./site-admin-publishing-progress";
 import { SiteAdminEditorPublicationControl, SiteAdminPublicationStatus, type PublicationAttempt } from "./site-admin-publication-status";
 import { changedCollectionEntries, editorPublicationAction } from "./site-admin-editor-publication";
@@ -771,6 +773,7 @@ export function SiteAdminWebConsole({
   const activeReleaseRunners =
     releaseActivity?.runners.agents ?? release?.runners ?? [];
   const summaryGeneratedAt = Date.parse(summary?.generatedAt || "");
+  const calendarSync = calendarSyncReport(summary?.calendar.sync, summaryGeneratedAt, formatWhen);
   const activeReleaseUpdatedAt = Number(
     activeReleaseJob?.updatedAt || activeReleaseJob?.createdAt || 0,
   );
@@ -2588,6 +2591,9 @@ export function SiteAdminWebConsole({
       {notice ? <StatusNotice tone="success">{notice}</StatusNotice> : null}
       {warning ? <StatusNotice tone="warning">{warning}</StatusNotice> : null}
       {error ? <StatusNotice tone="danger">{error}</StatusNotice> : null}
+      {calendarSync.needsAttention && area !== "release" && (area !== "content" || !selected) ? (
+        <StatusNotice tone="warning"><strong>Calendar sync: {calendarSync.title}.</strong> {calendarSync.detail}</StatusNotice>
+      ) : null}
       {(area !== "content" || !selected) && (originatingAttempt || singletonDraftVersion) ? (
         <SiteAdminPublicationStatus draftVersion={singletonDraftVersion} liveVersion={verifiedReview?.baselineSha} attempt={originatingAttempt}
           progress={originatingProgress} onReview={() => openPublicationReview(area === "home" ? "document:home.json" : area === "now" ? "document:now.json" : area === "announcements" ? "document:filesystem/announcements.json" : "all")} onActivity={() => changeArea("release")} />
@@ -3266,6 +3272,8 @@ export function SiteAdminWebConsole({
               </Button>
             </div>
           </Card>
+
+          <SiteAdminCalendarSync sync={summary?.calendar.sync} report={calendarSync} formatWhen={formatWhen} />
 
           <details
             className={styles.releaseDisclosure}

@@ -1,3 +1,4 @@
+import type { CalendarSync } from "../shared/calendar-sync-status.ts";
 import type {
   SiteAdminNowData,
   SiteAdminStatusPayload,
@@ -43,6 +44,11 @@ export type SiteAdminMobileSummary = {
     eventCount: number;
     rangeStartsAt: string;
     rangeEndsAt: string;
+    /**
+     * Last upload from the calendar app; absent if it could not be read.
+     * `generatedAt` is not that time: saving calendar settings moves it too.
+     */
+    sync?: CalendarSync;
   };
   content: {
     posts: number;
@@ -78,6 +84,7 @@ export type BuildSiteAdminMobileSummaryInput = {
     eventCount?: number;
     rangeStartsAt?: string;
     rangeEndsAt?: string;
+    sync?: CalendarSync;
   };
   content?: {
     posts?: number;
@@ -214,6 +221,7 @@ export function buildSiteAdminMobileSummary(
       eventCount: Number(calendar.eventCount || 0),
       rangeStartsAt: str(calendar.rangeStartsAt),
       rangeEndsAt: str(calendar.rangeEndsAt),
+      ...(calendar.sync ? { sync: calendar.sync } : {}),
     },
     content: {
       posts: Number(input.content?.posts || 0),

@@ -18,8 +18,10 @@ import { assertPublicCalendarFeeds } from "../../scripts/_lib/verify-public-cale
 import {
   cleanupCalendarCollectorObservations,
   publishCalendarObservationsToLive,
+  readCalendarCollectorStatus,
   readCalendarPublicationStatus,
   readCalendarSyncHealth,
+  recordCalendarCollectorLogin,
   writeCalendarObservationSync as writeNormalizedSync,
 } from "../../lib/server/calendar-sync-store.ts";
 
@@ -35,6 +37,7 @@ async function makeCalendarSyncDb() {
     "008_calendar_collector_cleanup.sql",
     "011_calendar_observation_revision.sql",
     "012_calendar_projection_exclusions.sql",
+    "013_calendar_collector_logins.sql",
   ]) {
     const schema = await readFile(
       path.join(process.cwd(), "migrations", migration),
@@ -693,6 +696,50 @@ test("calendar-sync-store: publication receipts distinguish another collector fr
   assert.equal(anotherCollectorPending.staging.revision, second.revision);
   assert.equal(anotherCollectorPending.live.revision, result.revision);
   assert.equal(anotherCollectorPending.live.collectorSyncedAt, pending.staging.collectorSyncedAt);
+});
+
+test("calendar-sync-store: the collector status follows the latest Docs sync and its sign-in", async (t) => {
+  const staging = await makeCalendarSyncDb();
+  const live = await makeCalendarSyncDb();
+  t.after(() => { staging.close(); live.close(); });
+  assert.equal(await readCalendarCollectorStatus(staging), null);
+
+  const sync = async (collectorId, offset, observedAt) => {
+    assert.equal((await writeCalendarObservationSync({ ...snapshot(collectorId, 1, offset), observedAt }, staging)).ok, true);
+  };
+  await sync("tauri-macos:retired", 0, "2026-05-16T00:00:00Z");
+  assert.equal((await readCalendarCollectorStatus(staging)).collectorId, "tauri-macos:retired");
+  await sync("electron-macos:old-mac", 5, "2026-05-17T00:00:00Z");
+  await sync("electron-macos:this-mac", 10, "2026-05-18T00:00:00Z");
+  // Cleaning up a retired collector stamps its rows with the current time.
+  assert.equal((await cleanupCalendarCollectorObservations({ collectorId: "tauri-macos:retired" }, staging)).ok, true);
+
+  const current = { collectorId: "electron-macos:this-mac", lastSyncedAt: "2026-05-18T00:00:00.000Z" };
+  assert.deepEqual(await readCalendarCollectorStatus(staging), { ...current, loginExpiresAt: null });
+  await recordCalendarCollectorLogin(current.collectorId, "2026-06-01T00:00:00.000Z", { staging, live });
+  await recordCalendarCollectorLogin(current.collectorId, "2026-06-17T00:00:00.000Z", { staging, live });
+  await recordCalendarCollectorLogin("electron-macos:old-mac", "2026-05-20T00:00:00.000Z", { staging, live });
+  assert.equal((await publishCalendarObservationsToLive(staging, live)).ok, true);
+  for (const db of [staging, live]) {
+    assert.deepEqual(await readCalendarCollectorStatus(db), { ...current, loginExpiresAt: "2026-06-17T00:00:00.000Z" });
+  }
+});
+
+test("calendar-sync-store: without the sign-in table only the reminder is missing", async (t) => {
+  const staging = await makeCalendarSyncDb();
+  const live = await makeCalendarSyncDb();
+  t.after(() => { staging.close(); live.close(); });
+  t.mock.method(console, "warn", () => {});
+  await staging.execute("DROP TABLE calendar_collector_logins");
+  const collectorId = "electron-macos:this-mac";
+  await writeCalendarObservationSync({ ...snapshot(collectorId, 1), observedAt: "2026-05-18T00:00:00Z" }, staging);
+  await recordCalendarCollectorLogin(collectorId, "2026-06-17T00:00:00.000Z", { staging, live });
+  assert.deepEqual(await readCalendarCollectorStatus(staging), {
+    collectorId, lastSyncedAt: "2026-05-18T00:00:00.000Z", loginExpiresAt: null,
+  });
+  assert.equal((await publishCalendarObservationsToLive(staging, live)).ok, true);
+  assert.equal((await readCalendarCollectorStatus(live)).loginExpiresAt, "2026-06-17T00:00:00.000Z");
+  assert.equal(console.warn.mock.callCount(), 2);
 });
 
 test("calendar-sync-store: move and remove Busy in open pages and ICS without dropping manual blocks", async () => {

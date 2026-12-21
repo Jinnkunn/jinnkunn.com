@@ -416,6 +416,24 @@ async function main() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await item("Reusable diagram.png").getByRole("button", { name: "Delete", exact: true }).click();
     await item("Reusable diagram.png").waitFor({ state: "detached" });
+    log("Calendar sync: status on Publish, and a warning on other tabs only when someone must act");
+    const calendarWarning = page.locator(".ds-status-notice").filter({ hasText: "Calendar sync:" });
+    for (const [hoursAgo, title] of [[59, "No update for over 24 hours"], [1, "Up to date"]]) {
+      fixture.setCalendarSync({ source: "Jinnkunn Docs", loginExpiresAt: null, lastSyncedAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString() });
+      const stale = hoursAgo > 24;
+      await page.goto(`${origin}/site-admin?area=release`);
+      const card = page.locator("section > *").filter({ has: page.getByText("Calendar sync", { exact: true }) });
+      await card.getByText("Jinnkunn Docs", { exact: true }).waitFor();
+      await card.getByRole("heading", { name: title, exact: true }).waitFor();
+      assert.equal(await card.getByText("Needs attention", { exact: true }).count(), stale ? 1 : 0);
+      assert.equal(await calendarWarning.count(), 0, "Publish shows the status once");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      const summaryLoaded = page.waitForResponse((response) => response.url().endsWith("/api/site-admin/mobile/summary"));
+      await page.goto(`${origin}/site-admin?area=media`);
+      await summaryLoaded;
+      if (stale) await calendarWarning.getByText(/sign in again\.$/).waitFor();
+      else await eventually(async () => assert.equal(await calendarWarning.count(), 0), "A recent sync needs no warning");
+    }
     log("Page Write: block positions and caret survive selection, paragraph edits and autosave");
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`${origin}/site-admin?area=content&view=pages&kind=pages&id=docs%2Fstart`);
