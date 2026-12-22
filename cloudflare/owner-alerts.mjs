@@ -78,7 +78,9 @@ const CHECKS = { calendar: checkCalendar, release: checkRelease, "weekly-check":
 async function send(env, { subject, text }) {
   try {
     await env.ALERT_EMAIL.send({
-      from: { email: env.ALERT_EMAIL_FROM, name: "jinkunchen.com" },
+      // Not the name of the site: it differs from the domain of the sender, and
+      // spam filters take that for a forgery.
+      from: { email: env.ALERT_EMAIL_FROM, name: "Site alerts" },
       to: env.ALERT_EMAIL_TO,
       subject,
       text,

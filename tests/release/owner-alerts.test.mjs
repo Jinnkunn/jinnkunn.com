@@ -191,7 +191,7 @@ test("owner alerts: the email goes to the owner only, and no log shows the addre
   await site.run(2);
   const [mail] = site.sent;
   assert.equal(mail.to, OWNER);
-  assert.deepEqual(mail.from, { email: "alerts@notify.example.test", name: "jinkunchen.com" });
+  assert.deepEqual(mail.from, { email: "alerts@notify.example.test", name: "Site alerts" });
   assert.equal(mail.headers["Auto-Submitted"], "auto-generated");
   assert.match(mail.text, /^最后一次联系：12月21日 11:37（2 小时前）\n/);
   assert.match(site.logged(), /sent an email about runner/);
@@ -423,7 +423,7 @@ test("owner alerts: only production sends, and the public config names no recipi
   ]);
   assert.match(config, /^crons = \["\d+ \* \* \* \*"\]$/m);
   assert.match(config, /^name = "ALERT_EMAIL"$/m);
-  // A subdomain, because the mail records of the main domain belong to Microsoft 365.
-  assert.match(config, /^ALERT_EMAIL_FROM = "[\w-]+@[\w-]+\.jinkunchen\.com"$/m);
+  // The domain that is set up for sending in this Cloudflare account.
+  assert.match(config, /^ALERT_EMAIL_FROM = "[\w-]+@mail\.jinnkunn\.com"$/m);
   assert.doesNotMatch(config, /destination_address|ALERT_EMAIL_TO/);
 });

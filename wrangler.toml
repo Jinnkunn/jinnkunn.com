@@ -190,7 +190,7 @@ SITE_ADMIN_EMAILS = "i@jinkunchen.com"
 SITE_ADMIN_SERVICE_TOKENS = "682ef52d971b67212c9a62f87dfdead8.access"
 
 # Sender of the alert emails. Its domain is set up for sending in Cloudflare.
-ALERT_EMAIL_FROM = "alerts@notify.jinkunchen.com"
+ALERT_EMAIL_FROM = "alerts@mail.jinnkunn.com"
 
 [[env.production.r2_buckets]]
 binding = "SITE_ASSETS"

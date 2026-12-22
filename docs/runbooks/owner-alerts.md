@@ -25,17 +25,19 @@ in the table `open_alerts` in the production D1.
 
 ## Switch it on
 
-Do this once, in this order. The mail of the main domain stays with Microsoft 365 and
-is not touched. The commands need the token from `.env`:
+Do this once, in this order. The commands need the token from `.env`:
 
 ```bash
 set -a; source .env; set +a
 ```
 
-1. **Sender.** In the Cloudflare dashboard, open **Compute → Email Service → Email
-   Sending → Onboard Domain** and choose `notify.jinkunchen.com`. Before you confirm,
-   check that every DNS record it lists ends in `.notify.jinkunchen.com`. For another
-   subdomain, change `ALERT_EMAIL_FROM` in `wrangler.toml` as well.
+1. **Sender.** The emails come from `alerts@mail.jinnkunn.com`. In the Cloudflare
+   dashboard, **Compute → Email Service → Email Sending** must list that domain as
+   *Enabled* and *Configured*.
+
+   To send from another domain, onboard it there first, then change `ALERT_EMAIL_FROM`
+   in `wrangler.toml`. Neither `jinkunchen.com` nor `mail.jinkunchen.com` is free for
+   this: their mail records belong to Microsoft 365 and Alibaba Cloud.
 
 2. **Recipient.** Open **Compute → Email Service → Email Routing → Destination
    Addresses**, add the address, and click the link in the email that arrives. Emails
