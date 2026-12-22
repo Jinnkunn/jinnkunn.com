@@ -159,9 +159,39 @@ test("paper page: made from the entry, with nothing to write", async (t) => {
   assert.ok(data.some((node) => node["@type"] === "ScholarlyArticle" && node.name === REVGUARD.title));
 });
 
+test("paper page: shows the abstract with its formulas and links, and the list does not", async (t) => {
+  const abstract = "It costs $5 and <b>saves</b> $O(n^2)$ steps,\nabout $\\sim$2, for $10-$20.\n\n \nCode: https://code.test/revguard.";
+  useContent(t, [{ ...REVGUARD, abstract, slidesUrl: "https://files.test/revguard.pdf" }]);
+  const page = await visit("/publications/revguard");
+  assert.deepEqual(texts(byTag(page, "h2")), ["Abstract"]);
+  const [section] = byClass(page, "mdx-post__body");
+  const [first, second, ...others] = byTag(section, "p");
+  assert.deepEqual(others, []);
+  assert.match(text(first), /^It costs \$5 and <b>saves<\/b> .+ steps,\nabout .+2, for \$10-\$20\.$/s);
+  assert.deepEqual(texts(byTag(first, "annotation")), ["O(n^2)", "\\sim"], "formulas are typeset, prices are not");
+  assert.equal(text(second), "Code: https://code.test/revguard.");
+  assert.deepEqual(byTag(second, "a").map((link) => attribute(link, "href")), ["https://code.test/revguard"]);
+  assert.equal(lines(page).at(-1), "arXivSlidesBibTeX");
+
+  const [data] = byTag(page, "script").map((script) => JSON.parse(text(script)));
+  const article = data.find((node) => node["@type"] === "ScholarlyArticle");
+  assert.equal(article.abstract, abstract);
+  assert.deepEqual(article.sameAs, [REVGUARD.arxivUrl], "the slides are not the paper");
+  assert.equal((await pages.generateMetadata(props("/publications/revguard"))).description, "X. Yu, J. Chen. Findings of Testing, 2026.");
+
+  const list = await visit("/publications");
+  assert.equal(lines(list).at(-1), "arXivSlidesBibTeX");
+  assert.doesNotMatch(text(byTag(list, "article")[0]), /Abstract|It costs/);
+});
+
+test("paper page: a formula with a mistake in it does not break the page", async (t) => {
+  useContent(t, [{ ...REVGUARD, abstract: String.raw`We bound $\frac{1$ from below.` }]);
+  assert.match(text(byClass(await visit("/publications/revguard"), "mdx-post__body")[0]), /We bound .*\\frac\{1.* from below\./s);
+});
+
 test("paper page: what is not known leaves no empty line or heading behind", async (t) => {
   // "2023 and Before" is a heading of the list, not the year of the paper.
-  useContent(t, [{ entryId: "bare", title: "A Bare Record", year: "2023 and Before", labels: [] }]);
+  useContent(t, [{ entryId: "bare", title: "A Bare Record", year: "2023 and Before", labels: [], abstract: " \n\n " }]);
   const page = await visit("/publications/a-bare-record");
   assert.deepEqual(lines(page), ["BibTeX"]);
   assert.deepEqual(byTag(page, "h2", "h3", "h4", "h5", "h6"), []);
@@ -172,7 +202,7 @@ test("paper page: what is not known leaves no empty line or heading behind", asy
 });
 
 test("paper page: a page written by hand supplies the text and keeps its address", async (t) => {
-  useContent(t, [REVGUARD, DRIFT], {
+  useContent(t, [REVGUARD, { ...DRIFT, abstract: "We measure drift." }], {
     written: { "publications/my-review-tool": `---\ntitle: "${REVGUARD.title}"\nupdated: 2026-07-02\n---\n\nWritten by hand.\n` },
   });
   assert.deepEqual(await builtPages(), [

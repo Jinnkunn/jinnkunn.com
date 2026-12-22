@@ -1,1 +1,1 @@
-export { publicationLinks } from "../../packages/content-core/src/publications.ts";
+export { isPaperLink, publicationLinks } from "../../packages/content-core/src/publications.ts";

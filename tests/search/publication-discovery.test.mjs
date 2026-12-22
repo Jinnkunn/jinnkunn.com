@@ -39,7 +39,7 @@ test("public search points to individual papers, preserving route grouping and v
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const dir of ["pages", "components", "filesystem"]) fs.mkdirSync(path.join(root, "content", dir), { recursive: true });
   const pubPage = path.join(root, "content/pages/publications.mdx");
-  const pubs = [publication("AISDB maritime data", { doiUrl: "https://doi.org/10.1234/aisdb", venues: [{ type: "journal", text: "SoftwareX" }] }), publication("AISDB visualization")].join("\n\n");
+  const pubs = [publication("AISDB maritime data", { doiUrl: "https://doi.org/10.1234/aisdb", venues: [{ type: "journal", text: "SoftwareX" }], abstract: "Ships report where they are.\n\nWe store it." }), publication("AISDB visualization")].join("\n\n");
   fs.writeFileSync(path.join(root, "content/components/publications.mdx"), pubs);
   fs.writeFileSync(pubPage, "---\ntitle: Publications\n---\n\n<PublicationsBlock />\n");
   const { routes, searchIndex } = buildContentIndexes(root);
@@ -54,6 +54,7 @@ test("public search points to individual papers, preserving route grouping and v
   assert.equal(result.title, entry.title);
   assert.equal(result.breadcrumb, "Publications / 2024");
   assert.match(result.snippet, /SoftwareX/);
+  assert.deepEqual(search("ships report").items.map(({ routePath }) => routePath), [paperRoutes[0]], "the abstract is searched too");
   assert.equal(groupLabelForSearchResult(result.kind, result.routePath), "Pages / Publications");
   assert.deepEqual(search("AISDB").items.map(({ routePath }) => routePath).filter((route) => route !== "/publications").sort(), paperRoutes);
   // A paper without a page of its own, and an index from before papers had one.

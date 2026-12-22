@@ -22,6 +22,8 @@ export type StructuredCollectionFieldSchema<T extends { id: string }> = {
   readRange?: (item: T) => MonthRangeValue;
   writeRange?: (item: T, range: MonthRangeValue) => T;
   inputType?: "text" | "date" | "url";
+  /** Adds a button that chooses or uploads such a file. */
+  media?: "pdf";
   placeholder?: string;
   wide?: boolean;
   options?:
@@ -245,7 +247,26 @@ export const PUBLICATION_ENTRY_FIELDS: readonly StructuredCollectionFieldSchema<
     inputType: "url",
     section: "Links",
   }),
+  stringField<PublicationDraftEntry, "slidesUrl">("slidesUrl", "Slides URL", {
+    inputType: "url",
+    section: "Links",
+    media: "pdf",
+  }),
+  stringField<PublicationDraftEntry, "posterUrl">("posterUrl", "Poster URL", {
+    inputType: "url",
+    section: "Links",
+    media: "pdf",
+  }),
+  stringField<PublicationDraftEntry, "videoUrl">("videoUrl", "Video URL", {
+    inputType: "url",
+    section: "Links",
+  }),
   publicationListField("externalUrls", "External URLs"),
+  stringField<PublicationDraftEntry, "abstract">("abstract", "Abstract", {
+    control: "textarea",
+    section: "Abstract",
+    wide: true,
+  }),
 ];
 
 function periodField<T extends { id: string; period: string; periodRange?: MonthRangeValue }>(): StructuredCollectionFieldSchema<T> {

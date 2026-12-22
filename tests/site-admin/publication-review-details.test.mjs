@@ -46,6 +46,15 @@ test("adding stable IDs to legacy News does not report every existing row as rem
   assert.equal(details.summary, "1 added");
   assert.equal(details.entries.length, 1);
 });
+test("a new abstract and new links of a paper are named the way the editor names them", () => {
+  const source = (paper) => JSON.stringify({ version: 1, kind: "publications", frontmatter: "---\ntitle: Papers\n---",
+    entries: [{ entryId: "one", title: "One", year: "2026", ...paper }] });
+  const details = describe("components/publications.mdx", source({}), source({
+    abstract: "We count.", slidesUrl: "https://files.example.com/s.pdf", posterUrl: "https://files.example.com/p.pdf", videoUrl: "https://video.example.com/1",
+  }));
+  assert.equal(details.summary, "1 changed");
+  assert.deepEqual(details.entries[0].fields.map(({ label }) => label).sort(), ["Abstract", "Poster", "Slides", "Video"]);
+});
 test("reordering is not confused with adding or deleting collection rows", () => {
   const a = '<TeachingEntry courseCode="A" term="2026/27 Fall Term" />';
   const b = '<TeachingEntry courseCode="B" term="2026/27 Fall Term" />';

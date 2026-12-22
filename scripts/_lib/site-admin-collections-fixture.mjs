@@ -14,10 +14,16 @@ const INITIAL_SOURCES = {
   publications: `---\ntitle: Publications\n---\n<PublicationsEntry data='${JSON.stringify({ entryId: "pub-one", title: "Fixture paper", year: "2026", labels: ["conference"], authorsRich: [{ name: "Chen, Jinkun", isSelf: true, url: "https://example.test/author" }] })}' />\n`,
 };
 // The lookup finds this one paper. It answers every other identifier with a timeout.
-const LOOKUP_PAPER = {
+export const LOOKUP_PAPER = {
   source: "arXiv", title: "Looked-up paper", authors: ["Lovelace, Ada", "Chen, Jinkun"], year: "2026",
   venue: "arXiv preprint", venueType: "Preprint", url: "", doiUrl: "", arxivUrl: "https://arxiv.org/abs/2612.00001",
+  abstract: "Looked-up abstract with $x^2$.\n\nSecond paragraph.",
 };
+const FILES = ["Fixture slides.pdf", "Fixture photo.png"].map((filename) => ({
+  key: `uploads/${filename}`, url: `https://files.example.test/${encodeURIComponent(filename)}`, filename, size: 2048,
+  contentType: filename.endsWith(".pdf") ? "application/pdf" : "image/png", version: "fixture", uploadedAt: "2026-10-26T12:00:00Z",
+  usageVerified: true, references: [],
+}));
 const POST_SLUG = "mobile-fixture";
 const POST_PATH = `posts/${POST_SLUG}.mdx`;
 
@@ -97,6 +103,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
       if (path === "/api/site-admin/pages") return json({ count: 0, pages: [] });
       if (path === "/api/site-admin/pages/tree") return json({ slugs: [], sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/routes") return json({ protectedRoutes: [], sourceVersion: { protectedRoutesSha: "fixture" } });
+      if (path === "/api/site-admin/assets") return json({ assets: FILES });
       if (path === "/api/site-admin/versions") return json({ path: url.searchParams.get("path"), sourceVersion: { fileSha: "fixture" }, history: [] });
       if (path === "/api/site-admin/components") return json({ components: SITE_COMPONENT_DEFINITIONS, summaries: summaries(), usage: {} });
       const name = path.match(/^\/api\/site-admin\/components\/([^/]+)$/)?.[1];

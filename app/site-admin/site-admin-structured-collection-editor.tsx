@@ -4,7 +4,9 @@ import type { ChangeEvent, DragEvent, KeyboardEvent, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { SiteAdminActionDialog } from "./site-admin-action-dialog";
 import { SiteAdminMarkdownEditor } from "./site-admin-markdown-editor";
+import { SiteAdminMediaLibrary } from "./site-admin-media-library";
 import { SiteAdminEditorPublicationControl } from "./site-admin-publication-status";
 import type { EditorPublicationAction } from "./site-admin-editor-publication";
 import { CollectionListField, CollectionTermField } from "./site-admin-collection-fields";
@@ -395,6 +397,8 @@ export function StructuredCollectionEntry({
   }, [drawerId, expanded, id, panel?.activeId, panel?.compact]);
 
   const handleDrawerKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // A window opened from a field handles its own keys.
+    if ((event.target as HTMLElement).closest("dialog")) return;
     if (event.key === "Escape") {
       event.preventDefault();
       onToggle();
@@ -607,6 +611,8 @@ export function StructuredCollectionFieldIssue({
   return issue ? <small className={styles.fieldError}>{issue.message}</small> : null;
 }
 
+const FORM_SECTIONS = ["", "Course details", "Publication", "Authors", "Venue", "Links", "Abstract"];
+
 export function StructuredCollectionEntryForm<T extends { id: string }>({
   item,
   fields,
@@ -622,6 +628,7 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
 }) {
   const panel = useContext(CollectionPanelContext);
   const [touched, setTouched] = useState(new Set<string>());
+  const [choosing, setChoosing] = useState<StructuredCollectionFieldSchema<T> | null>(null);
   const issueFor = (field: string) => touched.has(field) ? issues.find((issue) => issue.field === field) : undefined;
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
@@ -640,7 +647,7 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
       }}
     >
       {Array.from(new Set(fields.map((field) => field.section || ""))).sort((a, b) =>
-        ["", "Course details", "Publication", "Authors", "Venue", "Links"].indexOf(a) - ["", "Course details", "Publication", "Authors", "Venue", "Links"].indexOf(b)
+        FORM_SECTIONS.indexOf(a) - FORM_SECTIONS.indexOf(b)
       ).map((section) => <section key={section} className={styles.collectionFormSection} aria-label={section || "Entry fields"}>
         {section ? <h4>{section}</h4> : null}
         {fields.filter((field) => (field.section || "") === section).map((field) => {
@@ -648,7 +655,7 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
         const value = field.read(item);
         const fieldOptions =
           typeof field.options === "function" ? field.options(item) : field.options || [];
-        const className = field.control === "textarea" ? styles.newsEntryBody : styles.textField;
+        const className = field.control === "textarea" ? styles.textArea : styles.textField;
         const common = {
           className,
           value,
@@ -759,7 +766,7 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
           );
         }
 
-        return (
+        const control = (
           <label
             className={`${styles.fieldLabel}${field.wide ? ` ${styles.componentFieldWide}` : ""}`}
             key={field.key}
@@ -786,7 +793,17 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
             <StructuredCollectionFieldIssue issue={issue} />
           </label>
         );
+        return field.media ? <div key={field.key} className={styles.assetField}>
+          {control}
+          <Button onClick={() => setChoosing(field)} variant="subtle" size="sm" disabled={disabled} aria-label={`Choose a file for ${field.label}`}>Choose</Button>
+        </div> : control;
       })}</section>)}
+      {choosing ? <SiteAdminActionDialog title="Choose a PDF" onClose={() => setChoosing(null)} wide>
+        <SiteAdminMediaLibrary mode="pick" kind={choosing.media} onSelect={(asset) => {
+          onChange(choosing.write(item, asset.url));
+          setChoosing(null);
+        }} />
+      </SiteAdminActionDialog> : null}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { launchBrowser } from "../_lib/playwright.mjs";
 import { chooseEditorMode, editorOptions } from "../_lib/site-admin-editor-options.mjs";
 import { PNG } from "pngjs";
-import { createCollectionsFixture } from "../_lib/site-admin-collections-fixture.mjs";
+import { createCollectionsFixture, LOOKUP_PAPER } from "../_lib/site-admin-collections-fixture.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
 import { ensureNextBuild, findAvailablePort, startNextServer, waitForHttp } from "../_lib/local-next.mjs";
 
@@ -363,6 +363,26 @@ async function main() {
     assert.equal(await newField("Title").inputValue(), "Looked-up paper");
     assert.equal(await newField("Venue").inputValue(), "Typed venue");
     assert.equal(await newPaper.getByRole("combobox", { name: "Highlighted author", exact: true }).inputValue(), "Chen, Jinkun");
+    assert.equal(await newField("Abstract").inputValue(), LOOKUP_PAPER.abstract);
+    const files = page.getByRole("dialog", { name: "Choose a PDF", exact: true });
+    const slides = files.getByRole("button", { name: "Use Fixture slides.pdf", exact: true });
+    const chooseFileFor = async (form, field) => {
+      await form.getByRole("button", { name: `Choose a file for ${field}`, exact: true }).click();
+      await slides.waitFor();
+    };
+    await chooseFileFor(newPaper, "Slides URL");
+    assert.equal(await files.getByRole("button", { name: /^Use / }).count(), 1, "Only PDFs are offered");
+    // The browser reports this when somebody closes its own file picker.
+    await files.locator('input[type="file"]').dispatchEvent("cancel");
+    assert.equal(await files.isVisible(), true);
+    await page.keyboard.press("Escape");
+    await files.waitFor({ state: "detached" });
+    assert.equal(await newField("Title").inputValue(), "Looked-up paper", "Escape closes only the file window");
+    await chooseFileFor(newPaper, "Slides URL");
+    await slides.click();
+    await files.waitFor({ state: "detached" });
+    const slidesUrl = await newField("Slides URL").inputValue();
+    assert.match(slidesUrl, /slides\.pdf$/);
     await page.screenshot({ path: "/tmp/collections-workflow-new-publication.png", animations: "disabled" });
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     assert.equal(fixture.writes.length, savesBefore, "A paper that is still being checked is not saved");
@@ -374,7 +394,16 @@ async function main() {
       assert.equal(rows[0].arxivUrl, "https://arxiv.org/abs/2612.00001");
       assert.deepEqual(rows[0].venues, [{ type: "Preprint", text: "Typed venue" }]);
       assert.deepEqual(rows[0].authorsRich, [{ name: "Lovelace, Ada", isSelf: false }, { name: "Chen, Jinkun", isSelf: true }]);
+      assert.equal(rows[0].abstract, LOOKUP_PAPER.abstract);
+      assert.equal(rows[0].slidesUrl, slidesUrl);
     });
+    await chooseFileFor(panel(), "Poster URL");
+    await page.keyboard.press("Escape");
+    await files.waitFor({ state: "detached" });
+    assert.equal(await panel().isVisible(), true, "Escape in the file window leaves the entry open");
+    await chooseFileFor(panel(), "Poster URL");
+    await slides.click();
+    await saved("publications", (rows) => assert.equal(rows[0].posterUrl, slidesUrl));
     await panel().getByRole("button", { name: "Back to list", exact: true }).click();
     await addButton.click();
     await lookUp("2612.00001", "Already in the list: “Looked-up paper” (2026).");

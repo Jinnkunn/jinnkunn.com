@@ -22,9 +22,14 @@ export type PublicationStructuredEntry = PublicationStructuredItem & {
   slug?: string;
   authors?: string[];
   authorsRich?: PublicationAuthor[];
+  /** Plain text. A blank line starts a paragraph, and formulas stand in dollar signs. */
+  abstract?: string;
   externalUrls?: string[];
   doiUrl?: string;
   arxivUrl?: string;
+  slidesUrl?: string;
+  posterUrl?: string;
+  videoUrl?: string;
   venue?: string;
   venues?: PublicationVenue[];
   highlights?: string[];
@@ -34,9 +39,14 @@ type PublicationResources = {
   url?: string;
   doiUrl?: string;
   arxivUrl?: string;
+  slidesUrl?: string;
+  posterUrl?: string;
+  videoUrl?: string;
   externalUrls?: string[];
   venues?: { url?: string; text?: string }[];
 };
+
+export type PublicationLink = { href: string; label: string };
 
 function venueLinks(venues: PublicationResources["venues"]): string[] {
   return (venues ?? []).flatMap((venue) => [
@@ -46,22 +56,31 @@ function venueLinks(venues: PublicationResources["venues"]): string[] {
   ]).filter((url): url is string => Boolean(url));
 }
 
-export function publicationLinks(entry: PublicationResources): { href: string; label: string }[] {
-  const seen = new Set<string>();
-  const links: { href: string; label: string }[] = [];
-  for (const candidate of [entry.doiUrl, entry.arxivUrl, entry.url, ...(entry.externalUrls || []), ...venueLinks(entry.venues)]) {
-    if (!candidate) continue;
+export function publicationLinks(entry: PublicationResources): PublicationLink[] {
+  const links = new Map<string, PublicationLink>();
+  const add = (address: string | undefined, name?: string) => {
+    if (!address) return;
     let url: URL;
-    try { url = new URL(candidate); } catch { continue; }
-    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) continue;
-    const key = `${url.hostname.replace(/^www\./, "")}${url.pathname.replace(/\/$/, "")}${url.search}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    try { url = new URL(address); } catch { return; }
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return;
     const host = url.hostname.replace(/^www\./, "");
+    const key = `${host}${url.pathname.replace(/\/$/, "")}${url.search}`;
+    const known = links.get(key)?.label;
+    // "Paper" is only a guess from the address, so a name that was entered replaces it.
+    if (known && !(name && known === "Paper")) return;
     const label = host === "doi.org" ? "DOI" : host === "arxiv.org" ? "arXiv" : ["github.com", "gitlab.com"].includes(host) ? "Code" : "Paper";
-    links.push({ href: url.href, label });
-  }
-  return links;
+    links.set(key, { href: url.href, label: name ?? label });
+  };
+  for (const address of [entry.doiUrl, entry.arxivUrl, entry.url, ...(entry.externalUrls || []), ...venueLinks(entry.venues)]) add(address);
+  add(entry.slidesUrl, "Slides");
+  add(entry.posterUrl, "Poster");
+  add(entry.videoUrl, "Video");
+  return [...links.values()];
+}
+
+/** Whether a link leads to the paper itself, and not to its code, slides, poster or video. */
+export function isPaperLink({ label }: PublicationLink): boolean {
+  return ["DOI", "arXiv", "Paper"].includes(label);
 }
 
 const ENTRY_ID = /^[a-z0-9][a-z0-9._:-]{0,95}$/i;
@@ -74,7 +93,7 @@ function storedId(entry: PublicationStructuredEntry): string {
 
 function legacyId(entry: PublicationStructuredEntry): string {
   const links = publicationLinks(entry);
-  const reference = links.find((link) => link.label === "DOI") ?? links.find((link) => link.label !== "Code");
+  const reference = links.find((link) => link.label === "DOI") ?? links.find(isPaperLink);
   const url = reference ? new URL(reference.href) : null;
   const key = (url
     ? `${url.hostname.replace(/^www\./, "")}${url.pathname.replace(/\/$/, "")}${reference?.label === "Paper" ? url.search : ""}`
@@ -134,7 +153,7 @@ export function parsePublicationEntryData(raw: string | undefined): PublicationS
     const text = (value: unknown) => typeof value === "string";
     const rows = (value: unknown, predicate: (item: unknown) => boolean) => value === undefined || (Array.isArray(value) && value.every(predicate));
     if (!record(entry) || typeof entry.title !== "string" || typeof entry.year !== "string" ||
-      !["url", "doiUrl", "arxivUrl", "venue", "entryId", "slug"].every((key) => entry[key] === undefined || text(entry[key])) ||
+      !["url", "doiUrl", "arxivUrl", "slidesUrl", "posterUrl", "videoUrl", "abstract", "venue", "entryId", "slug"].every((key) => entry[key] === undefined || text(entry[key])) ||
       !["labels", "authors", "externalUrls", "highlights"].every((key) => rows(entry[key], text)) ||
       !rows(entry.authorsRich, (author) => record(author) && text(author.name) && typeof author.isSelf === "boolean") ||
       !rows(entry.venues, (venue) => record(venue) && text(venue.type) && text(venue.text) && (venue.url === undefined || text(venue.url)))) return null;
@@ -183,6 +202,7 @@ export function publicationEntryProblems(entry: PublicationStructuredEntry) {
   if (!entry.title.trim()) issues.push({ field: "title", message: "Add a title." });
   if (!entry.year.trim()) issues.push({ field: "year", message: "Add a year or year group." });
   const fields = [["url", entry.url], ["doiUrl", entry.doiUrl], ["arxivUrl", entry.arxivUrl],
+    ["slidesUrl", entry.slidesUrl], ["posterUrl", entry.posterUrl], ["videoUrl", entry.videoUrl],
     ...(entry.externalUrls || []).map((url) => ["externalUrls", url]), ...(entry.venues || []).map((venue) => ["venues", venue.url])];
   for (const [field, value] of fields) {
     if (!value?.trim()) continue;

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PageView } from "@/components/posts-mdx/page-view";
-import { PublicationDetails } from "@/components/publications/publication-list";
+import { PaperLead } from "@/components/publications/paper-lead";
 import JsonLdScript from "@/components/seo/json-ld-script";
 import { getPageEntry, getPageSlugs, readPageSource } from "@/lib/pages/index";
 import { loadPagePublication, loadPaperPages } from "@/lib/publications/public-entries";
@@ -108,7 +108,7 @@ export default async function SlugPage({
       <PageView
         entry={entry}
         source={source}
-        lead={publication && <PublicationDetails entry={publication} showYear />}
+        lead={publication && <PaperLead entry={publication} />}
       />
     </>
   );

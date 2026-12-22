@@ -420,6 +420,7 @@ function paperSearchItem(paper, route) {
       ...(paper.venues ?? []).map(venueSummaryText),
       ...(paper.authorsRich?.map((author) => author.name) ?? paper.authors ?? []),
       ...(paper.labels ?? []),
+      ...(paper.abstract ?? "").split(/\s*\n\s*/),
     ].filter((text) => typeof text === "string")),
   };
 }

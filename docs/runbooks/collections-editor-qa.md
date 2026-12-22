@@ -23,6 +23,8 @@ Covered workflows:
 - Adding a publication from a pasted DOI or arXiv ID: unreadable identifiers, failed lookups, typed
   values that stay, papers already in the list, and no save before the paper is added. The answers
   come from the fixture; Crossref and arXiv are not contacted.
+- Choosing a PDF for a paper's slides or poster, in the window for a new paper and in the edit panel.
+  Closing the file window keeps the form behind it open.
 - Incomplete local drafts, refresh recovery, validation, failed saves, optimistic conflicts.
 - Failed publishing, retry, success monitoring, captured draft/live snapshots, and saves made while a previous snapshot is being published.
 - Desktop and 390px mobile panels, horizontal overflow, modal focus, Escape dismissal.

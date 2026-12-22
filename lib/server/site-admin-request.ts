@@ -60,13 +60,13 @@ export type ParseJsonCommandOptions = {
   invalidJsonStatus?: number;
   /** Hard cap on the request body, enforced while it streams in — a */
   /*  missing or under-declared Content-Length cannot get past it. */
-  /*  Defaults to 64KB, which is comfortably above the largest admin */
-  /*  command body but small enough that a malicious caller cannot */
+  /*  Defaults to 256KB: saving sends the whole document, and the list */
+  /*  of papers holds their abstracts. A malicious caller still cannot */
   /*  exhaust Worker RAM. */
   maxBytes?: number;
 };
 
-const DEFAULT_ADMIN_BODY_MAX_BYTES = 64 * 1024;
+const DEFAULT_ADMIN_BODY_MAX_BYTES = 256 * 1024;
 
 export async function parseSiteAdminJsonCommand<T>(
   req: Request,

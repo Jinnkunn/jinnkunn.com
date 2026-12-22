@@ -2,7 +2,7 @@ import type { SiteConfig } from "@/lib/site-config";
 import type { PublicationStructuredEntry } from "@/lib/seo/publications-items";
 
 import { publicationAuthors, publicationCitation } from "../shared/publication-citation.ts";
-import { publicationLinks } from "../shared/publication-links.ts";
+import { isPaperLink, publicationLinks } from "../shared/publication-links.ts";
 import { canonicalAbsolute, detectSiteOrigin, getMetadataBase, resolvePageImage, type ArticleImages } from "./metadata.ts";
 
 type JsonLdObject = Record<string, unknown>;
@@ -289,8 +289,9 @@ export function buildPublicationPageStructuredData(
   const ids = baseIds();
   const pageId = canonicalAbsolute(input.pathname);
   const { title, year, doi } = publicationCitation(input.publication);
+  const abstract = input.publication.abstract?.trim();
   const sameAs = publicationLinks(input.publication)
-    .filter(({ label }) => label !== "Code")
+    .filter(isPaperLink)
     .map(({ href }) => href);
   const article: JsonLdObject = {
     "@context": "https://schema.org",
@@ -300,6 +301,7 @@ export function buildPublicationPageStructuredData(
     headline: title,
     name: title,
     ...(input.description ? { description: input.description } : {}),
+    ...(abstract ? { abstract } : {}),
     author: articleAuthors(input.publication, ids.personId),
     mainEntityOfPage: { "@type": "WebPage", "@id": pageId },
     ...(year ? { datePublished: `${year}-01-01` } : {}),

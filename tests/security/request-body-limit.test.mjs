@@ -215,6 +215,15 @@ test("parseSiteAdminJsonCommand: bodies within the cap still parse", async () =>
   assert.deepEqual(parsed.value, { kind: "settings", rowId: "abc" });
 });
 
+test("parseSiteAdminJsonCommand: by default, a long list of papers with abstracts fits and 256 KB is the end", async () => {
+  const send = (kilobytes) => parseSiteAdminJsonCommand(new Request("https://example.com/x", {
+    method: "POST",
+    body: JSON.stringify({ source: "p".repeat(kilobytes * 1024) }),
+  }), acceptAnything);
+  assert.equal((await send(200)).ok, true);
+  assert.equal((await send(256)).status, 413);
+});
+
 test("parseSiteAdminJsonCommand: non-JSON bodies stay a 400, not a 413", async () => {
   const req = new Request("https://example.com/api/site-admin/config", {
     method: "POST",

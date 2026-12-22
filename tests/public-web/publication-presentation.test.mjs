@@ -93,6 +93,25 @@ test("publication resources: promotes venue-only links and deduplicates them aga
   ]);
 });
 
+test("publication resources: slides, poster and video come last under their own names", () => {
+  assert.deepEqual(publicationLinks({
+    slidesUrl: "https://files.example.com/slides.pdf",
+    posterUrl: "https://doi.org/10.5281/zenodo.1",
+    videoUrl: "https://www.youtube.com/watch?v=1",
+    arxivUrl: "https://arxiv.org/abs/2407.08082",
+    // An entry can have the same address from before these fields existed.
+    externalUrls: ["https://files.example.com/slides.pdf", "https://github.com/example/repo"],
+  }), [
+    { href: "https://arxiv.org/abs/2407.08082", label: "arXiv" },
+    { href: "https://files.example.com/slides.pdf", label: "Slides" },
+    { href: "https://github.com/example/repo", label: "Code" },
+    { href: "https://doi.org/10.5281/zenodo.1", label: "Poster" },
+    { href: "https://www.youtube.com/watch?v=1", label: "Video" },
+  ]);
+  const doiUrl = "https://doi.org/10.1000/example";
+  assert.deepEqual(publicationLinks({ doiUrl, slidesUrl: doiUrl, videoUrl: "javascript:alert(1)" }), [{ href: doiUrl, label: "DOI" }]);
+});
+
 test("publication resources: accepts optional venue fields and entries without links", () => {
   assert.deepEqual(publicationLinks({}), []);
   assert.deepEqual(publicationLinks({ venues: [{}, { text: "Test Conference 2026" }] }), []);
@@ -137,11 +156,13 @@ test("publication presentation: every real entry keeps its types, venue names an
     const links = publicationLinks(entry);
     const linked = links.map(({ href }) => resourceKey(href));
     assert.equal(new Set(linked).size, linked.length, title);
-    for (const href of [entry.doiUrl, entry.arxivUrl, entry.url, ...(entry.externalUrls ?? []), ...venues.map(({ url }) => url)]) {
+    const { doiUrl, arxivUrl, url, slidesUrl, posterUrl, videoUrl, externalUrls = [] } = entry;
+    for (const href of [doiUrl, arxivUrl, url, slidesUrl, posterUrl, videoUrl, ...externalUrls, ...venues.map(({ url }) => url)]) {
       if (!/^https?:/.test(href ?? "") || !URL.canParse(href)) continue;
       assert.ok(linked.includes(resourceKey(href)), `${title}: missing link ${href}`);
     }
     for (const { href, label } of links) {
+      if (["Slides", "Poster", "Video"].includes(label)) continue;
       const host = new URL(href).hostname.replace(/^www\./, "");
       assert.equal(label === "DOI", host === "doi.org", `${title}: ${label} ${href}`);
       assert.equal(label === "arXiv", host === "arxiv.org", `${title}: ${label} ${href}`);

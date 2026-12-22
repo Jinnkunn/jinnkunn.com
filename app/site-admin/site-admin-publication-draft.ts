@@ -43,7 +43,8 @@ export function applyLookup(
         ? field.writeList(draft, field.readList(filled))
         : field.write(draft, value);
     } else if (value) {
-      kept.push({ label: field.label, found: value });
+      // One line is enough to recognize an abstract in the notice that lists these.
+      kept.push({ label: field.label, found: value.length > 120 ? `${value.slice(0, 120).trimEnd()}…` : value });
     }
   }
   return { draft, filled, paper, kept };
@@ -58,18 +59,19 @@ function combineLookups(previous: PublicationLookup | null, found: PublicationLo
     source: paper.source === other.source ? paper.source : "arXiv and Crossref",
     doiUrl: paper.doiUrl || other.doiUrl,
     arxivUrl: paper.arxivUrl || other.arxivUrl,
+    abstract: paper.abstract || other.abstract,
   };
 }
 
 function lookupEntry(id: string, paper: PublicationLookup, items: PublicationDraftEntry[]): PublicationDraftEntry {
-  const { title, authors, url, doiUrl, arxivUrl } = paper;
+  const { title, authors, url, doiUrl, arxivUrl, abstract } = paper;
   const year = yearGroup(paper.year, items);
   // The citation of a paper under "2023 and Before" takes its year from the venue.
   const needsYear = year !== paper.year && paper.venue && paper.venueType !== "Preprint";
   const text = needsYear ? `${paper.venue}, ${paper.year}` : paper.venue;
   const self = ownName(authors, items);
   return {
-    id, title, year, url, doiUrl, arxivUrl,
+    id, title, year, url, doiUrl, arxivUrl, abstract,
     labels: [],
     authorsRich: authors.map((name) => ({ name, isSelf: name === self })),
     venues: text ? [{ type: paper.venueType || "Venue", text }] : [],

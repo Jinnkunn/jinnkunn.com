@@ -39,6 +39,7 @@ test("a conference paper is described the way the list writes it", async (t) => 
       url: "https://aclanthology.org/2026.findings-acl.2055",
       doiUrl: "https://doi.org/10.18653/v1/2026.findings-acl.2055",
       arxivUrl: "",
+      abstract: "",
     },
   });
   assert.deepEqual(requests(), ["GET https://api.crossref.org/works/10.18653%2Fv1%2F2026.findings-acl.2055"]);
@@ -69,6 +70,7 @@ test("a paper that is only on arXiv is a preprint", async (t) => {
       url: "",
       doiUrl: "",
       arxivUrl: "https://arxiv.org/abs/2602.02863",
+      abstract: "",
     },
   });
   // arXiv caches its answers to GET requests, and with them that a new paper does not exist yet.
@@ -93,6 +95,39 @@ test("a preprint that has come out takes the published details and keeps its arX
   const preprint = (await lookUpPublication({ kind: "arxiv", id: "2407.08082" })).paper;
   assert.equal(preprint.venue, "arXiv preprint");
   assert.equal(preprint.doiUrl, "https://doi.org/10.1016/j.softx.2024.101952");
+});
+
+test("an abstract comes out as plain text with its paragraphs and formulas", async (t) => {
+  const arxivAbstract = async (abstract) => {
+    serve(t, { "oaipmh.arxiv.org": `<arXiv><title>A report</title><abstract>${abstract}</abstract></arXiv>` });
+    return (await lookUpPublication({ kind: "arxiv", id: "2312.11805" })).paper.abstract;
+  };
+  assert.equal(await arxivAbstract("  We measure drift\nin long talks.\n  It grows with length.\n"),
+    "We measure drift in long talks.\n\nIt grows with length.");
+  assert.equal(await arxivAbstract(String.raw`We \emph{gain} 5\% in \textbf{all} tests: \url{https://code.test/a\_b}, \href{https://data.test}{data}.`),
+    "We gain 5% in all tests: https://code.test/a_b, data (https://data.test).");
+  assert.equal(await arxivAbstract(String.raw`Cost falls from $ O(n^2) $ to \(O(n)\) for $x &lt; \text{5\%}$, or \$5 to \$3.`),
+    String.raw`Cost falls from $O(n^2)$ to $O(n)$ for $x < \text{5\%}$, or $5 to $3.`);
+  assert.equal(await arxivAbstract("Cost falls from $5 to $3."), "Cost falls from $5 to $3.");
+
+  const crossrefAbstract = async (abstract) => {
+    serve(t, crossref({ title: ["A report"], abstract }));
+    return (await lookUpPublication(doi)).paper.abstract;
+  };
+  assert.equal(await crossrefAbstract("<jats:title>Abstract</jats:title>\n <jats:p>Growth of <jats:italic>E.\n coli</jats:italic> &amp;amp; friends.</jats:p>"),
+    "Growth of E. coli & friends.");
+  assert.equal(await crossrefAbstract("<sec><title>Methods</title><p>We count.<list><list-item><p>Twice.</p></list-item></list></p></sec>"),
+    "Methods\n\nWe count.\n\nTwice.");
+  assert.equal(await crossrefAbstract("We send no markup."), "We send no markup.");
+});
+
+test("a published paper has the publisher's abstract, or else the one on arXiv", async (t) => {
+  const preprint = '<arXiv><title>A report</title><doi>10.5555/12345678</doi><abstract>From arXiv.</abstract></arXiv>';
+  for (const [abstract, expected] of [["<jats:p>From the publisher.</jats:p>", "From the publisher."], [undefined, "From arXiv."]]) {
+    serve(t, { "oaipmh.arxiv.org": preprint, ...crossref({ title: ["A report"], abstract }) });
+    const { paper } = await lookUpPublication({ kind: "arxiv", id: "2312.11805" });
+    assert.deepEqual([paper.source, paper.abstract], ["arXiv and Crossref", expected]);
+  }
 });
 
 test("a preprint keeps the year of its first version", async (t) => {

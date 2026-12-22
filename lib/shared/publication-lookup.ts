@@ -13,6 +13,8 @@ export type PublicationLookup = {
   url: string;
   doiUrl: string;
   arxivUrl: string;
+  /** Plain text with a blank line between paragraphs. Formulas stand in dollar signs. */
+  abstract: string;
 };
 
 export const PAPER_ID_HINT =

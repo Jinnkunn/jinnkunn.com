@@ -2105,16 +2105,17 @@ button.statusPill:disabled {
   font-weight: 650;
 }
 
-.newsEntryBody {
+.textArea {
   width: 100%;
-  min-height: 132px;
+  min-height: 200px;
   resize: vertical;
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-elevated);
   color: var(--ds-text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
   line-height: 1.58;
   padding: 12px;
 }
@@ -2215,7 +2216,7 @@ button.statusPill:disabled {
 }
 
 .textField[aria-invalid="true"],
-.newsEntryBody[aria-invalid="true"] {
+.textArea[aria-invalid="true"] {
   border-color: var(--ds-warning-border);
 }
 
@@ -3525,6 +3526,7 @@ button.statusPill:disabled {
 .collectionDeleteEntry { margin-inline-end: auto; }
 .collectionPanelStatus { flex: 1 0 100%; min-width: 0; font-size: 12px; color: var(--ds-text-secondary); line-height: 1.4; }
 .collectionFormSection { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.collectionFormSection:has(> .componentFieldWide) { grid-column: 1 / -1; }
 .collectionFormSection h4 { margin: 4px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; }
 .collectionFieldGroup { display: grid; min-width: 0; padding: 0; margin: 0; gap: 8px; border: 0; }
 .collectionFieldGroup legend { margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--ds-text-secondary); }

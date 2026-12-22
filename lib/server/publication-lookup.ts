@@ -92,7 +92,9 @@ export async function lookUpPublication(
   const published = await lookUpDoi(doi.id, signal);
   if (!published.ok) return preprint;
   const { arxivUrl } = preprint.paper;
-  return { ok: true, paper: { ...published.paper, source: "arXiv and Crossref", arxivUrl } };
+  // Many publishers do not send their abstracts to Crossref.
+  const abstract = published.paper.abstract || preprint.paper.abstract;
+  return { ok: true, paper: { ...published.paper, source: "arXiv and Crossref", arxivUrl, abstract } };
 }
 
 type PersonName = { given?: string; family?: string; suffix?: string };
@@ -116,6 +118,7 @@ type CrossrefWork = {
   "published-print"?: CrossrefDate;
   issued?: CrossrefDate;
   resource?: { primary?: { URL?: string } };
+  abstract?: string;
 };
 
 function crossrefPaper(work: CrossrefWork, doi: string): PublicationLookup {
@@ -137,7 +140,16 @@ function crossrefPaper(work: CrossrefWork, doi: string): PublicationLookup {
     url: /^https?:/.test(page) && !redirect ? page : "",
     doiUrl: `https://doi.org/${doi}`,
     arxivUrl: "",
+    abstract: abstractText(jatsParagraphs(work.abstract)),
   };
+}
+
+/** Publishers write abstracts as "<jats:title>Abstract</jats:title><jats:p>We show …</jats:p>". */
+function jatsParagraphs(markup = ""): string[] {
+  return markup
+    .split(/<\/?(?:jats:)?(?:title|p)\b[^>]*>/)
+    .map(plainText)
+    .filter((text) => !/^abstract$/i.test(text));
 }
 
 /** The journal, or the book and the series it is part of. */
@@ -190,6 +202,7 @@ function arxivPaper(answer: string, id: string): PublicationLookup | null {
     return element ? cleanText(textOf(element)) : "";
   };
   const doi = parsePaperId(value(record, "doi"));
+  const [abstract] = elements(record, "abstract");
   return {
     source: "arXiv",
     title: value(record, "title"),
@@ -208,7 +221,29 @@ function arxivPaper(answer: string, id: string): PublicationLookup | null {
     url: "",
     doiUrl: doi?.kind === "doi" ? `https://doi.org/${doi.id}` : "",
     arxivUrl: `https://arxiv.org/abs/${id}`,
+    // An indented line begins a new paragraph. Other line breaks only wrap the text.
+    abstract: abstract ? abstractText(textOf(abstract).trim().split(/\n\s+/)) : "",
   };
+}
+
+/** Formulas stay as "$x$", because a paper's page shows them. Other TeX becomes plain text. */
+function abstractText(paragraphs: string[]): string {
+  return paragraphs
+    .map((paragraph) => cleanText(paragraph)
+      .replace(/\\[()]/g, () => "$")
+      .split(/((?<!\\)\$[^$]+(?<!\\)\$)/)
+      .map((part, index) => (index % 2 ? part.replace(/^\$ (.+) \$$/, (_, formula) => `$${formula}$`) : withoutTex(part)))
+      .join(""))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function withoutTex(text: string): string {
+  return text
+    .replace(/\\href\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "$2 ($1)")
+    .replace(/\\(?:emph|mbox|underline|url|text(?:bf|it|rm|sc|sf|tt)?)\s*\{([^{}]*)\}/g, "$1")
+    .replace(/\\([%&_#$])/g, "$1")
+    .replace(/``|''/g, '"');
 }
 
 /** The entries in the list write authors as "J. Chen", and "Wen-li Wang" becomes "W.-L. Wang". */
@@ -239,7 +274,8 @@ function cleanText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** Crossref values can contain markup and entities: "<i>E. coli</i> &amp; friends". */
+/** Crossref values can contain markup and entities, and some publishers escape those twice:
+ * "<i>E. coli</i> &amp;amp; friends". */
 function plainText(markup = ""): string {
-  return cleanText(textOf(parseFragment(markup)));
+  return cleanText(textOf(parseFragment(markup.replace(/&amp;(?=#?\w+;)/g, "&"))));
 }

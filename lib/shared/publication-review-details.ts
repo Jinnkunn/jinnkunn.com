@@ -77,6 +77,7 @@ const FIELD_LABELS: Record<string, string> = {
   period: "Period", category: "Group", role: "Role", affiliation: "Organization", affiliationUrl: "Organization link",
   location: "Location", term: "Term", courseCode: "Course code", courseName: "Course name", courseUrl: "Course link",
   instructor: "Instructor", year: "Year", authors: "Authors", venue: "Venue", url: "Link", doiUrl: "DOI", arxivUrl: "arXiv",
+  abstract: "Abstract", slidesUrl: "Slides", posterUrl: "Poster", videoUrl: "Video", externalUrls: "Other links",
   text: "Status", context: "Context", updatedAt: "Updated", at: "Date", links: "Links", compactMdx: "Collapsed content", layout: "Layout",
   scope: "Display scope", routes: "Pages", status: "Status", startsAt: "Starts", endsAt: "Ends", collapsible: "Collapsible",
   initialState: "Initial display", current: "Current status", history: "History", order: "Page order",

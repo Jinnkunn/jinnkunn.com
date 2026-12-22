@@ -24,6 +24,7 @@ const conference = {
   url: "https://proceedings.example.test/7",
   doiUrl: "https://doi.org/10.5555/ENGINE.7",
   arxivUrl: "",
+  abstract: "",
 };
 const preprint = {
   ...conference,
@@ -35,6 +36,7 @@ const preprint = {
   url: "",
   doiUrl: "",
   arxivUrl: "https://arxiv.org/abs/2512.00007",
+  abstract: "The engine weaves patterns.\n\nIt does not think.",
 };
 const listed = (entry) => ({ id: entry.title, year: "2024", url: "", labels: [], ...entry });
 const items = [
@@ -76,6 +78,11 @@ test("what the owner entered stays, and the lookup's value is mentioned", () => 
   form = applyLookup(type(form, "authors", "A. Lovelace"), conference, items);
   assert.deepEqual(read(form, "authors", "selfAuthor"), ["A. Lovelace", "A. Lovelace"]);
   assert.deepEqual(form.kept, [{ label: "Authors", found: "A. Lovelace, C. Babbage" }]);
+
+  // A whole abstract is too long to mention.
+  form = applyLookup(type(newPublication({}), "abstract", "My summary."), { ...preprint, abstract: "word ".repeat(300) }, items);
+  assert.deepEqual(read(form, "abstract"), ["My summary."]);
+  assert.deepEqual(form.kept, [{ label: "Abstract", found: `${"word ".repeat(24).trim()}…` }]);
 });
 
 test("looking up another paper replaces what the last lookup filled in", () => {
@@ -89,8 +96,8 @@ test("looking up another paper replaces what the last lookup filled in", () => {
 test("the DOI and the arXiv ID of one paper add up, in either order", () => {
   for (const [first, second] of [[conference, preprint], [preprint, conference]]) {
     const form = applyLookup(applyLookup(newPublication({}), first, items), second, items);
-    assert.deepEqual(read(form, "year", "venueType", "doiUrl", "arxivUrl"),
-      ["2026", "Conference", "https://doi.org/10.5555/ENGINE.7", "https://arxiv.org/abs/2512.00007"]);
+    assert.deepEqual(read(form, "year", "venueType", "doiUrl", "arxivUrl", "abstract"),
+      ["2026", "Conference", "https://doi.org/10.5555/ENGINE.7", "https://arxiv.org/abs/2512.00007", preprint.abstract]);
     assert.equal(form.paper.source, "arXiv and Crossref");
   }
 });
