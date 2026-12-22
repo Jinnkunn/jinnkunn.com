@@ -6,6 +6,7 @@ import { NEWS_ENTRY_FIELDS, TEACHING_ENTRY_FIELDS, WORKS_ENTRY_FIELDS, PUBLICATI
 import { collectionPlainText, groupCollectionItems, type CollectionDraft } from "./site-admin-collection-draft";
 import type { createCollectionActions } from "./site-admin-collection-actions";
 import type { CollectionGroupEdit } from "./site-admin-collection-group-dialog";
+import { SiteAdminNewPublication } from "./site-admin-publication-dialog";
 
 type Props = {
   draft: CollectionDraft;
@@ -369,7 +370,7 @@ export function SiteAdminCollectionEditors({
           structuredCollectionSearchValues(item, PUBLICATION_ENTRY_FIELDS),
         ),
       );
-    return (
+    return <SiteAdminNewPublication items={draft.items} onAdd={addPublicationEntry}>{(openNew) => (
       <StructuredCollectionEditor
         key="publications"
         {...collectionEditorActions}
@@ -378,7 +379,7 @@ export function SiteAdminCollectionEditors({
         count={draft.items.length}
         entryLabel="publications"
         addLabel="Add publication"
-        onAdd={() => addPublicationEntry(draft.items.find((item) => componentExpandedIds.includes(item.id))?.year || undefined)}
+        onAdd={() => openNew({ defaultYear: draft.items.find((item) => componentExpandedIds.includes(item.id))?.year })}
         search={componentSearch}
         onSearchChange={setComponentSearch}
         grouping={componentGrouping}
@@ -414,7 +415,7 @@ export function SiteAdminCollectionEditors({
               title={item.title || "Untitled publication"}
               detail={item.year || "Publication"}
               description={(item.authors || item.authorsRich?.map((author) => author.name) || []).join(", ")}
-              onAddToGroup={() => addPublicationEntry(item.year)}
+              onAddToGroup={() => openNew({ chosenYear: item.year })}
               groupCount={draft.items.filter((entry) => entry.year === item.year).length}
               onEditGroup={() => setGroupEdit({ kind: "publications", year: item.year, count: draft.items.filter((entry) => entry.year === item.year).length })}
               state={deriveComponentEntryState(componentBaselineFingerprints, item)}
@@ -448,7 +449,7 @@ export function SiteAdminCollectionEditors({
           );
         })}
       </StructuredCollectionEditor>
-    );
+    )}</SiteAdminNewPublication>;
   }
 
   switch (draft.name) {

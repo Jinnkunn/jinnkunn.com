@@ -1,7 +1,7 @@
 import type { PublicationStructuredEntry } from "../../packages/content-core/src/publications.ts";
 import { publicationCitation } from "../shared/publication-citation.ts";
 
-function titleKey(title: string): string {
+export function titleKey(title: string): string {
   return title.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
 

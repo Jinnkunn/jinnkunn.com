@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+  <responseDate>2026-12-22T02:17:16Z</responseDate>
+  <request verb="GetRecord" identifier="oai:arXiv.org:2602.02863" metadataPrefix="arXiv">http://oaipmh.arxiv.org/oai</request>
+  <GetRecord>
+    <record>
+      <header>
+        <identifier>oai:arXiv.org:2602.02863</identifier>
+        <datestamp>2026-02-04</datestamp>
+        <setSpec>cs:cs:AI</setSpec>
+        <setSpec>cs:cs:LG</setSpec>
+      </header>
+      <metadata>
+        <arXiv xmlns="http://arxiv.org/OAI/arXiv/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXiv/ https://oaipmh.arxiv.org/OAI/arXiv.xsd">
+          <id>2602.02863</id>
+          <created>2026-02-02</created>
+          <updated>2026-02-04</updated>
+          <authors>
+            <author>
+              <keyname>Chen</keyname>
+              <forenames>Jinkun</forenames>
+            </author>
+            <author>
+              <keyname>Cheng</keyname>
+              <forenames>Fengxiang</forenames>
+            </author>
+            <author>
+              <keyname>Han</keyname>
+              <forenames>Sijia</forenames>
+            </author>
+            <author>
+              <keyname>Keselj</keyname>
+              <forenames>Vlado</forenames>
+            </author>
+          </authors>
+          <title>&#34;I May Not Have Articulated Myself Clearly&#34;: Diagnosing Dynamic Instability in LLM Reasoning at Inference Time</title>
+          <categories>cs.AI cs.LG</categories>
+          <comments>21 pages, 12 figures, 15 tables</comments>
+          <license>http://creativecommons.org/licenses/by/4.0/</license>
+        </arXiv>
+      </metadata>
+    </record>
+  </GetRecord>
+</OAI-PMH>

@@ -20,6 +20,9 @@ Covered workflows:
 - Teaching academic year/season, term inheritance, trailing spaces, autosave.
 - Works cross-group drag, month selection, duplicate/delete/undo/redo.
 - Publication author names containing commas and preservation of rich author metadata.
+- Adding a publication from a pasted DOI or arXiv ID: unreadable identifiers, failed lookups, typed
+  values that stay, papers already in the list, and no save before the paper is added. The answers
+  come from the fixture; Crossref and arXiv are not contacted.
 - Incomplete local drafts, refresh recovery, validation, failed saves, optimistic conflicts.
 - Failed publishing, retry, success monitoring, captured draft/live snapshots, and saves made while a previous snapshot is being published.
 - Desktop and 390px mobile panels, horizontal overflow, modal focus, Escape dismissal.

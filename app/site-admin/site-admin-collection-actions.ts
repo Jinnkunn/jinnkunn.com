@@ -266,22 +266,9 @@ export function createCollectionActions({
       ? commitCollectionDraft(current, { name: "publications", value: updater(current.present.value) }, group) : current);
   }
 
-  function addPublicationEntry(year = new Date().getFullYear().toString()) {
-    const id = createComponentEntryId("publication");
-    updatePublicationsDraft((draft) => ({
-      ...draft,
-      items: [
-        {
-          id,
-          title: "",
-          year,
-          url: "",
-          labels: [],
-        },
-        ...draft.items,
-      ],
-    }));
-    setComponentExpandedIds([id]);
+  function addPublicationEntry(entry: PublicationDraftEntry) {
+    updatePublicationsDraft((draft) => ({ ...draft, items: [entry, ...draft.items] }));
+    setComponentExpandedIds([entry.id]);
     setComponentSearch("");
   }
 

@@ -1,0 +1,31 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.18653/v1/2026.findings-acl.2055",
+    "type": "proceedings-article",
+    "title": ["Text Embedding as Treatment: A Meta Causal Approach for Robust Sentiment Classification"],
+    "author": [
+      { "given": "Fengxiang", "family": "Cheng", "sequence": "first" },
+      { "given": "Chuan", "family": "Zhou", "sequence": "additional" },
+      { "given": "Xiang", "family": "Li", "sequence": "additional" },
+      { "given": "Haoxuan", "family": "Li", "sequence": "additional" },
+      { "given": "Wen-li", "family": "Wang", "sequence": "additional" },
+      { "given": "Jinkun", "family": "Chen", "sequence": "additional" },
+      { "given": "Mingming", "family": "Gong", "sequence": "additional" },
+      { "given": "Kun", "family": "Zhang", "sequence": "additional" }
+    ],
+    "container-title": ["Findings of the Association for Computational Linguistics: ACL 2026"],
+    "event": { "name": "Findings of the Association for Computational Linguistics: ACL 2026", "location": "San Diego, California, United States" },
+    "page": "41309-41320",
+    "published-print": {
+      "date-parts": [[2026]]
+    },
+    "issued": {
+      "date-parts": [[2026]]
+    },
+    "resource": {
+      "primary": { "URL": "https://aclanthology.org/2026.findings-acl.2055" }
+    }
+  }
+}

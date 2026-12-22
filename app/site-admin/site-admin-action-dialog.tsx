@@ -45,7 +45,9 @@ export function SiteAdminActionDialog({ title, children, onClose, busy = false, 
         const rect = event.currentTarget.getBoundingClientRect();
         if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       }}
-      onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+      onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
+      // After Escape is pressed several times, the browser closes the dialog on its own.
+      onClose={() => ref.current?.showModal()}>
       <header className={styles.panelHeader}>
         <h2 className={styles.panelTitle}>{title}</h2>
         <Button variant="ghost" size="sm" onClick={onClose} disabled={busy} aria-label="Close dialog" title="Close">×</Button>

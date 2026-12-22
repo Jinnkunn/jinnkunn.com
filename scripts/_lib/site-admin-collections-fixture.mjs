@@ -13,6 +13,11 @@ const INITIAL_SOURCES = {
   works: '---\ntitle: Works\n---\n<WorksEntry entryId="recent-one" category="recent" role="Intern" affiliation="QA Labs" period="Nov 2025 - Now">\nRecent body.\n</WorksEntry>\n<WorksEntry entryId="past-one" category="passed" role="Analyst" affiliation="QA Labs" period="Jan 2024 - Dec 2024">\nPast body.\n</WorksEntry>\n',
   publications: `---\ntitle: Publications\n---\n<PublicationsEntry data='${JSON.stringify({ entryId: "pub-one", title: "Fixture paper", year: "2026", labels: ["conference"], authorsRich: [{ name: "Chen, Jinkun", isSelf: true, url: "https://example.test/author" }] })}' />\n`,
 };
+// The lookup finds this one paper. It answers every other identifier with a timeout.
+const LOOKUP_PAPER = {
+  source: "arXiv", title: "Looked-up paper", authors: ["Lovelace, Ada", "Chen, Jinkun"], year: "2026",
+  venue: "arXiv preprint", venueType: "Preprint", url: "", doiUrl: "", arxivUrl: "https://arxiv.org/abs/2612.00001",
+};
 const POST_SLUG = "mobile-fixture";
 const POST_PATH = `posts/${POST_SLUG}.mdx`;
 
@@ -135,6 +140,10 @@ export function createCollectionsFixture({ includePost = false } = {}) {
         createdAt: now, updatedAt: now, startedAt: runnerOnline ? now : null, finishedAt: null };
       jobs.unshift(job);
       return json({ job, wake: { configured: true, ok: runnerOnline, ...(runnerOnline ? {} : { error: "Fixture runner offline" }) } });
+    }
+    if (req.method() === "POST" && path === "/api/site-admin/publication-lookup") {
+      return req.postDataJSON().id === "2612.00001" ? json({ ok: true, data: { paper: LOOKUP_PAPER } })
+        : json({ ok: false, code: "PUBLICATION_LOOKUP_TIMEOUT", error: "Crossref did not answer in time." }, 504);
     }
     unexpected.push(`${req.method()} ${path}`);
     return json({ error: "Unconfigured fixture request; network forwarding is forbidden" }, 503);

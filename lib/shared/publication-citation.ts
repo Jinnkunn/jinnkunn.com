@@ -77,7 +77,7 @@ function findVenue({ labels = [], venues = [], venue = "" }: PublicationStructur
   return named.find(({ kind }) => kind !== "other") ?? named[0] ?? null;
 }
 
-function findDoi(text: string): string {
+export function findDoi(text: string): string {
   return /\b10\.\d{4,9}\/[^\s"<>{}]*[^\s"<>{}.,;:)\]/]/.exec(text)?.[0] ?? "";
 }
 

@@ -1,0 +1,26 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.1609/aaai.v40i19.38687",
+    "type": "journal-article",
+    "title": ["Unified Minimax Optimization Framework for Propensity Score Estimation in Debiased Recommendation"],
+    "author": [
+      { "given": "Chunyuan", "family": "Zheng", "sequence": "first" },
+      { "given": "Haocheng", "family": "Yang", "sequence": "additional" },
+      { "given": "Jinkun", "family": "Chen", "sequence": "additional" },
+      { "given": "Shufeng", "family": "Zhang", "sequence": "additional" },
+      { "given": "Tianyu", "family": "Xia", "sequence": "additional" }
+    ],
+    "container-title": ["Proceedings of the AAAI Conference on Artificial Intelligence"],
+    "volume": "40",
+    "issue": "19",
+    "page": "16477-16485",
+    "issued": {
+      "date-parts": [[2026, 3, 14]]
+    },
+    "resource": {
+      "primary": { "URL": "https://ojs.aaai.org/index.php/AAAI/article/view/38687" }
+    }
+  }
+}

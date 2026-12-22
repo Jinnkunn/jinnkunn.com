@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+  <responseDate>2026-12-22T02:17:19Z</responseDate>
+  <request verb="GetRecord" identifier="oai:arXiv.org:2407.08082" metadataPrefix="arXiv">http://oaipmh.arxiv.org/oai</request>
+  <GetRecord>
+    <record>
+      <header>
+        <identifier>oai:arXiv.org:2407.08082</identifier>
+        <datestamp>2026-07-10</datestamp>
+        <setSpec>cs:cs:DB</setSpec>
+      </header>
+      <metadata>
+        <arXiv xmlns="http://arxiv.org/OAI/arXiv/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://arxiv.org/OAI/arXiv/ https://oaipmh.arxiv.org/OAI/arXiv.xsd">
+          <id>2407.08082</id>
+          <created>2024-07-10</created>
+          <updated>2026-07-10</updated>
+          <authors>
+            <author>
+              <keyname>Spadon</keyname>
+              <forenames>Gabriel</forenames>
+            </author>
+            <author>
+              <keyname>Kumar</keyname>
+              <forenames>Jay</forenames>
+            </author>
+            <author>
+              <keyname>Chen</keyname>
+              <forenames>Jinkun</forenames>
+            </author>
+            <author>
+              <keyname>Smith</keyname>
+              <forenames>Matthew</forenames>
+            </author>
+            <author>
+              <keyname>Hilliard</keyname>
+              <forenames>Casey</forenames>
+            </author>
+            <author>
+              <keyname>Vela</keyname>
+              <forenames>Sarah</forenames>
+            </author>
+            <author>
+              <keyname>Gehrmann</keyname>
+              <forenames>Romina</forenames>
+            </author>
+            <author>
+              <keyname>DiBacco</keyname>
+              <forenames>Claudio</forenames>
+            </author>
+            <author>
+              <keyname>Matwin</keyname>
+              <forenames>Stan</forenames>
+            </author>
+            <author>
+              <keyname>Pelot</keyname>
+              <forenames>Ronald</forenames>
+            </author>
+          </authors>
+          <title>Maritime Tracking Data Analysis and Integration with AISdb</title>
+          <categories>cs.DB</categories>
+          <journal-ref>SoftwareX, 28, 101952, 2024</journal-ref>
+          <doi>10.1016/j.softx.2024.101952</doi>
+          <license>http://arxiv.org/licenses/nonexclusive-distrib/1.0/</license>
+        </arXiv>
+      </metadata>
+    </record>
+  </GetRecord>
+</OAI-PMH>
