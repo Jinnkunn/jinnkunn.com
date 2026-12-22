@@ -579,7 +579,30 @@ function nextStaticContentType(assetPath) {
   return "text/plain; charset=utf-8";
 }
 
-function collectReferencedNextStaticFiles({ files, root = ROOT }) {
+// Next lists what each import() loads, by the ID of the imported module.
+function onDemandStaticRefs(assetPath, source, imports) {
+  const refs = new Set(
+    imports
+      .filter(({ id }) => new RegExp(`\\.bind\\([\\w$]+,${id}\\b`).test(source))
+      .flatMap(({ files }) => files.map((file) => `/_next/${file}`)),
+  );
+  const chunks = new Set([...source.matchAll(/\.e\((\d+)\)/g)].map((match) => match[1]));
+  if (refs.size < chunks.size) {
+    throw new Error(`Could not find every script that ${assetPath} loads on demand.`);
+  }
+  return refs;
+}
+
+/**
+ * Every file that the pages in `files` need from this build. The HTML does not
+ * name the scripts that are loaded on demand, and the deployed Worker may only
+ * have them under other names.
+ */
+export function collectReferencedNextStaticFiles({ files, root = ROOT }) {
+  const staticRoot = path.resolve(root, ".next");
+  const imports = Object.values(
+    JSON.parse(fs.readFileSync(path.join(staticRoot, "react-loadable-manifest.json"), "utf8")),
+  );
   const refs = new Set();
   for (const file of files) {
     if (!file.assetPath.endsWith(".html")) continue;
@@ -587,9 +610,9 @@ function collectReferencedNextStaticFiles({ files, root = ROOT }) {
     for (const ref of extractNextStaticRefs(source)) refs.add(ref);
   }
   const out = [];
-  for (const assetPath of [...refs].sort()) {
+  // This also visits the refs that are added on the way.
+  for (const assetPath of refs) {
     if (!/\.(?:css|js|json|svg)$/i.test(assetPath)) continue;
-    const staticRoot = path.resolve(root, ".next");
     const rel = decodeNextStaticAssetPath(assetPath);
     const abs = path.resolve(staticRoot, rel);
     if (!abs.startsWith(`${staticRoot}${path.sep}`)) {
@@ -603,8 +626,10 @@ function collectReferencedNextStaticFiles({ files, root = ROOT }) {
       assetPath,
       contentType: nextStaticContentType(assetPath),
     });
+    if (!assetPath.endsWith(".js")) continue;
+    for (const ref of onDemandStaticRefs(assetPath, fs.readFileSync(abs, "utf8"), imports)) refs.add(ref);
   }
-  return out;
+  return out.sort((a, b) => a.assetPath.localeCompare(b.assetPath));
 }
 
 export function decodeNextStaticAssetPath(assetPath) {
@@ -737,31 +762,16 @@ async function fetchLiveBuildId(env, workerCodeSha) {
   return fallback;
 }
 
-async function assertReferencedAssetsExist({ env, files, assetRows }) {
+async function assertReferencedAssetsExist({ env, rows }) {
   const refs = new Set();
-  for (const file of files) {
-    if (!file.assetPath.endsWith(".html")) continue;
-    const source = fs.readFileSync(file.abs, "utf8");
-    for (const ref of extractNextStaticRefs(source)) refs.add(ref);
+  for (const row of rows) {
+    if (row.asset_path.startsWith("/_next/static/")) refs.add(row.asset_path);
+    if (!row.asset_path.endsWith(".html")) continue;
+    for (const ref of extractNextStaticRefs(row.body)) refs.add(ref);
   }
   logPhase(`checking ${refs.size} referenced _next/static asset${refs.size === 1 ? "" : "s"}`);
   return verifyStaticAssetResponses({
     origin: normalizeOrigin(env), refs, cookie: await stagingCookieIfNeeded(env),
-    expectedHashes: new Map(assetRows.map((row) => [row.asset_path, row.content_sha])),
-  });
-}
-
-async function assertReferencedAssetsExistForRows({ env, rows }) {
-  const origin = normalizeOrigin(env);
-  const cookie = await stagingCookieIfNeeded(env);
-  const refs = new Set();
-  for (const row of rows) {
-    if (!String(row.asset_path || "").endsWith(".html")) continue;
-    for (const ref of extractNextStaticRefs(row.body)) refs.add(ref);
-  }
-  logPhase(`checking ${refs.size} copied _next/static asset${refs.size === 1 ? "" : "s"}`);
-  return verifyStaticAssetResponses({
-    origin, refs, cookie,
     expectedHashes: new Map(rows.map((row) => [row.asset_path, row.content_sha])),
   });
 }
@@ -1287,7 +1297,7 @@ async function restoreOverlaySnapshot({ env, git, requestedSnapshotId, dryRun })
     }
     const serving = dryRun ? null : await activateVerifiedOverlay({ query: cfD1Query, env, workerVersionId: worker.overlayKey, candidateId: snapshotId, current, verify: async () => {
       const result = await verifyOverlayServing(env, rows);
-      await assertReferencedAssetsExistForRows({ env, rows });
+      await assertReferencedAssetsExist({ env, rows });
       return result;
     } });
     return { backupSnapshot: { id: current.id }, restored: rows.length, snapshotId, serving };
@@ -1515,7 +1525,7 @@ async function copyStagingOverlayToProduction({ git, confirmation, dryRun, skipV
   );
   const assets = skipVerify
     ? { checked: 0 }
-    : await assertReferencedAssetsExistForRows({
+    : await assertReferencedAssetsExist({
         env: "production",
         rows: copiedRows,
       });
@@ -1641,7 +1651,7 @@ async function assertCompatibleResources({ env, diff }) {
 // it, whatever is active once the build is done gets replaced.
 async function publishBuiltOverlay({ env, releaseRoot, git, publicationBaseline, targetWorker,
   contentInputSha, liveBuildId, reviewedPointer = null, dryRun = false, skipVerify = false }) {
-  const { shellFiles, files, nextStaticFiles, snapshotSha, diff, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId });
+  const { files, nextStaticFiles, snapshotSha, diff, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId });
   if (targetWorker.overlayKey && !dryRun) {
     if (skipVerify) throw new Error("Versioned publications require verification.");
     await ensureOverlayTable(env);
@@ -1656,7 +1666,7 @@ async function publishBuiltOverlay({ env, releaseRoot, git, publicationBaseline,
     logPhase("activating verified content generation");
     const serving = await activateVerifiedOverlay({ query: cfD1Query, env, workerVersionId: targetWorker.overlayKey, candidateId: candidate.id, current, verify: async () => {
       const result = await verifyOverlayServing(env, diff.verificationRows);
-      await assertReferencedAssetsExist({ env, files: shellFiles, assetRows: diff.expectedRows });
+      await assertReferencedAssetsExist({ env, rows: diff.expectedRows });
       return result;
     } });
     await pruneOverlaySnapshots(env, OVERLAY_SNAPSHOT_RETENTION, cfD1Query, targetWorker.overlayKey).catch((error) => console.warn(`[publish-content] snapshot cleanup warning: ${error.message}`));
@@ -1670,7 +1680,7 @@ async function publishBuiltOverlay({ env, releaseRoot, git, publicationBaseline,
   try {
     if (!dryRun && !skipVerify) {
       serving = await verifyOverlayServing(env, diff.verificationRows);
-      assets = await assertReferencedAssetsExist({ env, files: shellFiles, assetRows: diff.expectedRows });
+      assets = await assertReferencedAssetsExist({ env, rows: diff.expectedRows });
     }
   } catch (error) {
     if (upload.uploaded > 0 || upload.deleted > 0) {
@@ -1727,7 +1737,7 @@ export async function prepareCodeOverlay({ env, releaseRoot, git, versionId, pub
       const active = await waitForWorkerVersion(env, versionId);
       if (active.overlayKey !== versionId) throw new Error("Unexpected deployed Worker version metadata.");
       const serving = await verifyOverlayServing(env, diff.verificationRows);
-      await assertReferencedAssetsExist({ env, files: shellFiles, assetRows: diff.expectedRows });
+      await assertReferencedAssetsExist({ env, rows: diff.expectedRows });
       return serving;
     },
     async cleanup() {

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { normalizePublicCalendarRuntimeData } from "@jinnkunn/calendar-core/public";
 import { ensureNextBuild, findAvailablePort, startNextServer, waitForHttp } from "../_lib/local-next.mjs";
 import { launchBrowser } from "../_lib/playwright.mjs";
+import { collectReferencedNextStaticFiles } from "../content/publish-content.mjs";
 
 const calendarNow = "2026-11-19T12:00:00.000Z";
 const calendarFixture = normalizePublicCalendarRuntimeData({
@@ -136,7 +139,7 @@ async function main() {
     calendarGate = new Promise((done) => { resolve = done; });
     return () => { resolve(); calendarGate = undefined; };
   };
-  const errors = [], warnings = [];
+  const errors = [], warnings = [], loaded = new Set();
   try {
     await waitForHttp(origin);
     browser = await launchBrowser();
@@ -144,6 +147,7 @@ async function main() {
     await context.route("**/*", async (route) => {
       const request = route.request(), url = new URL(request.url());
       if (url.origin !== origin) return route.abort("blockedbyclient");
+      if (/^\/_next\/static\/.*\.(css|js)$/.test(url.pathname)) loaded.add(url.pathname);
       assert.equal(request.method(), "GET", "Public acceptance never writes data");
       if (url.pathname === "/api/search" && searchFailure) return route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"Isolated search failure"}' });
       if (url.pathname === "/api/public/calendar") {
@@ -389,6 +393,11 @@ async function main() {
     await page.getByRole("heading", { name: /not found/i }).waitFor();
     await page.getByRole("link", { name: "Back home", exact: true }).click();
     await page.waitForURL(`${origin}/`);
+    const pages = fs.readdirSync(".next/server/app", { recursive: true }).filter((file) => file.endsWith(".html"));
+    const published = collectReferencedNextStaticFiles({
+      files: pages.map((file) => ({ abs: path.join(".next/server/app", file), assetPath: file })),
+    }).map((file) => file.assetPath);
+    assert.deepEqual([...loaded].filter((file) => !published.includes(file)), [], "Publishing content covers every script and style that public pages load");
     assert.deepEqual(errors, []);
     assert.deepEqual(warnings.filter((message) => !/ERR_BLOCKED_BY_CLIENT|status of (503|404)/.test(message)), []);
     console.log("[public-acceptance] PASS: desktop/mobile bilingual search, paper pages and links, BibTeX and keyboard disclosure, BIO reading, Teaching terms, blog series, calendar occurrences, retry, More dismissal, 404 recovery, zero writes");

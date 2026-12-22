@@ -151,6 +151,15 @@ async function main() {
       }
 
       try {
+        // These buttons only appear once a script that is loaded on demand has arrived.
+        await page.locator(".pub-cite").first().waitFor({ state: "visible", timeout: 10_000 });
+        record("desktop:publications-bibtex", true);
+      } catch (e) {
+        record("desktop:publications-bibtex", false, { error: String(e) });
+        await screenshot(page, "fail-desktop-publications-bibtex");
+      }
+
+      try {
         await gotoPage(page, `${origin}/sitemap`);
         const links = await page.locator("main a[href^='/']").count();
         const ok = links >= 10;

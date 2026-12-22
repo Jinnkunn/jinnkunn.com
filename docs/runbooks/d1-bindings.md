@@ -156,7 +156,9 @@ never falls back to an older copy in its own build. Article, page, and news
 changes can go live without a new Worker version. The script refuses to publish
 HTML that references a `/_next/static/*` file which is neither part of the
 publication nor already live, which keeps content publishing from accidentally
-shipping code or CSS changes.
+shipping code or CSS changes. A publication also has the scripts that its pages
+load on demand, such as the one behind the BibTeX buttons. The HTML does not
+name them, and the running Worker may only have them under other names.
 
 Each Worker version has its own published content, in three tables:
 

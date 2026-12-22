@@ -55,6 +55,7 @@ fs.mkdirSync(".next/server/app/(classic)", { recursive: true });
 fs.mkdirSync("content/generated", { recursive: true });
 fs.writeFileSync(".next/server/app/index.html", homepage(readPublicationSnapshot(".").sources));
 fs.writeFileSync(".next/server/app/(classic)/page_client-reference-manifest.js", '"static/css/site.css"');
+fs.writeFileSync(".next/react-loadable-manifest.json", "{}");
 fs.writeFileSync("content/generated/search-index.json", "[]");
 fs.writeFileSync("content/generated/routes-manifest.json", "[]");
 const { file, sql } = JSON.parse(process.env.DURING_BUILD || "{}");
