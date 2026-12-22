@@ -1365,7 +1365,7 @@ function main() {
   assertExcludes(
     read("components/publications/publication-list.tsx"),
     'role="button"',
-    "publications static Notion toggle",
+    "publications list",
   );
 
   for (const relPath of [

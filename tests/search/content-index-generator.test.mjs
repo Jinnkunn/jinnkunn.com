@@ -90,6 +90,8 @@ test("content index: every published page and post gets a generated route", () =
   for (const item of [...pages, ...posts]) {
     const generated = byRoute.get(item.routePath);
     assert.ok(generated, `missing generated route for ${item.routePath}`);
+    // A listed paper has a public page even while the page written for it is a draft.
+    if (item.entry.draft && generated.kind === "paper") continue;
     // The generator must agree with the parsers the app itself uses.
     assert.equal(generated.title, item.entry.title, `title mismatch for ${item.routePath}`);
     assert.equal(generated.draft, item.entry.draft, `draft mismatch for ${item.routePath}`);
@@ -98,7 +100,9 @@ test("content index: every published page and post gets a generated route", () =
 
 test("content index: search index covers every published slug and excludes drafts", () => {
   const { routes, searchIndex } = buildContentIndexes(REPO_ROOT);
-  const indexed = new Set(searchIndex.map((item) => item.routePath));
+  // Papers are found through the item of /publications, which names their pages.
+  const indexed = new Set(searchIndex.flatMap(({ routePath, publications = [] }) =>
+    [routePath, ...publications.map(({ route }) => route)]));
   const protectedPrefixes = readProtectedPrefixes();
 
   const published = routes.filter((r) => !r.draft);

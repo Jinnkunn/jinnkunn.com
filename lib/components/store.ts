@@ -14,6 +14,7 @@ import {
   type ContentStore,
   type ContentVersion,
 } from "@/lib/server/content-store";
+import { keepPublishedAddresses } from "@/lib/publications/saved-source";
 import { getContentStore } from "@/lib/server/content-store-resolver";
 import { assertDocumentDraftSource } from "@/lib/shared/document-draft-validation";
 import { isPublicationsJson, legacyPublicationsSource, readPublicationsDocument, writePublicationsDocument } from "../../packages/content-core/src/publications";
@@ -70,10 +71,15 @@ export async function updateComponent(
   source: string,
   ifMatch: ContentVersion,
 ): Promise<ComponentDetail> {
-  const storedSource = name === "publications" ? writePublicationsDocument(source) : source;
+  const store = await getStore();
+  const storedSource = name === "publications"
+    ? await keepPublishedAddresses(
+        writePublicationsDocument(source),
+        async () => (await store.readFile(componentRelPath(name)))?.content ?? null,
+      )
+    : source;
   const mdx = name === "publications" ? legacyPublicationsSource(readPublicationsDocument(storedSource)) : source;
   assertDocumentDraftSource(mdx, "pages");
-  const store = await getStore();
   const { sha } = await store.writeFile(componentRelPath(name), storedSource, {
     ifMatch,
   });

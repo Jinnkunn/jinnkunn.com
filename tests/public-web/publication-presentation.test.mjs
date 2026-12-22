@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { publicationListMetadata, venueSummaryText } from "../../components/publications/labels.ts";
 import { publicationLinks } from "../../lib/shared/publication-links.ts";
 import { parsePublicationsEntries } from "../../lib/components/parse.ts";
+import { importComponentModule } from "../helpers/component-hooks.mjs";
 
 test("publication presentation: removes resource-only additional venues without changing source records", () => {
   const venues = [
@@ -147,24 +149,25 @@ test("publication presentation: every real entry keeps its types, venue names an
   }
 });
 
-test("publication presentation: both rendering paths keep venue metadata in the summary and authors alone in expanded content", async () => {
-  const inline = await readFile(new URL("../../components/posts-mdx/publications-entry.tsx", import.meta.url), "utf8");
-  assert.match(inline, /<PublicationRow entry=/);
-  const source = await readFile(new URL("../../components/publications/publication-list.tsx", import.meta.url), "utf8");
-  const [summary, expanded] = source.split('<div className="notion-toggle__content"');
-  assert.ok(expanded);
-  assert.match(summary, /venueLines\.map/);
-  assert.match(summary, /pub-venue-line highlighted-color color-gray/);
-  assert.ok(summary.indexOf("venueLines.map") < summary.indexOf("<PublicationResourceLinks"));
-  assert.match(summary, /const hasAuthors = authors\.length > 0/);
-  assert.match(summary, /aria-label=\{`Authors of \$\{title\}`\}/);
-  assert.match(expanded, /<AuthorsLine/);
-  assert.doesNotMatch(expanded, /venueLines|pub-type-tag|PublicationResourceLinks|<br/);
+test("publication presentation: both rendering paths show authors, labels, venue and links, in this order", async () => {
+  const { PublicationList } = await importComponentModule("components/publications/publication-list.tsx");
+  const { PublicationsEntry } = await importComponentModule("components/posts-mdx/publications-entry.tsx");
+  const entry = {
+    entryId: "fixture", title: "A Fixture Paper", year: "2026", labels: ["conference"], highlights: ["oral"],
+    venues: [{ type: "conference", text: "Conference on Fixtures" }], arxivUrl: "https://arxiv.org/abs/2601.00001",
+    authorsRich: [{ name: "J. Chen", isSelf: true }, { name: "X. Yu", isSelf: false }],
+  };
+  const inline = renderToStaticMarkup(await PublicationsEntry({ data: JSON.stringify(entry) }));
+  assert.ok(renderToStaticMarkup(PublicationList({ entries: [entry] })).includes(inline), "an entry in a page looks like one in the list");
+  const parts = ["pub-title-line", "pub-authors", "pub-meta-line", "pub-type-tag", "pub-highlight-badge", "pub-venue-line", "pub-resource-links"];
+  const positions = parts.map((name) => inline.search(new RegExp(`class="(?:[^"]* )?${name}[ "]`)));
+  assert.ok(positions.every((position, index) => position > (positions[index - 1] ?? 0)), JSON.stringify(positions));
+  assert.doesNotMatch(inline, /notion-toggle|aria-expanded|<br/, "nothing is folded away");
 });
 
 test("publication presentation: the shared row puts the venue below labels and highlights", async () => {
   const source = await readFile(new URL("../../components/publications/publication-list.tsx", import.meta.url), "utf8");
-  assert.match(source, /const hasMetadata = typeLabels\.length > 0 \|\| highlights\.length > 0;/);
+  assert.match(source, /const hasMetadata = typeLabels\.length > 0 \|\| highlights\.length > 0 \|\| Boolean\(year\);/);
   const metadataStart = source.indexOf("{hasMetadata &&");
   const venueStart = source.indexOf("{venueLines.map", metadataStart);
   assert.ok(metadataStart >= 0 && venueStart > metadataStart);

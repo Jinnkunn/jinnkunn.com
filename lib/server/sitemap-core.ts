@@ -344,6 +344,14 @@ function isExcludedFromSitemap(routePath: string, ctx: SitemapExclusionContext):
   return false;
 }
 
+/** Those of the given routes that a sitemap may list, each once and in order. */
+export function listedSitemapRoutes(routePaths: string[]): string[] {
+  const ctx = createSitemapExclusionContext(getRoutesManifest());
+  return [...new Set(routePaths)]
+    .filter((routePath) => isPublicSitemapRoute(routePath) && !isExcludedFromSitemap(routePath, ctx))
+    .sort(compareRoutePath);
+}
+
 function collectRouteSources(ctx: SitemapExclusionContext): RouteSources {
   const routeMtimeMs = new Map<string, number>();
   const routeTitles = new Map<string, string>();

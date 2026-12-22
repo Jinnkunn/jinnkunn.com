@@ -80,7 +80,7 @@ function buildMaps(manifest: SearchManifestItem[]) {
   return { byRoute, byId };
 }
 
-type SearchCandidate = SearchIndexItem & { anchor?: string; year?: string };
+type SearchCandidate = SearchIndexItem & { anchor?: string; route?: string; year?: string };
 
 function expandPublicationHits(index: SearchIndexItem[]): SearchCandidate[] {
   return index.flatMap((item) => {
@@ -88,7 +88,8 @@ function expandPublicationHits(index: SearchIndexItem[]): SearchCandidate[] {
     return [item, ...item.publications.flatMap((entry): SearchCandidate[] => {
       if (!isPublicationAnchor(entry?.anchor) || typeof entry.title !== "string" || !entry.title.trim()) return [];
       return [{ routePath: item.routePath, kind: item.kind, title: entry.title,
-        anchor: entry.anchor, year: typeof entry.year === "string" ? entry.year : "",
+        anchor: entry.anchor, route: typeof entry.route === "string" ? entry.route : "",
+        year: typeof entry.year === "string" ? entry.year : "",
         text: typeof entry.text === "string" ? entry.text : "" }];
     })];
   });
@@ -142,7 +143,7 @@ export function buildSearchResponse(input: SearchRunInput): SearchResponse {
           // Headings are stronger signals than body text for navigational queries.
           (headingPos >= 0 ? Math.max(120, 340 - headingPos) : 0) -
           (headingPos >= 0 && bodyPos === -1 ? 120 : 0);
-        const destination = item.anchor ? `${canon}#${item.anchor}` : canon;
+        const destination = item.route || (item.anchor ? `${canon}#${item.anchor}` : canon);
         return { item, score, canon, destination, typeKey, headingsArr, headingPos, bodyPos };
       })
       .sort(

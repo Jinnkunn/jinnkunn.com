@@ -208,10 +208,11 @@ test("public-web-style-guardrails: classic list pages keep production Notion mar
 
   assertIncludes(sources.news, "news-entry__body mdx-post__body", "News entry");
   assertIncludes(sources.works, "notion-toggle closed works-toggle", "Works entry");
-  assertIncludes(
+  assertIncludes(sources.publications, 'className="pub-entry"', "Publications page");
+  assertExcludes(
     sources.publications,
-    "notion-toggle closed publication-toggle",
-    "Publications page",
+    "notion-toggle",
+    "Publications page, which shows the authors without a click",
   );
   assertIncludes(sources.blog, "notion-collection inline", "Blog index");
   assertIncludes(
@@ -302,8 +303,18 @@ test("public-web-style-guardrails: data-page entry components keep legacy Notion
   const publicationsEntry = await read("components/publications/publication-list.tsx");
   assertIncludes(
     publicationsEntry,
-    '"notion-toggle closed publication-toggle"',
-    "PublicationsEntry toggle wrapper",
+    'className="pub-title-line notion-semantic-string"',
+    "PublicationsEntry title line",
+  );
+  assertIncludes(
+    publicationsEntry,
+    'className="pub-details notion-semantic-string"',
+    "PublicationsEntry lines below the title",
+  );
+  assertIncludes(
+    publicationsEntry,
+    'className="pub-authors highlighted-color color-gray"',
+    "PublicationsEntry authors",
   );
   assertIncludes(
     publicationsEntry,

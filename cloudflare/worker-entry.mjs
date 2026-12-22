@@ -14,7 +14,7 @@ import { privatePasswordShellPath, workerOverlayKey, STATIC_POLICY_PATH } from "
 import { withBaselineSecurityHeaders } from "../lib/shared/security-headers.mjs";
 import {
   EDGE_CACHED_FEED_PATHS,
-  RSS_FEED_PATHS,
+  PUBLISHED_FEED_PATHS,
   edgeFeedCacheKey,
   isEdgeCacheableFeedResponse,
   isInternalStaticAssetPath,
@@ -493,7 +493,7 @@ async function feedPublicationFor(request, env) {
     }
     return {
       cacheKey: edgeFeedCacheKey(request, { workerVersion, publicationSha: row.publication_sha }),
-      rssSnapshotSha: RSS_FEED_PATHS.includes(pathname) ? row.publication_sha : undefined,
+      snapshotSha: PUBLISHED_FEED_PATHS.includes(pathname) ? row.publication_sha : undefined,
     };
   } catch {
     return { response: new Response("Publication temporarily unavailable", {
@@ -522,9 +522,9 @@ async function renderWithOpenNext(request, env, ctx) {
     response.headers.set("cache-control", "private, no-store");
     return response;
   }
-  // A publication may activate while OpenNext renders RSS. Cache the
+  // A publication may activate while OpenNext renders a feed. Cache the
   // response only when it was rendered from the generation in the key.
-  if (!cache || !isEdgeCacheableFeedResponse(rendered, feed.rssSnapshotSha)) return rendered;
+  if (!cache || !isEdgeCacheableFeedResponse(rendered, feed.snapshotSha)) return rendered;
   const response = new Response(rendered.body, rendered);
   response.headers.set("x-edge-cache", "MISS");
   ctx?.waitUntil?.(cache.put(cacheRequest, response.clone()).catch(() => {}));

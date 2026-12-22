@@ -217,44 +217,49 @@ async function main() {
       const paperTitle = "Maritime tracking data analysis and integration with AISDB";
       await page.locator("#search-trigger").click();
       await input.fill(paperTitle);
-      const hit = page.locator('.notion-search__result-item[href^="/publications#paper-"]').filter({ hasText: paperTitle });
+      const hit = page.locator('.notion-search__result-item[href^="/publications/"]').filter({ hasText: paperTitle });
       const href = await hit.getAttribute("href");
       assert.equal(await page.locator(".notion-search__result-item").first().getAttribute("href"), href);
       assert.match(await hit.innerText(), /2024/);
       await hit.click();
       await page.waitForURL(`${origin}${href}`);
-      const anchor = href.split("#")[1];
-      const row = page.locator(`[id="${anchor}"]`);
-      const toggle = row.getByRole("button", { name: `Authors of ${paperTitle}`, exact: true });
-      const authors = row.locator(".notion-toggle__content");
-      await authors.waitFor({ state: "visible" });
-      const authorMarker = toggle.locator(".notion-toggle__trigger_icon > span");
-      const authorMotion = await authorMarker.evaluate((marker) => [marker.textContent, getComputedStyle(marker).transition]);
-      assert.match(authorMotion[1], /^transform 0\.25s(?: |$)/);
-      await page.waitForFunction((id) => {
-        const box = document.getElementById(id)?.getBoundingClientRect();
-        return box && box.top >= -4 && box.top < window.innerHeight / 2;
-      }, anchor);
-      await toggle.press("Enter");
-      await authors.waitFor({ state: "hidden" });
-      await toggle.press("Space");
-      await authors.waitFor({ state: "visible" });
-      assert.match(await authors.innerText(), /G\. Spadon/);
-      assert.equal(await authors.getByRole("link").count(), 0);
-      assert.deepEqual(await row.locator(".pub-type-tag").allTextContents(), ["Journal"]);
-      assert.deepEqual(await row.getByRole("group", { name: "Publication resources" }).getByRole("link").allTextContents(), ["DOI", "arXiv"]);
-      const cite = row.getByRole("button", { name: `Copy BibTeX for ${paperTitle}`, exact: true });
+      await page.getByRole("heading", { level: 1, name: paperTitle, exact: true }).waitFor();
+      const paperAuthors = page.locator(".pub-authors");
+      assert.match(await paperAuthors.innerText(), /G\. Spadon/);
+      assert.match(await paperAuthors.innerText(), /J\. Chen/);
+      assert.equal(await page.locator(".pub-meta-line time").innerText(), "2024");
+      assert.equal(new URL(await page.locator('link[rel="canonical"]').getAttribute("href")).pathname, href);
+      const cite = page.getByRole("button", { name: `Copy BibTeX for ${paperTitle}`, exact: true });
       await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copiedText = text; }; });
       await cite.click();
+      await page.getByText("BibTeX copied to clipboard", { exact: true }).waitFor({ state: "attached" });
+      assert.match(await page.evaluate(() => window.copiedText), /^@article\{spadon2024maritime,\n/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await page.screenshot({ path: `/tmp/public-acceptance-paper-${viewport.width}.png`, animations: "disabled" });
+
+      // The breadcrumb leads to the list, and the title in the list leads back.
+      await page.locator(".notion-breadcrumb").getByRole("link", { name: "Publications", exact: true }).click();
+      await page.waitForURL(`${origin}/publications`);
+      const row = page.locator(".pub-entry").filter({ has: page.getByRole("link", { name: paperTitle, exact: true }) });
+      const anchor = await row.getAttribute("id");
+      assert.equal(await row.getByRole("link", { name: paperTitle, exact: true }).getAttribute("href"), href);
+      const authors = row.locator(".pub-authors");
+      assert.equal(await authors.isVisible(), true, "Authors are shown without a click");
+      assert.match(await authors.innerText(), /G\. Spadon/);
+      assert.equal(await authors.getByRole("link").count(), 0);
+      assert.equal(await page.locator(".pub-entry").getByRole("button", { expanded: false }).count(), 0, "Nothing in the list has to be opened");
+      assert.deepEqual(await row.locator(".pub-type-tag").allTextContents(), ["Journal"]);
+      assert.deepEqual(await row.getByRole("group", { name: "Publication resources" }).getByRole("link").allTextContents(), ["DOI", "arXiv"]);
+      await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copiedText = text; }; });
+      await row.getByRole("button", { name: `Copy BibTeX for ${paperTitle}`, exact: true }).click();
       await row.getByText("BibTeX copied to clipboard", { exact: true }).waitFor({ state: "attached" });
       assert.match(await page.evaluate(() => window.copiedText), /^@article\{spadon2024maritime,\n[\s\S]*doi = \{10\.1016\/j\.softx\.2024\.101952\}[\s\S]*\n\}$/);
-      assert.equal(await authors.isVisible(), true, "Copying a citation does not fold the authors away");
       assert.equal(await row.evaluate((element) => {
         const badges = element.querySelector(".pub-meta-line")?.getBoundingClientRect();
         const venue = element.querySelector(".pub-venue-line")?.getBoundingClientRect();
         return Boolean(badges && venue && venue.top >= badges.bottom - 1);
       }), true);
-      const preprint = page.locator(".publication-toggle").filter({
+      const preprint = page.locator(".pub-entry").filter({
         has: page.locator(".pub-title-text").filter({ hasText: /^Static Sandboxes/ }),
       });
       assert.deepEqual(await preprint.locator(".pub-type-tag").allTextContents(), ["Preprint"]);
@@ -268,16 +273,10 @@ async function main() {
 
       await page.locator("#search-trigger").click();
       await input.fill("CAB-KWS");
-      const samePageHit = page.locator('.notion-search__result-item[href^="/publications#paper-"]').filter({ hasText: "CAB-KWS" });
-      const samePageHref = await samePageHit.getAttribute("href");
-      await samePageHit.click();
-      await page.waitForURL(`${origin}${samePageHref}`);
+      assert.equal(await page.locator('.notion-search__result-item').filter({ hasText: "CAB-KWS" }).first().getAttribute("href"), "/publications/cab-kws");
+      await page.keyboard.press("Escape");
       await page.locator("#notion-search.open").waitFor({ state: "hidden" });
-      await page.waitForFunction((id) => {
-        const box = document.getElementById(id)?.getBoundingClientRect();
-        return box && box.top >= -4 && box.top < window.innerHeight / 2;
-      }, samePageHref.split("#")[1]);
-      const cab = page.locator(`[id="${samePageHref.split("#")[1]}"]`);
+      const cab = page.locator(".pub-entry").filter({ has: page.locator('.pub-title-link[href="/publications/cab-kws"]') });
       assert.deepEqual(await cab.locator(".pub-type-tag").allTextContents(), ["Conference", "Journal"]);
       assert.match((await cab.locator(".pub-venue-line").allTextContents())[1], /Lecture Notes in Computer Science/);
       const longTitle = cab.locator(".pub-title-line");
@@ -289,11 +288,30 @@ async function main() {
 
       await page.goto(`${origin}/bio`);
       const reading = page.getByRole("region", { name: "Selected research reading" });
-      assert.equal(await reading.getByRole("link", { name: paperTitle, exact: true }).getAttribute("href"), href);
+      const readingLink = reading.getByRole("link", { name: paperTitle, exact: true });
+      assert.equal(await readingLink.getAttribute("href"), `/publications#${anchor}`);
       const latestTermLink = page.getByRole("link", { name: "Latest term", exact: true });
       assert.equal(await latestTermLink.getAttribute("href"), "/teaching#latest-term");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await reading.screenshot({ path: `/tmp/public-acceptance-bio-reading-${viewport.width}.png`, animations: "disabled" });
+      await readingLink.click();
+      await page.waitForURL(`${origin}/publications#${anchor}`);
+      await page.waitForFunction((id) => {
+        const box = document.getElementById(id)?.getBoundingClientRect();
+        return box && box.top >= -4 && box.top < window.innerHeight / 2;
+      }, anchor);
+      await page.goto(`${origin}/works`);
+      const work = page.locator(".works-toggle").first();
+      const worksMotion = await work.locator(".notion-toggle__trigger_icon > span")
+        .evaluate((marker) => [marker.textContent, getComputedStyle(marker).transition]);
+      assert.match(worksMotion[1], /^transform 0\.25s(?: |$)/);
+      const workDetails = work.locator(".notion-toggle__content");
+      assert.equal(await workDetails.isVisible(), false);
+      await work.locator('[role="button"][aria-expanded="false"]').press("Enter");
+      await workDetails.waitFor({ state: "visible" });
+      await work.locator('[role="button"][aria-expanded="true"]').press("Space");
+      await workDetails.waitFor({ state: "hidden" });
+      await page.goto(`${origin}/bio`);
       await latestTermLink.click();
       await page.waitForURL(`${origin}/teaching#latest-term`);
       const teachingBody = page.locator(".mdx-post__body");
@@ -324,7 +342,7 @@ async function main() {
         await Promise.all(marker.getAnimations().map((animation) => animation.finished));
         return getComputedStyle(marker).transform;
       });
-      assert.deepEqual(await labMarker.evaluate((marker) => [marker.textContent, getComputedStyle(marker).transition]), authorMotion);
+      assert.deepEqual(await labMarker.evaluate((marker) => [marker.textContent, getComputedStyle(marker).transition]), worksMotion);
       assert.equal(await labRotation(), "none");
       assert.equal(await labHeading.isVisible(), false);
       assert.equal(await sleq.isVisible(), false);
@@ -362,6 +380,7 @@ async function main() {
     await plain.goto(`${origin}/publications`);
     assert.ok(await plain.locator("button[data-bibtex]").count() > 0);
     assert.equal(await plain.locator("button[data-bibtex]").filter({ visible: true }).count(), 0, "No BibTeX button is shown that JavaScript would have to handle");
+    assert.ok(await plain.locator(".pub-authors").filter({ visible: true }).count() > 0, "Authors do not depend on JavaScript");
     await withoutScripts.close();
     const narrowViewport = { width: 320, height: 740 };
     await checkCalendarInViewport(narrowViewport);
@@ -372,7 +391,7 @@ async function main() {
     await page.waitForURL(`${origin}/`);
     assert.deepEqual(errors, []);
     assert.deepEqual(warnings.filter((message) => !/ERR_BLOCKED_BY_CLIENT|status of (503|404)/.test(message)), []);
-    console.log("[public-acceptance] PASS: desktop/mobile bilingual search, paper links, BibTeX and keyboard disclosure, BIO reading, Teaching terms, blog series, calendar occurrences, retry, More dismissal, 404 recovery, zero writes");
+    console.log("[public-acceptance] PASS: desktop/mobile bilingual search, paper pages and links, BibTeX and keyboard disclosure, BIO reading, Teaching terms, blog series, calendar occurrences, retry, More dismissal, 404 recovery, zero writes");
   } catch (error) {
     console.error({ errors, warnings });
     console.error(server.getLogs());

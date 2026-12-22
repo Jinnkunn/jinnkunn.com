@@ -7,7 +7,6 @@ import { pathToFileURL } from "node:url";
 import matter from "gray-matter";
 
 import { publicationsDisplayedOnPage } from "../../lib/components/parse.ts";
-import { publicationAnchorId } from "../../lib/shared/publication-identity.ts";
 import { registerNextModuleHooks } from "../helpers/next-module-hooks.mjs";
 
 const REPO_ROOT = registerNextModuleHooks();
@@ -66,7 +65,9 @@ function search(q) {
 }
 
 test("search index: covers every published slug", () => {
-  const indexed = new Set(getSearchIndex().map((item) => item.routePath));
+  // Papers are found through the item of /publications, which names their pages.
+  const indexed = new Set(getSearchIndex().flatMap(({ routePath, publications = [] }) =>
+    [routePath, ...publications.map(({ route }) => route)]));
   const published = contentRoutes.filter((row) => !row.draft);
 
   assert.ok(published.length >= 20, `expected 20+ published routes, got ${published.length}`);
@@ -108,10 +109,11 @@ test("search index: data-driven pages carry the text their components render", (
   const componentSource = fs.readFileSync(path.join(REPO_ROOT, "content/components/publications.mdx"), "utf8");
   const entries = publicationsDisplayedOnPage(matter(pageSource).content, componentSource);
   assert.ok(entries.length > 0, "expected visible publication entries in the published snapshot");
+  const paperRoutes = new Set(contentRoutes.map(({ routePath }) => routePath).filter((route) => route.startsWith("/publications/")));
   for (const entry of entries) {
-    const destination = `/publications#${publicationAnchorId(entry.entryId)}`;
-    const paths = search(entry.title).items.map((item) => item.routePath);
-    assert.ok(paths.includes(destination), `publication not findable by title: ${destination}`);
+    const hit = search(entry.title).items.find((item) => item.title === entry.title);
+    assert.ok(hit, `publication not findable by title: ${entry.title}`);
+    assert.ok(paperRoutes.has(hit.routePath), `${entry.title} leads to ${hit.routePath}, which is not a paper's page`);
   }
 });
 

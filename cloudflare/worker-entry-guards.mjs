@@ -55,14 +55,15 @@ export function isRscRequest(request) {
 // the same bytes for every visitor and change only when a publication or a
 // Worker version is activated, but each request otherwise ran the OpenNext
 // runtime (~0.4 s for RSS).
-export const RSS_FEED_PATHS = Object.freeze(["/rss.xml", "/blog/rss.xml"]);
+
+/** Rendered from the active publication, which the response names in a header. */
+export const PUBLISHED_FEED_PATHS = Object.freeze(["/rss.xml", "/blog/rss.xml", "/sitemap-publications.xml"]);
 
 export const EDGE_CACHED_FEED_PATHS = Object.freeze([
-  ...RSS_FEED_PATHS,
+  ...PUBLISHED_FEED_PATHS,
   "/sitemap.xml",
   "/sitemap-pages.xml",
   "/sitemap-blog.xml",
-  "/sitemap-publications.xml",
   "/sitemap-teaching.xml",
   "/llms.txt",
 ]);

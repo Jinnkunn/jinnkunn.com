@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import matter from "gray-matter";
 import { readPublicationSnapshot } from "../_lib/publication-snapshot-files.mjs";
 import { publicationsDisplayedOnPage, publicationsInBlock } from "../../lib/components/parse.ts";
+import { paperPages } from "../../lib/publications/paper-pages.ts";
 import { publicationAuthors } from "../../lib/shared/publication-citation.ts";
 import { publicationAnchorId } from "../../lib/shared/publication-identity.ts";
 import { normalizeWorksAffiliation } from "../../lib/shared/works-affiliation.ts";
@@ -392,7 +393,7 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
     lastmod = new Date(contentMtimeMs).toISOString();
   }
 
-  const publicationEntries = publicationPage
+  const papers = publicationPage
     ? publicationsDisplayedOnPage(pageBody, publicationsSource) : [];
   return {
     routePath,
@@ -403,17 +404,23 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
     lastmod,
     headings: capHeadings(collected.headings),
     text: capSearchText(collected.bodyLines),
-    publications: publicationEntries.filter((entry) => typeof entry.title === "string" && entry.title.trim()).map((entry) => ({
-      anchor: publicationAnchorId(entry.entryId),
-      title: entry.title,
-      year: typeof entry.year === "string" ? entry.year : "",
-      text: capSearchText([
-        entry.year,
-        ...(entry.venues ?? []).map(venueSummaryText),
-        ...(entry.authorsRich?.map((author) => author.name) ?? entry.authors ?? []),
-        ...(entry.labels ?? []),
-      ].filter((text) => typeof text === "string")),
-    })),
+    papers,
+  };
+}
+
+/** One paper on /publications, which search finds separately from the page. */
+function paperSearchItem(paper, route) {
+  return {
+    anchor: publicationAnchorId(paper.entryId),
+    ...(route ? { route } : {}),
+    title: paper.title,
+    year: typeof paper.year === "string" ? paper.year : "",
+    text: capSearchText([
+      paper.year,
+      ...(paper.venues ?? []).map(venueSummaryText),
+      ...(paper.authorsRich?.map((author) => author.name) ?? paper.authors ?? []),
+      ...(paper.labels ?? []),
+    ].filter((text) => typeof text === "string")),
   };
 }
 
@@ -550,6 +557,15 @@ export function buildContentIndexes(root = process.cwd()) {
   entries.sort((a, b) => a.routePath.localeCompare(b.routePath));
 
   const protectedPrefixes = readProtectedRoutePrefixes(root);
+  const isPublic = ({ routePath, draft }) => !draft && !isProtectedRoute(routePath, protectedPrefixes);
+
+  const papers = entries.find((entry) => entry.papers?.length && isPublic(entry))?.papers ?? [];
+  const pagesOfPapers = paperPages(
+    papers,
+    entries.filter(({ kind, draft }) => kind === "page" && !draft),
+    (routePath) => isPublic({ routePath }),
+  );
+  const paperRoutes = new Map(pagesOfPapers.map(({ paper, route }) => [paper.entryId, route]));
 
   // A password-gated route must not be advertised anywhere public. The search
   // index already filtered these out; the sitemap consumes `routes`, so the flag
@@ -563,9 +579,19 @@ export function buildContentIndexes(root = process.cwd()) {
     protected: isProtectedRoute(routePath, protectedPrefixes),
     lastmod,
   }));
+  // Papers without a written page have one too. No file says when it changed.
+  for (const { paper, route, page } of pagesOfPapers) {
+    if (page) continue;
+    const row = { routePath: route, kind: "paper", slug: route.slice(1), title: paper.title, draft: false, protected: false, lastmod: null };
+    // Visitors get this page even while a draft of a written one has its address.
+    const draft = routes.findIndex(({ routePath }) => routePath === route);
+    if (draft >= 0) routes[draft] = row;
+    else routes.push(row);
+  }
+  routes.sort((a, b) => a.routePath.localeCompare(b.routePath));
 
   const searchIndex = entries
-    .filter((entry) => !entry.draft && !isProtectedRoute(entry.routePath, protectedPrefixes))
+    .filter(isPublic)
     .map((entry) => {
       const item = {
         id: sha1Hex(entry.routePath).slice(0, 32),
@@ -575,7 +601,8 @@ export function buildContentIndexes(root = process.cwd()) {
         text: entry.text,
       };
       if (entry.headings.length) item.headings = entry.headings;
-      if (entry.publications?.length) item.publications = entry.publications;
+      const listed = (entry.papers ?? []).filter(({ title }) => typeof title === "string" && title.trim());
+      if (listed.length) item.publications = listed.map((paper) => paperSearchItem(paper, paperRoutes.get(paper.entryId)));
       return item;
     });
 

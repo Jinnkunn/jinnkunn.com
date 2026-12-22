@@ -43,18 +43,23 @@ test("public search points to individual papers, preserving route grouping and v
   fs.writeFileSync(path.join(root, "content/components/publications.mdx"), pubs);
   fs.writeFileSync(pubPage, "---\ntitle: Publications\n---\n\n<PublicationsBlock />\n");
   const { routes, searchIndex } = buildContentIndexes(root);
-  assert.deepEqual(routes.map(({ routePath }) => routePath), ["/publications"]);
+  const paperRoutes = ["/publications/aisdb-maritime-data", "/publications/aisdb-visualization"];
+  assert.deepEqual(routes.map(({ routePath }) => routePath), ["/publications", ...paperRoutes]);
   assert.equal(searchIndex.length, 1);
   const search = (q, overrides = {}) => buildSearchResponse({ q, type: "all", offset: 0, limit: 20,
     scope: "/publications", index: searchIndex, manifest: [], ...overrides });
   const [entry] = parsePublicationsEntries(pubs);
   const result = search(entry.title).items[0];
-  assert.equal(result.routePath, `/publications#${publicationAnchorId(entry.entryId)}`);
+  assert.equal(result.routePath, paperRoutes[0]);
   assert.equal(result.title, entry.title);
   assert.equal(result.breadcrumb, "Publications / 2024");
   assert.match(result.snippet, /SoftwareX/);
   assert.equal(groupLabelForSearchResult(result.kind, result.routePath), "Pages / Publications");
-  assert.equal(search("AISDB").items.filter(({ routePath }) => routePath.includes("#paper-")).length, 2);
+  assert.deepEqual(search("AISDB").items.map(({ routePath }) => routePath).filter((route) => route !== "/publications").sort(), paperRoutes);
+  // A paper without a page of its own, and an index from before papers had one.
+  const [{ publications, ...listItem }] = searchIndex;
+  const withoutRoutes = [{ ...listItem, publications: publications.map((paper) => ({ ...paper, route: undefined })) }];
+  assert.equal(search(entry.title, { index: withoutRoutes }).items[0].routePath, `/publications#${publicationAnchorId(entry.entryId)}`);
   assert.deepEqual(search("publications").items.map(({ routePath }) => routePath), ["/publications"]);
   assert.deepEqual(search("AISDB", { scope: "/blog" }).items, []);
   fs.writeFileSync(pubPage, "---\ntitle: Publications\n---\n\n<PublicationsBlock limit={1} />\n");

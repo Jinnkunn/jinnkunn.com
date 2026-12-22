@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import SiteNav from "@/components/site-nav";
 import SiteFooter from "@/components/site-footer";
 import { HomeArticle, PageArticle, PostArticle } from "@/components/posts-mdx/document-layouts";
+import { PublicationDetails } from "@/components/publications/publication-list";
 import { renderAnnouncementPreview } from "@/components/site-admin/announcement-preview";
 import { postMdxComponents } from "@/components/posts-mdx/components";
 import { compilePostMdx } from "@/lib/posts/compile";
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
         let renderingError: unknown;
         const page = model.kind === "home" ? <HomeArticle title={model.title}>{body}</HomeArticle> : model.kind === "posts"
           ? <PostArticle entry={model.entry} headings={headings} prev={model.adjacent.prev} next={model.adjacent.next}>{body}</PostArticle>
-          : <PageArticle entry={model.entry} trail={model.trail}>{body}</PageArticle>;
+          : <PageArticle entry={model.entry} trail={model.trail} lead={model.paper && <PublicationDetails entry={model.paper} showYear />}>{body}</PageArticle>;
         const stream = await renderToReadableStream(<div className="super-root"
           data-announcement-active={visibleAnnouncement ? "true" : undefined}
           data-monochrome-mode={context.monochrome ? "true" : undefined}

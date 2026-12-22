@@ -659,11 +659,7 @@ test("tauri-ui-engineering: static Notion toggles do not expose fake buttons", a
     const source = await read(relPath);
     assert.doesNotMatch(source, /role="button"/);
     assert.doesNotMatch(source, /tabIndex=\{0\}/);
-    if (relPath.endsWith("publication-list.tsx")) {
-      assert.match(source, /\{hasAuthors \? \(\s*<button[\s\S]+?aria-expanded="false"/);
-    } else {
-      assert.doesNotMatch(source, /aria-expanded="false"/);
-    }
+    assert.doesNotMatch(source, /aria-expanded/);
   }
 });
 

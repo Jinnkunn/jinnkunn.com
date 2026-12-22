@@ -61,7 +61,7 @@ const ROUTES = [
     grayTextColor: CLASSIC_NOTION_GRAY_TEXT_COLOR,
     required: [
       [".super-navbar__breadcrumbs .notion-breadcrumb__item", 2],
-      [".notion-toggle.publication-toggle", 1],
+      [".pub-entry .pub-authors", 1],
       [".highlighted-color", 1],
     ],
     forbidden: [".pub-list", ".pub-card", ".pub-list__toolbar", ".pub-filter"],
@@ -518,8 +518,8 @@ async function readSnapshot(page, route, origin, viewportName) {
             selector: ".notion-root .notion-toggle",
           },
           {
-            name: "Publications toggle",
-            selector: ".notion-root .publication-toggle",
+            name: "Publications entry",
+            selector: ".notion-root .pub-entry",
           },
           {
             name: "Works toggle",

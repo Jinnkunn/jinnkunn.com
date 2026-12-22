@@ -1,8 +1,19 @@
 import { parsePostFile, type PostEntry } from "@jinnkunn/content-core/posts";
 import { parsePageFile } from "@jinnkunn/content-core/pages";
+import { publicationsDisplayedOnPage } from "../components/parse.ts";
+import { paperPages } from "../publications/paper-pages.ts";
 import { getSiteComponentDefinition } from "./component-registry.ts";
 import { adjacentBlogDocuments } from "../posts/navigation.ts";
 import type { PagePreviewOptions } from "./page-preview-context.ts";
+
+/** The published paper that a page belongs to. The site shows its details above the text. */
+function paperOfPage(page: { slug: string; title: string }, sources: Record<string, string>) {
+  const list = sources["pages/publications.mdx"];
+  if (!list || !page.slug.startsWith("publications/")) return undefined;
+  const { entry, body } = parsePageFile("publications", list, { allowIncomplete: true });
+  const papers = entry.draft ? [] : publicationsDisplayedOnPage(body, sources["components/publications.mdx"] ?? "");
+  return paperPages(papers, [page], () => true).find((paperPage) => paperPage.page)?.paper;
+}
 
 export function resolvePagePreviewDocument(input: PagePreviewOptions & { source: string }, published: Record<string, string>) {
   const sources = input.component ? { ...published, [`components/${input.component}.mdx`]: input.source } : published;
@@ -39,5 +50,5 @@ export function resolvePagePreviewDocument(input: PagePreviewOptions & { source:
     trail.push({ label: title || segments[index], href: title ? `/${parent}` : null });
   }
   trail.push({ label: entry.title || "Untitled Page", href: `/${slug}` });
-  return { kind: "pages" as const, entry, source: parsed.body, trail, sources };
+  return { kind: "pages" as const, entry, source: parsed.body, trail, paper: paperOfPage(entry, sources), sources };
 }

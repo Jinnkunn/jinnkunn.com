@@ -15,6 +15,15 @@ export function findPublicationByTitle<T extends PublicationStructuredEntry>(
   return key ? entries.find((entry) => titleKey(entry.title) === key) : undefined;
 }
 
+/** "J. Chen, X. Yu. Findings of ACL, 2026." for search results and link previews. */
+export function publicationDescription(entry: PublicationStructuredEntry): string {
+  const { authors, venue, year } = publicationCitation(entry);
+  return [authors.join(", "), [venue?.name, year].filter(Boolean).join(", ")]
+    .filter(Boolean)
+    .map((part) => part.replace(/\.?$/, "."))
+    .join(" ");
+}
+
 /** The meta tags Google Scholar indexes a paper by. Anything the entry does not state is left out.
  * https://scholar.google.com/intl/en/scholar/inclusion.html#indexing */
 export function citationMetaTags(entry: PublicationStructuredEntry): Record<string, string | string[]> {
