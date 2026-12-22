@@ -1472,6 +1472,7 @@ export function SiteAdminWebConsole({
       await writeJson<{ ok: true }>(endpointFor(selected.kind, selected.id), "DELETE", {
         version: selected.version,
       });
+      setInspectorOpen(false);
       setContentMode("browse");
       setSelected(null);
       setSourceDraft("");
@@ -1524,7 +1525,8 @@ export function SiteAdminWebConsole({
         },
       );
       await refreshLists();
-      await selectContent(selected.kind, moved.toSlug || toSlug);
+      // Nothing is unsaved here, and the navigation guard would wait for this very rename.
+      await selectContent(selected.kind, moved.toSlug || toSlug, true);
       recordSavedContent();
       await refreshSummaryOnly();
       setNotice(`${selected.title} renamed in drafts. Review publication to update the public site.`);

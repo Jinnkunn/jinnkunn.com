@@ -1609,6 +1609,8 @@ button.statusPill:disabled {
 
 .editorDetails {
   min-width: 0;
+  /* Hidden overflow would let a full inspector squash this section to a line. */
+  flex-shrink: 0;
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-soft);
