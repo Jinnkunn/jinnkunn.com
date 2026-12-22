@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 
 import {
+  clampHistoryLimit,
   DocumentConflictError,
   DocumentNotFoundError,
   normalizeDocumentPath,
@@ -31,7 +32,7 @@ export interface TransactionalDbExecutor extends DbExecutor {
 }
 
 export type DbContentStoreConfig = {
-  executor: DbExecutor;
+  executor: TransactionalDbExecutor;
   /** Request-scoped actor recorded on writes and history rows. */
   getActor?: () => string | null | undefined;
 };
@@ -67,6 +68,16 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof message === "string" && /UNIQUE constraint failed/i.test(message);
 }
 
+function isMissingHistoryTable(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /no such table:\s*(main\.)?content_files_history/i.test(message);
+}
+
+function toIsoTime(value: unknown): string | null {
+  const time = Number(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
 function assertExpectedVersion(input: {
   expectedVersion: DocumentVersion | null | undefined;
   actualVersion: DocumentVersion | null;
@@ -79,6 +90,84 @@ function assertExpectedVersion(input: {
       actualVersion: input.actualVersion,
     });
   }
+}
+
+const COLUMNS = "rel_path, body, sha, size, is_binary, updated_at, updated_by";
+
+// Statements that put stored text on record. Each runs in one batch with the
+// change it belongs to, and names the version it is about, so a change that
+// loses a race leaves nothing behind. Binary files are left out: the product
+// shows no binary revisions, and copies would duplicate large assets in D1.
+
+/** The current text with its own time and author, unless it is on record. */
+function keepCurrentText(documentPath: string, version: DocumentVersion): DbStatement {
+  return {
+    sql: `INSERT INTO content_files_history (${COLUMNS})
+          SELECT ${COLUMNS}
+            FROM content_files AS live
+           WHERE live.rel_path = ? AND live.sha = ? AND live.is_binary = 0
+             AND NOT EXISTS (
+                   SELECT 1 FROM content_files_history AS kept
+                    WHERE kept.rel_path = live.rel_path AND kept.sha = live.sha
+                 )`,
+    args: [documentPath, version],
+  };
+}
+
+function recordSave(
+  documentPath: string,
+  version: DocumentVersion,
+  savedAt: number,
+): DbStatement {
+  return {
+    sql: `INSERT INTO content_files_history (${COLUMNS})
+          SELECT ${COLUMNS}
+            FROM content_files
+           WHERE rel_path = ? AND sha = ? AND updated_at = ? AND is_binary = 0`,
+    args: [documentPath, version, savedAt],
+  };
+}
+
+/** The text about to go, with the time of the deletion and who did it. */
+function recordDeletion(
+  documentPath: string,
+  version: DocumentVersion,
+  deletedAt: number,
+  deletedBy: string | null,
+): DbStatement {
+  return {
+    sql: `INSERT INTO content_files_history (${COLUMNS})
+          SELECT rel_path, body, sha, size, is_binary, ?, ?
+            FROM content_files
+           WHERE rel_path = ? AND sha = ? AND is_binary = 0`,
+    args: [deletedAt, deletedBy, documentPath, version],
+  };
+}
+
+/** Copies every version to a new address. The old rows stay as they are. */
+function copyHistory(from: string, to: string, version: DocumentVersion): DbStatement {
+  return {
+    sql: `INSERT INTO content_files_history (${COLUMNS})
+          SELECT ?, body, sha, size, is_binary, updated_at, updated_by
+            FROM content_files_history AS earlier
+           WHERE earlier.rel_path = ?
+             AND EXISTS (SELECT 1 FROM content_files WHERE rel_path = ? AND sha = ?)
+             AND NOT EXISTS (
+                   SELECT 1 FROM content_files_history AS kept
+                    WHERE kept.rel_path = ?
+                      AND kept.updated_at = earlier.updated_at
+                      AND kept.sha = earlier.sha
+                 )
+           ORDER BY earlier.id`,
+    args: [to, from, from, version, to],
+  };
+}
+
+function deleteVersion(documentPath: string, version: DocumentVersion): DbStatement {
+  return {
+    sql: "DELETE FROM content_files WHERE rel_path = ? AND sha = ?",
+    args: [documentPath, version],
+  };
 }
 
 export function createDbDocumentRepository(
@@ -108,6 +197,28 @@ export function createDbDocumentRepository(
     };
   }
 
+  async function conflictAt(
+    documentPath: string,
+    expectedVersion: DocumentVersion | null,
+  ): Promise<DocumentConflictError> {
+    const fresh = await getRow(documentPath);
+    return new DocumentConflictError({
+      expectedVersion,
+      actualVersion: fresh?.sha ?? null,
+    });
+  }
+
+  async function save(change: DbStatement, statements: DbStatement[]): Promise<DbResult> {
+    try {
+      const results = await executor.batch(statements);
+      return results[statements.indexOf(change)];
+    } catch (error) {
+      // Only a database without the history migration saves without a record.
+      if (!isMissingHistoryTable(error)) throw error;
+      return executor.execute(change);
+    }
+  }
+
   async function writeBytes(input: {
     path: string;
     body: Uint8Array;
@@ -126,78 +237,39 @@ export function createDbDocumentRepository(
       return { path: documentPath, version: sha, state: "committed" as const };
     }
 
-    const updatedAt = Date.now();
-    const updatedBy = getActor?.() ?? null;
-    if (existing) {
-      const result = await executor.execute({
-        sql: `UPDATE content_files
-                 SET body = ?, sha = ?, size = ?, is_binary = ?, updated_at = ?, updated_by = ?
-               WHERE rel_path = ? AND sha = ?`,
-        args: [
-          input.body,
-          sha,
-          input.body.byteLength,
-          input.isBinary ? 1 : 0,
-          updatedAt,
-          updatedBy,
-          documentPath,
-          existing.sha,
-        ],
-      });
-      if ((result.rowsAffected ?? 0) === 0) {
-        const fresh = await getRow(documentPath);
-        throw new DocumentConflictError({
-          expectedVersion: input.expectedVersion ?? existing.sha,
-          actualVersion: fresh?.sha ?? null,
-        });
-      }
-    } else {
-      try {
-        await executor.execute({
-          sql: `INSERT INTO content_files
-                  (rel_path, body, sha, size, is_binary, updated_at, updated_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            documentPath,
-            input.body,
-            sha,
-            input.body.byteLength,
-            input.isBinary ? 1 : 0,
-            updatedAt,
-            updatedBy,
-          ],
-        });
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error;
-        const fresh = await getRow(documentPath);
-        throw new DocumentConflictError({
-          expectedVersion: input.expectedVersion ?? null,
-          actualVersion: fresh?.sha ?? null,
-        });
-      }
-    }
+    const savedAt = Date.now();
+    const values = [
+      input.body,
+      sha,
+      input.body.byteLength,
+      input.isBinary ? 1 : 0,
+      savedAt,
+      getActor?.() ?? null,
+    ];
+    const change: DbStatement = existing
+      ? {
+          sql: `UPDATE content_files
+                   SET body = ?, sha = ?, size = ?, is_binary = ?, updated_at = ?, updated_by = ?
+                 WHERE rel_path = ? AND sha = ?`,
+          args: [...values, documentPath, existing.sha],
+        }
+      : {
+          sql: `INSERT INTO content_files (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          args: [documentPath, ...values],
+        };
 
-    // Binary revisions are not exposed by the product and would duplicate
-    // large assets in D1. Text writes retain the existing version timeline.
-    if (!input.isBinary) {
-      try {
-        await executor.execute({
-          sql: `INSERT INTO content_files_history
-                  (rel_path, body, sha, size, is_binary, updated_at, updated_by)
-                VALUES (?, ?, ?, ?, 0, ?, ?)`,
-          args: [
-            documentPath,
-            input.body,
-            sha,
-            input.body.byteLength,
-            updatedAt,
-            updatedBy,
-          ],
-        });
-      } catch {
-        // A missing history migration must not turn a successful write into
-        // a failed user operation.
-      }
+    let result: DbResult | undefined;
+    try {
+      result = await save(change, [
+        ...(existing ? [keepCurrentText(documentPath, existing.sha)] : []),
+        change,
+        recordSave(documentPath, sha, savedAt),
+      ]);
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+    }
+    if (!result?.rowsAffected) {
+      throw await conflictAt(documentPath, input.expectedVersion ?? existing?.sha ?? null);
     }
 
     return { path: documentPath, version: sha, state: "committed" as const };
@@ -299,51 +371,81 @@ export function createDbDocumentRepository(
         expectedVersion: options?.expectedVersion,
         actualVersion: existing.sha,
       });
-      const result = await executor.execute({
-        sql: "DELETE FROM content_files WHERE rel_path = ? AND sha = ?",
-        args: [documentPath, existing.sha],
-      });
-      if ((result.rowsAffected ?? 0) === 0) {
-        const fresh = await getRow(documentPath);
-        throw new DocumentConflictError({
-          expectedVersion: options?.expectedVersion ?? existing.sha,
-          actualVersion: fresh?.sha ?? null,
-        });
+      const version = existing.sha;
+      const [, , deleted] = await executor.batch([
+        keepCurrentText(documentPath, version),
+        recordDeletion(documentPath, version, Date.now(), getActor?.() ?? null),
+        deleteVersion(documentPath, version),
+      ]);
+      if (!deleted.rowsAffected) {
+        throw await conflictAt(documentPath, options?.expectedVersion ?? version);
       }
-      return {
-        path: documentPath,
-        version: existing.sha,
-        state: "committed" as const,
-      };
+      return { path: documentPath, version, state: "committed" as const };
+    },
+
+    async move(input, target, options) {
+      const from = normalizeDocumentPath(input);
+      const to = normalizeDocumentPath(target);
+      const existing = await getRow(from);
+      if (!existing) throw new DocumentNotFoundError(from);
+      assertExpectedVersion({
+        expectedVersion: options?.expectedVersion,
+        actualVersion: existing.sha,
+      });
+      const version = existing.sha;
+      let results: DbResult[];
+      try {
+        results = await executor.batch([
+          keepCurrentText(from, version),
+          {
+            sql: `INSERT INTO content_files (${COLUMNS})
+                  SELECT ?, body, sha, size, is_binary, ?, ?
+                    FROM content_files
+                   WHERE rel_path = ? AND sha = ?`,
+            args: [to, Date.now(), getActor?.() ?? null, from, version],
+          },
+          copyHistory(from, to, version),
+          deleteVersion(from, version),
+        ]);
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        throw await conflictAt(to, null);
+      }
+      if (!results[3].rowsAffected) {
+        throw await conflictAt(from, options?.expectedVersion ?? version);
+      }
+      return { path: to, version, state: "committed" as const };
     },
 
     async listHistory(input, limit = 12) {
       const documentPath = normalizeDocumentPath(input);
-      const max = Math.max(1, Math.min(50, Math.floor(limit)));
       try {
+        // Saves of the same text in a row are one version: deleting and
+        // restoring a document adds a row each time without changing the text.
         const result = await executor.execute({
           sql: `SELECT sha, updated_at, updated_by
-                  FROM content_files_history
-                 WHERE rel_path = ?
+                  FROM (SELECT id, sha, updated_at, updated_by,
+                               LAG(sha) OVER (ORDER BY updated_at, id) AS previous_sha
+                          FROM content_files_history
+                         WHERE rel_path = ?)
+                 WHERE sha IS NOT previous_sha
                  ORDER BY updated_at DESC, id DESC
                  LIMIT ?`,
-          args: [documentPath, max],
+          args: [documentPath, clampHistoryLimit(limit)],
         });
         return result.rows.map((row) => {
           const version = String(row.sha || "");
-          const updatedAt = Number(row.updated_at);
           return {
             version,
             shortVersion: version.slice(0, 7),
-            createdAt: Number.isFinite(updatedAt)
-              ? new Date(updatedAt).toISOString()
-              : null,
+            createdAt: toIsoTime(row.updated_at),
             actor: row.updated_by == null ? "" : String(row.updated_by),
             message: "",
           };
         });
-      } catch {
-        return [];
+      } catch (error) {
+        if (isMissingHistoryTable(error)) return [];
+        throw error;
       }
     },
 
@@ -368,9 +470,52 @@ export function createDbDocumentRepository(
           content: bytesToUtf8(hexToBytes(String(row.body_hex || ""))),
           version: String(row.sha),
         };
-      } catch {
-        return null;
+      } catch (error) {
+        if (isMissingHistoryTable(error)) return null;
+        throw error;
       }
+    },
+
+    async listDeleted(prefix, limit = 100) {
+      const folder = normalizeDocumentPath(prefix);
+      // "0" is the character after "/", so this range is exactly the folder's
+      // contents. Unlike LIKE, it can use the index.
+      const range = [`${folder}/`, `${folder}0`];
+      const result = await executor.execute({
+        // A document's last row is its deletion. After a move, the same row is
+        // also on record at the new address. A deletion always follows an
+        // earlier row with the same text; where there is none, the document
+        // went before deletions were recorded, and its last row is a save.
+        sql: `SELECT gone.rel_path, gone.sha, gone.updated_at, gone.updated_by,
+                     lower(hex(substr(gone.body, 1, 4096))) AS opening_hex,
+                     EXISTS (SELECT 1 FROM content_files_history AS saved
+                              WHERE saved.rel_path = gone.rel_path
+                                AND saved.sha = gone.sha AND saved.id < gone.id) AS recorded
+                FROM content_files_history AS gone
+               WHERE gone.id IN (SELECT MAX(id) FROM content_files_history
+                                  WHERE rel_path >= ? AND rel_path < ?
+                                  GROUP BY rel_path)
+                 AND NOT EXISTS (SELECT 1 FROM content_files AS live
+                                  WHERE live.rel_path = gone.rel_path)
+                 AND NOT EXISTS (SELECT 1 FROM content_files_history AS moved
+                                  WHERE moved.rel_path >= ? AND moved.rel_path < ?
+                                    AND moved.rel_path <> gone.rel_path
+                                    AND moved.updated_at = gone.updated_at
+                                    AND moved.sha = gone.sha)
+               ORDER BY gone.id DESC
+               LIMIT ?`,
+        args: [...range, ...range, limit],
+      });
+      return result.rows.map((row) => {
+        const recorded = Number(row.recorded) === 1;
+        return {
+          path: String(row.rel_path),
+          version: String(row.sha),
+          deletedAt: recorded ? toIsoTime(row.updated_at) : null,
+          actor: recorded && row.updated_by != null ? String(row.updated_by) : "",
+          opening: bytesToUtf8(hexToBytes(String(row.opening_hex || ""))),
+        };
+      });
     },
   };
 }

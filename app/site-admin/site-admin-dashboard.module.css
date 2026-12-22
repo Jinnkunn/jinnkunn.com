@@ -2791,7 +2791,7 @@ button.statusPill:disabled {
 }
 
 .versionRow small {
-  color: var(--ds-text-faint);
+  color: var(--ds-text-muted);
   font-size: 11px;
 }
 
@@ -2912,6 +2912,10 @@ button.statusPill:disabled {
 .contentIndexHeaderActions {
   justify-content: flex-end;
   gap: 10px;
+}
+
+.contentIndexHeaderActions :global(.ds-button) {
+  flex-shrink: 0;
 }
 
 .contentIndexSearch {

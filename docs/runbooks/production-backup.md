@@ -138,7 +138,8 @@ data as the backup.
 
 ### One page or setting
 
-If production still has an earlier version, use that; see
+If production still has an earlier version, use that. Site Admin restores most
+content itself, deleted posts and pages included; see
 [D1 Bindings](./d1-bindings.md#copying-saved-content-between-environments). For a
 few lost paragraphs, open the file under `content/` in the newest backup that has
 them, and copy the text back in Site Admin.

@@ -109,8 +109,8 @@ export async function deletePost(
 }
 
 /** Rename a post to a new (still-flat) slug. Mirrors lib/pages/store's
- * movePage: read source → write at new slug (must be vacant) → delete
- * the old. Writes a redirect entry on success so /blog/<oldSlug> keeps
+ * movePage: the target must be vacant, and the post keeps its earlier
+ * versions. Writes a redirect entry on success so /blog/<oldSlug> keeps
  * resolving via next.config.mjs.redirects(). Posts are flat by design,
  * so this is a pure rename with no reparent semantics. */
 export async function movePost(
@@ -138,10 +138,9 @@ export async function movePost(
   if (targetExisting) {
     throw new Error(`post already exists at ${toSlug}`);
   }
-  const { sha } = await store.writeFile(postRelPath(toSlug), existing.content, {
-    ifMatch: null,
+  const { sha } = await store.moveFile(postRelPath(fromSlug), postRelPath(toSlug), {
+    ifMatch: existing.sha,
   });
-  await store.deleteFile(postRelPath(fromSlug), { ifMatch: existing.sha });
   try {
     await appendRedirect("posts", fromSlug, toSlug);
   } catch {

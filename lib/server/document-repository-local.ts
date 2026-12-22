@@ -5,8 +5,10 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import {
+  clampHistoryLimit,
   DocumentConflictError,
   DocumentNotFoundError,
+  DocumentOperationUnsupportedError,
   normalizeDocumentPath,
   type DocumentEntry,
   type DocumentRepository,
@@ -105,7 +107,7 @@ export function createLocalDocumentRepository(
 
   async function listHistory(input: string, limit = 12): Promise<DocumentRevision[]> {
     if (!gitRootDir) return [];
-    const maxCount = Math.max(1, Math.min(50, Math.floor(limit)));
+    const maxCount = clampHistoryLimit(limit);
     try {
       const { stdout } = await execFileAsync(
         "git",
@@ -235,6 +237,24 @@ export function createLocalDocumentRepository(
       return { path: resolved.path, version: existing.version, state: "committed" };
     },
 
+    async move(input, target, writeOptions) {
+      const from = resolve(input);
+      const to = resolve(target);
+      const existing = await readBytes(from.path);
+      if (!existing) throw new DocumentNotFoundError(from.path);
+      assertExpectedVersion({
+        expectedVersion: writeOptions?.expectedVersion,
+        actualVersion: existing.version,
+      });
+      assertExpectedVersion({
+        expectedVersion: null,
+        actualVersion: (await readBytes(to.path))?.version ?? null,
+      });
+      await fs.mkdir(path.dirname(to.fullPath), { recursive: true });
+      await fs.rename(from.fullPath, to.fullPath);
+      return { path: to.path, version: existing.version, state: "committed" };
+    },
+
     listHistory,
 
     async readRevision(input, version) {
@@ -254,6 +274,10 @@ export function createLocalDocumentRepository(
       } catch {
         return null;
       }
+    },
+
+    async listDeleted() {
+      throw new DocumentOperationUnsupportedError("filesystem listDeleted");
     },
   };
 }

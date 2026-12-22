@@ -14,7 +14,7 @@ import {
 } from "./content-store.ts";
 import {
   createDbDocumentRepository,
-  type DbExecutor,
+  type TransactionalDbExecutor,
 } from "./db-content-store.ts";
 import { createD1Executor, type D1DatabaseLike } from "./d1-executor.ts";
 import { createLocalDocumentRepository } from "./document-repository-local.ts";
@@ -28,7 +28,7 @@ function isD1Like(value: unknown): value is D1DatabaseLike {
   );
 }
 
-function tryGetD1Executor(): DbExecutor | null {
+function tryGetD1Executor(): TransactionalDbExecutor | null {
   // getCloudflareContext throws outside a request lifecycle (e.g. during
   // build, in scripts). Fall back to local in those cases so build-time
   // route handlers can read the content/ snapshot dumped by prebuild.

@@ -77,10 +77,31 @@ async function exerciseRepository(repository) {
     Array.from(binary),
   );
 
-  await repository.delete("posts/hello.mdx", { expectedVersion: updated.version });
-  assert.equal(await repository.readText("posts/hello.mdx"), null);
   await assert.rejects(
-    repository.delete("posts/hello.mdx", { expectedVersion: updated.version }),
+    repository.move("posts/hello.mdx", "posts/nested/second.mdx"),
+    DocumentConflictError,
+  );
+  await assert.rejects(
+    repository.move("posts/hello.mdx", "posts/new/hello.mdx", { expectedVersion: created.version }),
+    DocumentConflictError,
+  );
+  const moved = await repository.move("posts/hello.mdx", "posts/new/hello.mdx", {
+    expectedVersion: updated.version,
+  });
+  assert.deepEqual(moved, {
+    path: "posts/new/hello.mdx",
+    version: updated.version,
+    state: "committed",
+  });
+  assert.equal(await repository.readText("posts/hello.mdx"), null);
+  assert.equal((await repository.readText("posts/new/hello.mdx")).content, "updated");
+  assert.equal((await repository.readText("posts/nested/second.mdx")).content, "second");
+  await assert.rejects(repository.move("posts/hello.mdx", "posts/other.mdx"), DocumentNotFoundError);
+
+  await repository.delete("posts/new/hello.mdx", { expectedVersion: updated.version });
+  assert.equal(await repository.readText("posts/new/hello.mdx"), null);
+  await assert.rejects(
+    repository.delete("posts/new/hello.mdx", { expectedVersion: updated.version }),
     DocumentNotFoundError,
   );
 }

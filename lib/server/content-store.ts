@@ -60,6 +60,12 @@ export interface ContentStore {
     relPath: string,
     opts?: { ifMatch?: ContentVersion | null; commitMessage?: string },
   ): Promise<void>;
+  /** `ifMatch` applies to the source; nothing may exist at the target. */
+  moveFile(
+    relPath: string,
+    targetRelPath: string,
+    opts?: { ifMatch?: ContentVersion | null; commitMessage?: string },
+  ): Promise<{ sha: ContentVersion }>;
 }
 
 function toContentStoreError(error: unknown): never {
@@ -130,6 +136,18 @@ export function contentStoreFromDocumentRepository(
           expectedVersion: opts?.ifMatch,
           message: opts?.commitMessage,
         });
+      } catch (error) {
+        return toContentStoreError(error);
+      }
+    },
+
+    async moveFile(relPath, targetRelPath, opts) {
+      try {
+        const result = await repository.move(relPath, targetRelPath, {
+          expectedVersion: opts?.ifMatch,
+          message: opts?.commitMessage,
+        });
+        return { sha: result.version };
       } catch (error) {
         return toContentStoreError(error);
       }

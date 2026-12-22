@@ -106,14 +106,7 @@ export async function deletePage(
 }
 
 /** Move a page to a new slug. Used by the sidebar's drag-reparent flow.
- *
- * Implementation: read the source at the old slug → write it at the new
- * slug (with `ifMatch: null` to require the target be vacant) → delete
- * the old file. Not atomic across the two writes; if the delete fails
- * after the write succeeded, the page exists at both locations until
- * the user retries. This is a deliberate trade-off — keeping the source
- * document available is more valuable than perfect atomicity for an
- * admin-initiated rename. */
+ * The target must be vacant. The page keeps its earlier versions. */
 export async function movePage(
   fromSlug: string,
   toSlug: string,
@@ -141,10 +134,9 @@ export async function movePage(
   if (targetExisting) {
     throw new Error(`page already exists at ${toSlug}`);
   }
-  const { sha } = await store.writeFile(pageRelPath(toSlug), existing.content, {
-    ifMatch: null,
+  const { sha } = await store.moveFile(pageRelPath(fromSlug), pageRelPath(toSlug), {
+    ifMatch: existing.sha,
   });
-  await store.deleteFile(pageRelPath(fromSlug), { ifMatch: existing.sha });
   // Persist the rename in the redirects manifest so old URLs keep
   // resolving (next.config.mjs reads this at build time and emits 308s).
   // Failures here don't undo the move — the page already lives at the

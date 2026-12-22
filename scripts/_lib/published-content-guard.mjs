@@ -38,7 +38,8 @@ function judgeOverwrite({ productionBody, productionRows, stagingBody, stagingRo
   const publishedSaves = everySave.filter((row) => row.sha === sha1(productionBody));
   // Any other version saved on production counts too, published or not.
   const otherSaves = productionRows.filter((row) => row.sha !== incoming);
-  // Deleting a page leaves no time behind, so it makes the answer unknown.
+  // A deletion is on record only as one more save of the deleted text, and older
+  // ones not at all, so a deleted page makes the answer unknown.
   const deleted = productionRows.length > 0 && !productionRows.some((row) => row.is_current);
   const stagingTime = incomingSaves.length ? Math.min(...saveTimes(incomingSaves)) : null;
   const productionTime =

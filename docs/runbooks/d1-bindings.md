@@ -116,13 +116,17 @@ Before changing `content_files`, the script stores every version it is about to
 replace or delete in the target's `content_files_history`. If that fails, it
 stops with `content_files` unchanged. To put an old version back:
 
-- Home, Now, posts, and pages that still exist: click **Restore** in the
-  editor's version list (**Version history** for Home and Now, **Inspector →
-  Version** for posts and pages).
-- Everything else, including deleted files: list the stored versions, then
-  restore one by its `id`. The latest replaced version is normally first; check
-  that `saved_utc` matches the time the copy printed. Both commands below use
-  production; the second one writes to it.
+- Home, Now, announcements, collections, posts, and pages that still exist: click
+  **Restore** in the editor's version list (**Version history** for Home, Now,
+  and announcements, **Inspector → Version** for the others). **Show older
+  versions** loads more. A version of the announcements holds all of them, so an
+  earlier one also brings back a deleted announcement.
+- Deleted posts and pages: open **Posts** or **Pages** in Site Admin, click
+  **Deleted posts** or **Deleted pages**, then **Restore**.
+- Everything else, such as settings and access rules: list the stored versions,
+  then restore one by its `id`. The latest replaced version is normally first;
+  check that `saved_utc` matches the time the copy printed. Both commands below
+  use production; the second one writes to it.
 
 ```bash
 npx wrangler d1 execute SITE_ADMIN_DB --env=production --remote --command "

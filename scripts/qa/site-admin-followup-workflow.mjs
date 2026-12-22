@@ -48,6 +48,7 @@ async function main() {
     }));
     const modified = Object.fromEntries([...docs.keys()].map((path) => [path, path === "posts/old.mdx" ? Date.parse("2000-01-01") : Date.now()]));
     const versions = new Map([...docs.keys()].map((path) => [path, 1]));
+    const deleted = new Map();
     let notice = { id: "qa-notice", title: "Draft notice", status: "draft", scope: "all-public", routes: [], layout: "columns", initialState: "route-aware", collapsible: true, compactMdx: "Short notice", bodyMdx: "## English notice\n\nHello from the draft.\n\n---\n\n## 中文公告\n\n这是一条草稿。", startsAt: "", endsAt: "", updatedAt: "" };
     let noticeVersion = 1, previewFailure = false, documentFailure = false, documentDelay = 0;
     const historySource = '---\ntitle: Earlier post\ndate: 2026-10-24\ndescription: ""\n---\nEarlier body.';
@@ -84,6 +85,18 @@ async function main() {
         if (previewFailure) return json({ error: "Isolated preview failure" }, 503);
         const response = await route.fetch({ url: `${local}${url.pathname}`, headers: { ...req.headers(), cookie: auth.cookie }, maxRedirects: 0 });
         return route.fulfill({ response });
+      }
+      if (url.pathname === "/api/site-admin/versions/deleted") {
+        return json({ items: [...deleted.values()].filter((item) => item.path.startsWith(`content/${url.searchParams.get("kind")}/`)) });
+      }
+      const gone = url.pathname === "/api/site-admin/versions" && deleted.get(url.searchParams.get("path") || req.postDataJSON()?.path);
+      if (gone) {
+        if (req.method() === "GET") return json({ path: gone.path, history: [], version: { content: gone.source } });
+        const path = gone.path.replace("content/", "");
+        const { commitSha, expectedFileSha } = req.postDataJSON();
+        assert.deepEqual({ commitSha, expectedFileSha }, { commitSha: gone.commitSha, expectedFileSha: "" }, "A deleted document never replaces a newer one");
+        docs.set(path, gone.source); versions.set(path, 1); modified[path] = Date.now(); deleted.delete(gone.path);
+        return json({ path: gone.path, sourceVersion: { fileSha: "1" } });
       }
       if (url.pathname === "/api/site-admin/versions" && (url.searchParams.get("path") === "content/posts/old.mdx" || req.method() === "POST")) {
         if (req.method() === "POST") {
@@ -141,10 +154,23 @@ async function main() {
         for (const path of docs.keys()) if (path.startsWith(`${kind}/`)) { try { items.push(detail(path)); } catch { /* Invalid sources remain in inventory. */ } }
         return json({ count: items.length, [kind]: items });
       }
+      if (url.pathname === "/api/site-admin/posts/move") {
+        const { fromSlug, toSlug, version } = req.postDataJSON(), from = `posts/${fromSlug}.mdx`, to = `posts/${toSlug}.mdx`;
+        assert.equal(version, String(versions.get(from))); assert.equal(docs.has(to), false);
+        docs.set(to, docs.get(from)); versions.set(to, 1); modified[to] = Date.now(); docs.delete(from);
+        return json({ ok: true, fromSlug, toSlug, version: "1" });
+      }
       const match = /^\/api\/site-admin\/(posts|pages)\/(.+)$/.exec(url.pathname);
       if (match && match[2] !== "tree") {
         const path = `${match[1]}/${decodeURIComponent(match[2])}.mdx`;
         if (docs.has(path)) {
+          if (req.method() === "DELETE") {
+            assert.equal(req.postDataJSON().version, String(versions.get(path)));
+            const { slug, title } = detail(path);
+            deleted.set(`content/${path}`, { path: `content/${path}`, slug, title, commitSha: "deleted-commit", deletedAt: new Date().toISOString(), authorName: "QA", source: docs.get(path) });
+            docs.delete(path);
+            return json({ ok: true });
+          }
           if (req.method() === "PATCH") { const body = req.postDataJSON(); assert.equal(body.version, String(versions.get(path))); writes.push({ path, ...body }); if (documentFailure) return json({ error: "Isolated document save failure" }, 503); await new Promise((resolve) => setTimeout(resolve, documentDelay)); docs.set(path, body.source); versions.set(path, versions.get(path) + 1); modified[path] = Date.now(); return json({ version: String(versions.get(path)) }); }
           if (url.searchParams.get("raw") === "1") return json({ title: match[2], slug: match[2], version: String(versions.get(path)), source: docs.get(path), raw: true });
           return json(detail(path));
@@ -245,6 +271,42 @@ async function main() {
     await eventually(async () => assert.equal(await titleField().inputValue(), "Earlier post"), "Restore refreshes the current draft");
     assert.equal(fixture.jobs.length, 0, "Restoring never publishes");
     await page.setViewportSize({ width: 1440, height: 1000 });
+    log("Deleted posts: deletion, preview, browser Back and restoring to drafts");
+    await page.getByRole("button", { name: "Inspector", exact: true }).click();
+    await page.locator("summary").filter({ hasText: "Danger zone" }).click();
+    await page.getByRole("button", { name: "Delete posts", exact: true }).click();
+    await page.getByText("Earlier post deleted from drafts.", { exact: false }).waitFor();
+    assert.equal(docs.has("posts/old.mdx"), false);
+    const deletedPosts = page.getByRole("dialog", { name: "Deleted posts", exact: true });
+    // Back must lead to a list here, not to the address of the deleted post.
+    await page.getByRole("button", { name: /^Pages\s+\d+ items$/ }).click();
+    await page.getByRole("button", { name: /^Posts\s+\d+ items$/ }).click();
+    await page.getByRole("button", { name: "Deleted posts", exact: true }).click();
+    await deletedPosts.getByText(/^old · deleted .+ by QA$/).waitFor();
+    await page.goBack();
+    await deletedPosts.waitFor({ state: "hidden" });
+    await page.goto(`${origin}/site-admin?area=content&view=posts`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Deleted posts", exact: true }).click();
+    await deletedPosts.getByRole("button", { name: "View Earlier post", exact: true }).click();
+    await deletedPosts.getByText("Earlier body.", { exact: true }).waitFor();
+    const deletedBox = await deletedPosts.boundingBox();
+    assert.ok(deletedBox && deletedBox.x >= 0 && deletedBox.x + deletedBox.width <= 391 && deletedBox.y >= 0 && deletedBox.y + deletedBox.height <= 845, "Mobile deleted list fits the viewport");
+    await page.screenshot({ path: "/tmp/followup-deleted-posts-mobile.png" });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await deletedPosts.getByRole("button", { name: "Restore Earlier post", exact: true }).click();
+    await page.getByText("Earlier post restored to drafts.", { exact: false }).waitFor();
+    assert.equal(await titleField().inputValue(), "Earlier post", "The restored post opens in the editor");
+    assert.equal(docs.get("posts/old.mdx"), historySource);
+    log("Renaming: the renamed post opens without waiting for itself");
+    await page.getByRole("button", { name: "Inspector", exact: true }).click();
+    await page.getByRole("textbox", { name: "Slug", exact: true }).fill("old-renamed");
+    await page.getByRole("button", { name: "Rename", exact: true }).click();
+    await page.getByText("Earlier post renamed in drafts.", { exact: false }).waitFor();
+    assert.equal(await titleField().inputValue(), "Earlier post");
+    assert.equal(docs.get("posts/old-renamed.mdx"), historySource);
+    docs.delete("posts/old-renamed.mdx");
+    assert.equal(fixture.jobs.length, 0, "Deleting, restoring and renaming never publish");
     docs.set("posts/old.mdx", "---\ntitle: Older saved post\ndate: 2026-10-24\n---\nOld saved body.");
     modified["posts/old.mdx"] = Date.parse("2000-01-01");
     await page.goto(`${origin}/site-admin?area=content&view=posts`);

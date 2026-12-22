@@ -327,7 +327,8 @@ a disposable page:
   - **Review publication** names staging as the target and lists only the changes
     you made. Publish them and wait for **Live verified**.
   - Compare the public page's typography and links with the production style.
-  - Delete the page and publish the removal.
+  - Delete the page, restore it from **Deleted pages**, then delete it again and
+    publish the removal.
 
 The desktop app is built and released separately. When a change touches
 `apps/workspace` or the Site Admin APIs it uses, also run

@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { clampHistoryLimit } from "@jinnkunn/document-repository";
 
 import {
   apiError,
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
       const path = normalizeSiteAdminVersionPath(url.searchParams.get("path"));
       const commitSha = String(url.searchParams.get("commitSha") || "").trim();
       const limitRaw = Number(url.searchParams.get("limit") || "12");
-      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, limitRaw)) : 12;
+      const limit = Number.isFinite(limitRaw) ? clampHistoryLimit(limitRaw) : 12;
       if (!path) {
         return apiError("unsupported content path", {
           status: 400,

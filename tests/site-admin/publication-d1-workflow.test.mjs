@@ -23,6 +23,14 @@ function isolatedD1() {
       return { results: [], meta: { changes: Number(statement.run(...values).changes) } };
     } });
     return { ...query(), bind: (...args) => query(args) };
+  }, async batch(statements) {
+    db.exec("BEGIN");
+    try {
+      const results = [];
+      for (const statement of statements) results.push(await statement.all());
+      db.exec("COMMIT");
+      return results;
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
   } };
   return { db, executor: createD1Executor(binding) };
 }

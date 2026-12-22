@@ -21,6 +21,8 @@ import { useSiteAdminSingletonDraft } from "./use-site-admin-singleton-draft";
 import { SiteAdminDraftStatus } from "./site-admin-draft-status";
 import { SiteAdminConflictDialog } from "./site-admin-conflict-dialog";
 import { SiteAdminPagePreview } from "./site-admin-page-preview";
+import { SiteAdminVersionHistory } from "./site-admin-version-history";
+import dashboardStyles from "./site-admin-dashboard.module.css";
 import styles from "./site-admin-announcements-panel.module.css";
 
 type AnnouncementsPayload = {
@@ -108,7 +110,7 @@ export function SiteAdminAnnouncementsPanel({
   onReview: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   onSavingChange?: (saving: boolean) => void;
-  onSaved?: (action: "save" | "delete") => void;
+  onSaved?: (action: "save" | "delete" | "restore") => void;
   beforeNavigate?: () => Promise<boolean>;
   navigationPending?: boolean;
   navigationActions?: MutableRefObject<SiteAdminNavigationActions | null>;
@@ -126,6 +128,14 @@ export function SiteAdminAnnouncementsPanel({
   const [bodyFocusRequest, setBodyFocusRequest] = useState(0);
   const issues = draft ? announcementProblems(draft) : [];
   const dirty = Boolean(draft && fingerprint(draft) !== baseline);
+  // All announcements share one file, so a version covers the whole list.
+  const currentSource = useMemo(() => {
+    const items = payload?.data.items || [];
+    const saved = items.some((item) => item.id === draft?.id);
+    const edited = !draft || !dirty ? items
+      : saved ? items.map((item) => (item.id === draft.id ? draft : item)) : [draft, ...items];
+    return `${JSON.stringify({ version: 1, items: edited }, null, 2)}\n`;
+  }, [payload, draft, dirty]);
   const columns = useMemo(() => draft?.layout === "columns" ? announcementColumnPair(draft.bodyMdx, draft.columnBreakAt) : null, [draft?.layout, draft?.bodyMdx, draft?.columnBreakAt]);
   const draftRef = useRef(draft); draftRef.current = draft;
   const payloadRef = useRef(payload); payloadRef.current = payload;
@@ -270,7 +280,7 @@ export function SiteAdminAnnouncementsPanel({
 
   async function remove() {
     if (!draft || !payload || saving) return;
-    if (!window.confirm(`Delete “${draft.title}”?`)) return;
+    if (!window.confirm(`Delete “${draft.title}”? You can restore it later from Version history.`)) return;
     setSaving(true);
     setError("");
     try {
@@ -347,6 +357,28 @@ export function SiteAdminAnnouncementsPanel({
             <Button onClick={createAnnouncement} tone="accent" size="sm">Create announcement</Button>
           </div>
         )}
+        {payload?.sourceVersion.fileSha ? (
+          <details className={dashboardStyles.editorDetails}>
+            <summary>
+              <span>Version history</span>
+              <small>Covers all announcements, including deleted ones</small>
+            </summary>
+            <div className={dashboardStyles.editorDetailsBody}>
+              <SiteAdminVersionHistory
+                path="content/filesystem/announcements.json"
+                currentSource={currentSource}
+                currentVersion={payload.sourceVersion.fileSha}
+                beforeRestore={beforeNavigate}
+                onRestoringChange={setSaving}
+                onRestored={async () => {
+                  persistence.dismiss(); persistence.resume();
+                  await load(selectedId);
+                  onSaved?.("restore");
+                }}
+              />
+            </div>
+          </details>
+        ) : null}
       </Card>
 
       {draft ? (

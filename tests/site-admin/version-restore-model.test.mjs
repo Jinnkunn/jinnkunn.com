@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeVersionRestore } from "../../app/site-admin/site-admin-version-model.ts";
+import { describeVersionRestore, formatVersionTime } from "../../app/site-admin/site-admin-version-model.ts";
 
 test("version restore shows semantic fields from current editor to earlier draft", () => {
   const current = '---\ntitle: Current\ndescription: ""\ncustom: retained\n---\nCurrent body.';
@@ -23,4 +23,17 @@ test("collection restore describes changed entries and Home/Now use their own fi
   assert.deepEqual(home.details.routes, ["/"]);
   const [now] = describeVersionRestore("content/now.json", '{"current":{"text":"New"}}', '{"current":{"text":"Old"}}');
   assert.equal(now.details.fields[0].label, "Status");
+});
+
+test("restoring announcements names the ones that come back", () => {
+  const list = (...titles) => JSON.stringify({ version: 1, items: titles.map((title) => ({ id: title, title })) });
+  const [change] = describeVersionRestore("content/filesystem/announcements.json", list("Kept"), list("Deleted", "Kept"));
+  assert.deepEqual(change.details.entries.map(({ kind, title }) => [kind, title]), [["added", "Deleted"]]);
+});
+
+test("version times show the year unless it is this year", () => {
+  const year = new Date().getFullYear();
+  assert.equal(formatVersionTime(`${year - 1}-04-02T12:00:00`), `Apr 2, ${year - 1}, 12:00 PM`);
+  assert.equal(formatVersionTime(`${year}-04-02T12:00:00`), "Apr 2, 12:00 PM");
+  assert.equal(formatVersionTime(null), "Unknown time");
 });

@@ -47,6 +47,13 @@ test("version-path: components are limited to the registry", () => {
 test("version-path: structured content + rejections", () => {
   assert.equal(normalizeSiteAdminVersionPath("content/now.json"), "content/now.json");
   assert.equal(normalizeSiteAdminVersionPath("/content/home.json"), "content/home.json");
+  assert.equal(
+    normalizeSiteAdminVersionPath("content/filesystem/announcements.json"),
+    "content/filesystem/announcements.json",
+  );
+  // Access rules and settings are not offered through this API.
+  assert.equal(normalizeSiteAdminVersionPath("content/filesystem/protected-routes.json"), "");
+  assert.equal(normalizeSiteAdminVersionPath("content/filesystem/site-config.json"), "");
   assert.equal(normalizeSiteAdminVersionPath("content/../.env"), "");
   assert.equal(normalizeSiteAdminVersionPath("content/pages/../../secret.mdx"), "");
   assert.equal(normalizeSiteAdminVersionPath("content/posts/Upper.mdx"), "");

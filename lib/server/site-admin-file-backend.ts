@@ -12,7 +12,7 @@ import {
 } from "@jinnkunn/document-repository";
 import {
   createDbDocumentRepository,
-  type DbExecutor,
+  type DbContentStoreConfig,
 } from "./db-content-store.ts";
 import { createLocalDocumentRepository } from "./document-repository-local.ts";
 
@@ -205,13 +205,8 @@ export function createFsFileBackend(
   );
 }
 
-export type DbFileBackendConfig = {
-  executor: DbExecutor;
-  getActor?: () => string | null | undefined;
-};
-
 export function createDbFileBackend(
-  config: DbFileBackendConfig,
+  config: DbContentStoreConfig,
 ): SiteAdminFileBackend {
   return siteAdminFileBackendFromDocumentRepository(
     createDbDocumentRepository(config),

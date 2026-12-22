@@ -22,6 +22,7 @@ import {
   isSiteComponentName,
   type SiteComponentName,
 } from "@jinnkunn/content-core/components";
+import type { DeletedItem } from "@/lib/site-admin/deleted-items";
 import type { SiteAdminMobileSummary } from "@/lib/site-admin/mobile-summary";
 import { calendarSyncReport } from "@/lib/shared/calendar-sync-status";
 import {
@@ -92,6 +93,7 @@ import { SiteAdminEditorPublicationControl, SiteAdminPublicationStatus, type Pub
 import { changedCollectionEntries, editorPublicationAction } from "./site-admin-editor-publication";
 import { SiteAdminSettingsPanel } from "./site-admin-settings-panel";
 import { SiteAdminVersionHistory } from "./site-admin-version-history";
+import { SiteAdminDeletedItems } from "./site-admin-deleted-items";
 import { readJson, SiteAdminRequestError, writeJson } from "./site-admin-http";
 import { SiteAdminPageAccess } from "./site-admin-page-access";
 import styles from "./site-admin-dashboard.module.css";
@@ -536,6 +538,7 @@ export function SiteAdminWebConsole({
     useState<ComponentGrouping>("auto");
   const [componentExpandedIds, setComponentExpandedIds] = useState<string[]>([]);
   const [groupEdit, setGroupEdit] = useState<CollectionGroupEdit | null>(null);
+  const [deletedItemsOpen, setDeletedItemsOpen] = useState(false);
   const teachingDefaultsRef = useRef(new Map<string, { role: string; period: string }>());
   const [componentDragId, setComponentDragId] = useState("");
   const [componentDropId, setComponentDropId] = useState("");
@@ -1461,7 +1464,7 @@ export function SiteAdminWebConsole({
 
   async function deleteSelectedContent() {
     if (!selected || !isDeleteSupported(selected.kind)) return;
-    const confirmed = window.confirm(`Delete ${selected.title}?`);
+    const confirmed = window.confirm(`Delete ${selected.title}? You can restore it later from Deleted ${selected.kind}.`);
     if (!confirmed) return;
     setBlockingMutation(true);
     setSaving(true);
@@ -1493,6 +1496,15 @@ export function SiteAdminWebConsole({
       setSaving(false);
       setBlockingMutation(false);
     }
+  }
+
+  async function openRestoredItem(item: DeletedItem) {
+    setDeletedItemsOpen(false);
+    await refreshLists();
+    await selectContent(documentKind, item.slug);
+    recordSavedContent();
+    await refreshSummaryOnly();
+    setNotice(`${item.title} restored to drafts. Review publication to update the public site.`);
   }
 
   async function moveSelectedContent() {
@@ -1976,6 +1988,7 @@ export function SiteAdminWebConsole({
       }
       if (!await navigation.authorize()) return false;
       rememberCollectionView();
+      setDeletedItemsOpen(false);
       if (next.area === "content" && next.kind && next.id) return selectContent(next.kind as EditableKind, next.id, true);
       discardEditorDraftsRef.current();
       selectionGateRef.current.open();
@@ -2471,11 +2484,15 @@ export function SiteAdminWebConsole({
                 placeholder="Search posts and pages"
               />
             </label>
+            <Button onClick={() => setDeletedItemsOpen(true)} variant="ghost" size="sm">
+              Deleted {documentKind}
+            </Button>
             <Button onClick={() => beginCreate(documentKind)} tone="accent" size="sm">
               {composer.recoverable ? "Resume new draft" : `New ${documentKind === "posts" ? "post" : "page"}`}
             </Button>
           </div>
         </div>
+        {deletedItemsOpen ? <SiteAdminDeletedItems kind={documentKind} onClose={() => setDeletedItemsOpen(false)} onRestored={openRestoredItem} /> : null}
 
         {renderTaskFilter()}
         {placeholder === "loading" ? (
@@ -3108,8 +3125,9 @@ export function SiteAdminWebConsole({
                         );
                         applySelectedDetail(selected.kind, selected.id, detail, token);
                         await refreshLists();
+                        recordSavedContent();
                         await refreshSummaryOnly();
-                        setNotice("Earlier version restored and saved.");
+                        setNotice("Earlier version restored to drafts. Review publication when ready.");
                       } finally {
                         setBlockingMutation(false);
                       }
@@ -3125,8 +3143,8 @@ export function SiteAdminWebConsole({
                     </summary>
                     <div className={styles.editorDetailsBody}>
                       <p className={styles.editorHint}>
-                        Deleting removes this draft and its public route. Version recovery remains
-                        available only while the backend retains history.
+                        Deleting removes this draft now, and its public page once you publish. To bring
+                        it back, open {titleForKind(selected.kind)} and choose Deleted {selected.kind}.
                       </p>
                       <div className={styles.panelActions}>
                         <Button
@@ -3440,7 +3458,9 @@ export function SiteAdminWebConsole({
               recordSavedContent();
               void (async () => {
                 await refreshSummaryOnly();
-                setNotice(`Announcement draft ${action === "delete" ? "deleted" : "saved"}. Review publication when ready.`);
+                setNotice(action === "restore"
+                  ? "Earlier announcements restored. Review publication when ready."
+                  : `Announcement draft ${action === "delete" ? "deleted" : "saved"}. Review publication when ready.`);
               })();
             }}
           />

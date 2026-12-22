@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { StatusNotice } from "@/components/ui/status-notice";
 import { SiteAdminActionDialog } from "./site-admin-action-dialog";
 import { SiteAdminPublicationChanges } from "./site-admin-publication-changes";
-import { describeVersionRestore } from "./site-admin-version-model";
+import { describeVersionRestore, formatVersionTime } from "./site-admin-version-model";
 import styles from "./site-admin-dashboard.module.css";
 
 type VersionEntry = {
@@ -54,17 +54,8 @@ async function versionRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return unwrap<T>(raw);
 }
 
-function formatVersionTime(value: string | null): string {
-  if (!value) return "Unknown time";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
-}
+const FIRST_VERSIONS = 12;
+const OLDER_VERSIONS = 50;
 
 export function SiteAdminVersionHistory({
   path,
@@ -81,8 +72,7 @@ export function SiteAdminVersionHistory({
   beforeRestore?: () => Promise<boolean>;
   onRestoringChange?: (saving: boolean) => void;
 }) {
-  const [history, setHistory] = useState<VersionEntry[]>([]);
-  const [historyPath, setHistoryPath] = useState("");
+  const [loaded, setLoaded] = useState({ path: "", limit: 0, history: [] as VersionEntry[] });
   const [compare, setCompare] = useState<{ entry: VersionEntry; content: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,7 +82,10 @@ export function SiteAdminVersionHistory({
   useLayoutEffect(() => { latest.current = { path, currentVersion, onRestored }; });
   const request = useRef<AbortController | null>(null);
 
-  const loadHistory = useCallback(async () => {
+  const history = loaded.path === path ? loaded.history : [];
+  const mayHaveOlder = history.length > 0 && history.length === loaded.limit;
+
+  const loadHistory = useCallback(async (limit = FIRST_VERSIONS) => {
     if (!path) return;
     setLoading(true);
     setBusy(false);
@@ -101,12 +94,11 @@ export function SiteAdminVersionHistory({
     request.current?.abort(); request.current = controller;
     try {
       const payload = await versionRequest<VersionPayload>(
-        `/api/site-admin/versions?path=${encodeURIComponent(path)}&limit=12`,
+        `/api/site-admin/versions?path=${encodeURIComponent(path)}&limit=${limit}`,
         { signal: controller.signal },
       );
       if (controller.signal.aborted) return;
-      setHistory(payload.history || []);
-      setHistoryPath(path);
+      setLoaded({ path, limit, history: payload.history || [] });
     } catch (err) {
       if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : String(err));
@@ -185,7 +177,7 @@ export function SiteAdminVersionHistory({
         <p className={styles.editorHint}>No earlier versions yet.</p>
       ) : null}
       <div className={styles.versionList}>
-        {(historyPath === path ? history : []).map((entry) => (
+        {history.map((entry) => (
           <div key={`${entry.commitSha}-${entry.committedAt || "unknown"}`} className={styles.versionRow}>
             <div>
               <strong>{formatVersionTime(entry.committedAt)}</strong>
@@ -214,6 +206,16 @@ export function SiteAdminVersionHistory({
           </div>
         ))}
       </div>
+      {mayHaveOlder ? (
+        <Button
+          onClick={() => void loadHistory(history.length + OLDER_VERSIONS)}
+          variant="ghost"
+          size="sm"
+          disabled={busy || loading}
+        >
+          Show older versions
+        </Button>
+      ) : null}
 
       {compare ? (
         <div className={styles.versionCompare}>

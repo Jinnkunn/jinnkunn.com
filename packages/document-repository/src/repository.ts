@@ -44,6 +44,22 @@ export type DocumentRevision = {
   message: string;
 };
 
+/** How many versions one `listHistory` call may return. */
+export function clampHistoryLimit(requested: number): number {
+  return Math.max(1, Math.min(500, Math.floor(requested)));
+}
+
+/** A document that is gone, with the version that was deleted. */
+export type DeletedDocument = {
+  path: string;
+  version: DocumentVersion;
+  /** `null` when the document went before deletions were put on record. */
+  deletedAt: string | null;
+  actor: string;
+  /** The first few thousand characters, enough to read a title from. */
+  opening: string;
+};
+
 export type DocumentListOptions = {
   recursive?: boolean;
 };
@@ -121,6 +137,14 @@ export interface DocumentRepository {
     options?: DocumentWriteOptions,
   ): Promise<DocumentWriteResult>;
   delete(path: string, options?: DocumentWriteOptions): Promise<DocumentWriteResult>;
+  /** `expectedVersion` applies to `path`; nothing may exist at `target`. */
+  move(
+    path: string,
+    target: string,
+    options?: DocumentWriteOptions,
+  ): Promise<DocumentWriteResult>;
   listHistory(path: string, limit?: number): Promise<DocumentRevision[]>;
   readRevision(path: string, version: DocumentVersion): Promise<TextDocument | null>;
+  /** Documents under `prefix` that were deleted, not moved. Latest first. */
+  listDeleted(prefix: string, limit?: number): Promise<DeletedDocument[]>;
 }

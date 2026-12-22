@@ -81,10 +81,11 @@ test("remote document repository maps create, queued update, delete, and conflic
     }),
     DocumentConflictError,
   );
-  await assert.rejects(
+  for (const unsupported of [
     repository.writeText("posts/unsafe.mdx", "unsafe"),
-    DocumentOperationUnsupportedError,
-  );
+    repository.move("posts/hello.mdx", "posts/goodbye.mdx"),
+    repository.listDeleted("posts"),
+  ]) await assert.rejects(unsupported, DocumentOperationUnsupportedError);
 });
 
 test("remote document repository maps the shared versions endpoint", async () => {

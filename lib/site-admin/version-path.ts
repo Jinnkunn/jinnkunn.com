@@ -14,6 +14,7 @@ import { isSiteComponentName } from "./component-registry.ts";
 const STRUCTURED_CONTENT = new Set([
   "content/home.json",
   "content/now.json",
+  "content/filesystem/announcements.json",
 ]);
 
 const MDX_PATH_RE = /^content\/(posts|pages|components)\/(.+)\.mdx$/;

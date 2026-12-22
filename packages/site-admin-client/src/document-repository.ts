@@ -1,4 +1,5 @@
 import {
+  clampHistoryLimit,
   DocumentConflictError,
   DocumentOperationUnsupportedError,
   normalizeDocumentPath,
@@ -273,11 +274,15 @@ export function createSiteAdminDocumentRepository(
       };
     },
 
+    async move() {
+      throw new DocumentOperationUnsupportedError("remote move");
+    },
+
     async listHistory(input, limit = 12) {
       const remote = parseRemotePath(input);
       const query = new URLSearchParams({
         path: `content/${remote.documentPath}`,
-        limit: String(Math.max(1, Math.min(50, Math.floor(limit)))),
+        limit: String(clampHistoryLimit(limit)),
       });
       const response = await request(`/api/site-admin/versions?${query}`, "GET");
       if (!response.ok) throw asRemoteError(response);
@@ -315,6 +320,10 @@ export function createSiteAdminDocumentRepository(
       return sha
         ? { path: remote.documentPath, content, version: sha }
         : null;
+    },
+
+    async listDeleted() {
+      throw new DocumentOperationUnsupportedError("remote listDeleted");
     },
   };
 }
