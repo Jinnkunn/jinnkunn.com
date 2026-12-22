@@ -74,6 +74,10 @@ Weekly backup of production ([production-backup.md](./production-backup.md)):
 - `RELEASE_RUNNER_CF_ACCESS_CLIENT_ID`
 - `RELEASE_RUNNER_CF_ACCESS_CLIENT_SECRET`
 
+Production alone also has `ALERT_EMAIL_TO`, the address that gets the alert emails. Set
+it as described in [Alert Emails](./owner-alerts.md#switch-it-on), not with
+`wrangler secret put`.
+
 ## Other machine-local state
 
 | State | Rebuild |
