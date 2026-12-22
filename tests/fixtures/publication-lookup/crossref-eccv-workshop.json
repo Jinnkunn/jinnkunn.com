@@ -1,0 +1,40 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.1007/978-3-031-25069-9_42",
+    "type": "book-chapter",
+    "title": ["Movie Lens: Discovering and Characterizing Editing Patterns in the Analysis of Short Movie Sequences"],
+    "author": [
+      { "given": "Bartolomeo", "family": "Vacchetti", "sequence": "first" },
+      { "given": "Tania", "family": "Cerquitelli", "sequence": "additional" }
+    ],
+    "container-title": [
+      "Lecture Notes in Computer Science",
+      "Computer Vision – ECCV 2022 Workshops"
+    ],
+    "assertion": [
+      { "value": "ECCV", "name": "conference_acronym", "label": "Conference Acronym" },
+      { "value": "European Conference on Computer Vision", "name": "conference_name", "label": "Conference Name" },
+      { "value": "Tel Aviv", "name": "conference_city", "label": "Conference City" },
+      { "value": "Israel", "name": "conference_country", "label": "Conference Country" },
+      { "value": "2022", "name": "conference_year", "label": "Conference Year" },
+      { "value": "23 October 2022", "name": "conference_start_date", "label": "Conference Start Date" },
+      { "value": "27 October 2022", "name": "conference_end_date", "label": "Conference End Date" },
+      { "value": "17", "name": "conference_number", "label": "Conference Number" },
+      { "value": "eccv2022", "name": "conference_id", "label": "Conference ID" },
+      { "value": "https://eccv2022.ecva.net/", "name": "conference_url", "label": "Conference URL" },
+      { "value": "CMT", "name": "conference_management_system", "label": "Conference Management System" }
+    ],
+    "page": "660-675",
+    "published-print": {
+      "date-parts": [[2023]]
+    },
+    "issued": {
+      "date-parts": [[2023]]
+    },
+    "resource": {
+      "primary": { "URL": "https://link.springer.com/10.1007/978-3-031-25069-9_42" }
+    }
+  }
+}

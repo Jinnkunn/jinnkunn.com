@@ -1,0 +1,43 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.1007/978-3-031-78122-3_7",
+    "type": "book-chapter",
+    "title": ["CAB-KWS : Contrastive Augmentation: An Unsupervised Learning Approach for Keyword Spotting in Speech Technology"],
+    "author": [
+      { "given": "Weinan", "family": "Dai", "sequence": "first" },
+      { "given": "Yifeng", "family": "Jiang", "sequence": "additional" },
+      { "given": "Yuanjing", "family": "Liu", "sequence": "additional" },
+      { "given": "Jinkun", "family": "Chen", "sequence": "additional" },
+      { "given": "Xin", "family": "Sun", "sequence": "additional" },
+      { "given": "Jinglei", "family": "Tao", "sequence": "additional" }
+    ],
+    "container-title": [
+      "Lecture Notes in Computer Science",
+      "Pattern Recognition"
+    ],
+    "assertion": [
+      { "value": "ICPR", "name": "conference_acronym", "label": "Conference Acronym" },
+      { "value": "International Conference on Pattern Recognition", "name": "conference_name", "label": "Conference Name" },
+      { "value": "Kolkata", "name": "conference_city", "label": "Conference City" },
+      { "value": "India", "name": "conference_country", "label": "Conference Country" },
+      { "value": "2024", "name": "conference_year", "label": "Conference Year" },
+      { "value": "1 December 2024", "name": "conference_start_date", "label": "Conference Start Date" },
+      { "value": "5 December 2024", "name": "conference_end_date", "label": "Conference End Date" },
+      { "value": "27", "name": "conference_number", "label": "Conference Number" },
+      { "value": "icpr2024", "name": "conference_id", "label": "Conference ID" },
+      { "value": "https://icpr2024.org/", "name": "conference_url", "label": "Conference URL" }
+    ],
+    "page": "98-112",
+    "published-print": {
+      "date-parts": [[2025]]
+    },
+    "issued": {
+      "date-parts": [[2024, 12, 5]]
+    },
+    "resource": {
+      "primary": { "URL": "https://link.springer.com/10.1007/978-3-031-78122-3_7" }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.1145/3442188.3445922",
+    "type": "proceedings-article",
+    "title": ["On the Dangers of Stochastic Parrots"],
+    "subtitle": ["Can Language Models Be Too Big? 🦜"],
+    "author": [
+      { "given": "Emily M.", "family": "Bender", "sequence": "first" },
+      { "given": "Timnit", "family": "Gebru", "sequence": "additional" },
+      { "given": "Angelina", "family": "McMillan-Major", "sequence": "additional" },
+      { "given": "Shmargaret", "family": "Shmitchell", "sequence": "additional" }
+    ],
+    "container-title": ["Proceedings of the 2021 ACM Conference on Fairness, Accountability, and Transparency"],
+    "event": { "name": "FAccT '21: 2021 ACM Conference on Fairness, Accountability, and Transparency", "location": "Virtual Event Canada" },
+    "page": "610-623",
+    "published-print": {
+      "date-parts": [[2021, 3, 3]]
+    },
+    "issued": {
+      "date-parts": [[2021, 3]]
+    },
+    "resource": {
+      "primary": { "URL": "https://dl.acm.org/doi/10.1145/3442188.3445922" }
+    }
+  }
+}

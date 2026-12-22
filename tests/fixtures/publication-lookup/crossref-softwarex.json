@@ -1,0 +1,34 @@
+{
+  "status": "ok",
+  "message-type": "work",
+  "message": {
+    "DOI": "10.1016/j.softx.2024.101952",
+    "type": "journal-article",
+    "title": ["Maritime tracking data analysis and integration with AISdb"],
+    "author": [
+      { "given": "Gabriel", "family": "Spadon", "sequence": "first" },
+      { "given": "Jay", "family": "Kumar", "sequence": "additional" },
+      { "given": "Jinkun", "family": "Chen", "sequence": "additional" },
+      { "given": "Matthew", "family": "Smith", "sequence": "additional" },
+      { "given": "Casey", "family": "Hilliard", "sequence": "additional" },
+      { "given": "Sarah", "family": "Vela", "sequence": "additional" },
+      { "given": "Romina", "family": "Gehrmann", "sequence": "additional" },
+      { "given": "Claudio", "family": "DiBacco", "sequence": "additional" },
+      { "given": "Stan", "family": "Matwin", "sequence": "additional" },
+      { "given": "Ronald", "family": "Pelot", "sequence": "additional" }
+    ],
+    "container-title": ["SoftwareX"],
+    "volume": "28",
+    "page": "101952",
+    "article-number": "101952",
+    "published-print": {
+      "date-parts": [[2024, 12]]
+    },
+    "issued": {
+      "date-parts": [[2024, 12]]
+    },
+    "resource": {
+      "primary": { "URL": "https://linkinghub.elsevier.com/retrieve/pii/S2352711024003224" }
+    }
+  }
+}

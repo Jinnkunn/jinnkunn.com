@@ -20,7 +20,7 @@ export type BodyLimitExceeded = { ok: false; reason: "body-too-large" };
 export type BodyLimitOk = { ok: true };
 
 export function checkDeclaredContentLength(
-  req: Request,
+  req: Request | Response,
   maxBytes: number,
 ): BodyLimitOk | BodyLimitExceeded {
   const declared = Number(req.headers.get("content-length") ?? "");
@@ -55,7 +55,7 @@ type BodyStreamLike = {
 /** Consecutive zero-byte reads tolerated before a stream is treated as abusive. */
 const MAX_IDLE_READS = 1024;
 
-function bodyStream(req: Request): BodyStreamLike | null {
+function bodyStream(req: Request | Response): BodyStreamLike | null {
   const body = (req as { body?: unknown }).body;
   if (!body || typeof body !== "object") return null;
   const stream = body as Partial<BodyStreamLike>;
@@ -107,12 +107,13 @@ async function drainWithLimit(
 }
 
 /**
- * Read the request body as text while enforcing a maximum size. Returns
- * the raw text on success, or a tagged failure once either the declared
- * `Content-Length` or the bytes actually received exceed `maxBytes`.
+ * Read the body of a request, or of another service's answer, as text
+ * while enforcing a maximum size. Returns the raw text on success, or a
+ * tagged failure once either the declared `Content-Length` or the bytes
+ * actually received exceed `maxBytes`.
  */
 export async function readTextWithLimit(
-  req: Request,
+  req: Request | Response,
   maxBytes: number,
 ): Promise<
   | { ok: true; body: string }

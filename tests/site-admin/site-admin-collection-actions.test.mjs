@@ -35,12 +35,23 @@ test("Works can cross groups; delete, undo and duplicate preserve entry data", (
 });
 test("News and publication operations stay in their selected collection", () => {
   const { actions, state } = fixture("news", []);
-  actions.addPublicationEntry();
+  const paper = { id: "paper", title: "A new paper", year: "2026", url: "", labels: [] };
+  actions.addPublicationEntry(paper);
   assert.deepEqual(state().history.present.value.items, []);
   actions.addNewsEntry();
   const item = state().history.present.value.items[0];
   actions.updateNewsItem({ ...item, body: "A new item " });
   assert.equal(state().history.present.value.items[0].body, "A new item ");
+});
+
+test("a checked publication goes to the top as it is, and one undo takes it out again", () => {
+  const listed = { id: "listed", title: "Listed", year: "2025", url: "", labels: [] };
+  const paper = { id: "paper", title: "A new paper", year: "2026", url: "", labels: [], authorsRich: [{ name: "A. Lovelace", isSelf: true }] };
+  const { actions, state } = fixture("publications", [listed]);
+  actions.addPublicationEntry(paper);
+  assert.deepEqual(state().history.present.value.items, [paper, listed]);
+  assert.deepEqual(state().expanded, ["paper"]);
+  assert.deepEqual(undoCollectionDraft(state().history).present.value.items, [listed]);
 });
 
 test("Teaching group defaults apply to new courses, without copying course-specific fields", () => {

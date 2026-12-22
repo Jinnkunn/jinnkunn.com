@@ -344,6 +344,45 @@ async function main() {
       assert.equal(rows[0].authorsRich[0].url, "https://example.test/author");
     });
 
+    log("Publications: a pasted identifier fills in a paper, which is saved once it is added");
+    const savesBefore = fixture.writes.length;
+    const addButton = page.getByRole("button", { name: "Add publication", exact: true });
+    const newPaper = page.getByRole("dialog", { name: "Add publication", exact: true });
+    const newField = (name) => newPaper.getByRole("textbox", { name, exact: true });
+    const lookUp = async (pasted, answer) => {
+      await newField("DOI, arXiv link or arXiv ID").fill(pasted);
+      await newField("DOI, arXiv link or arXiv ID").press("Enter");
+      await newPaper.getByRole("status").getByText(answer).waitFor();
+    };
+    await addButton.click();
+    await lookUp("arXiv:2612.0000", /^This is not a complete DOI or arXiv ID\./);
+    await lookUp("https://doi.org/10.5555/unanswered", "Crossref did not answer in time.");
+    await newField("Venue").fill("Typed venue");
+    await lookUp("https://arxiv.org/abs/2612.00001v2", "Filled in from arXiv.");
+    await newPaper.getByText("Kept what you entered. The lookup found: Venue: arXiv preprint", { exact: true }).waitFor();
+    assert.equal(await newField("Title").inputValue(), "Looked-up paper");
+    assert.equal(await newField("Venue").inputValue(), "Typed venue");
+    assert.equal(await newPaper.getByRole("combobox", { name: "Highlighted author", exact: true }).inputValue(), "Chen, Jinkun");
+    await page.screenshot({ path: "/tmp/collections-workflow-new-publication.png", animations: "disabled" });
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    assert.equal(fixture.writes.length, savesBefore, "A paper that is still being checked is not saved");
+    await newPaper.getByRole("button", { name: "Add publication", exact: true }).click();
+    await newPaper.waitFor({ state: "detached" });
+    await saved("publications", (rows) => {
+      assert.equal(rows.length, 2);
+      assert.equal(rows[0].title, "Looked-up paper");
+      assert.equal(rows[0].arxivUrl, "https://arxiv.org/abs/2612.00001");
+      assert.deepEqual(rows[0].venues, [{ type: "Preprint", text: "Typed venue" }]);
+      assert.deepEqual(rows[0].authorsRich, [{ name: "Lovelace, Ada", isSelf: false }, { name: "Chen, Jinkun", isSelf: true }]);
+    });
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
+    await addButton.click();
+    await lookUp("2612.00001", "Already in the list: “Looked-up paper” (2026).");
+    await newPaper.getByRole("button", { name: "Add anyway", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await newPaper.waitFor({ state: "detached" });
+    assert.equal(fixture.entries("publications").length, 2);
+
     log("News: local recovery, validation, save failure and conflict resolution");
     await open("News");
     fixture.failures.set("news", 503);
@@ -516,8 +555,8 @@ async function main() {
     assert.deepEqual(errors, [], "No browser runtime errors");
     log(`Network diagnostics: ${JSON.stringify({ blockedRequests, missingResources })}`);
     assert.deepEqual(missingResources, [], "No local assets or public-page prefetches may be missing");
-    const unexpectedConsole = consoleMessages.filter((message) => !/^Failed to load resource: the server responded with a status of (409|503)\b/.test(message) && !message.startsWith("Failed to load resource: net::ERR_BLOCKED_BY_CLIENT"));
-    assert.deepEqual(unexpectedConsole, [], "Only deliberately injected save/conflict HTTP errors may appear in the console");
+    const unexpectedConsole = consoleMessages.filter((message) => !/^Failed to load resource: the server responded with a status of (409|503|504)\b/.test(message) && !message.startsWith("Failed to load resource: net::ERR_BLOCKED_BY_CLIENT"));
+    assert.deepEqual(unexpectedConsole, [], "Only deliberately injected HTTP errors may appear in the console");
     log(`Console: only injected save/conflict HTTP errors and ${blockedRequests.length} isolated external-resource blocks; no app warnings or errors`);
     log(`PASS: all workflows; ${fixture.writes.length} isolated save attempts, ${fixture.jobs.length} simulated releases; no live mutations`);
   } catch (error) {
