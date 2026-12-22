@@ -164,9 +164,10 @@
   margin-block: var(--ds-prose-divider-gap);
 }
 
-/* Rich blocks own both margins, so adjacent blocks share one collapsed gap. */
+/* Rich blocks own both margins, so adjacent blocks share one collapsed gap.
+ * Charts keep their own, wider ones. */
 .notion-root .mdx-post__body.ds-prose > :where(
-  blockquote:not(.works-intro, .works-note), pre, figure, .mdx-figure, .mdx-callout,
+  blockquote:not(.works-intro, .works-note), pre, figure:not(.mdx-chart), .mdx-figure, .mdx-callout,
   .notion-code, .notion-callout, .notion-bookmark, .notion-file-link,
   .notion-page-link, .notion-video, .mdx-post__table-wrap
 ) {

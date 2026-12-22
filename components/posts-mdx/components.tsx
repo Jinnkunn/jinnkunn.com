@@ -203,26 +203,38 @@ function MdxTable({ children, className, ...props }: HTMLAttributes<HTMLTableEle
   );
 }
 
+/** The chart that one essay shows in place of an image, if any. */
+function imageChart(src: unknown) {
+  switch (typeof src === "string" ? imageFilename(src) : "") {
+    case "bucket_trends_gsm8k300_llama_greedy.png":
+      return <ReasoningDriftBucketChart />;
+    case "early_warning_auc_curve_gsm8k300_llama_greedy.png":
+      return <ReasoningDriftEarlyWarningChart />;
+    case "peak_timing_accuracy_full_vocab_100trace.png":
+      return <ReasoningDriftTimingChart />;
+    case "trace_examples_gsm8k300_llama_greedy.png":
+      return <ReasoningDriftTraceExamples />;
+    case "failure_mode_partition_gsm8k300_llama_greedy.png":
+      return <ReasoningDriftFailureModes />;
+    default:
+      return null;
+  }
+}
+
+function MdxParagraph({ children, ...props }: HTMLAttributes<HTMLParagraphElement>) {
+  // Markdown puts an image on its own line into a <p>. A chart is a <figure>,
+  // which browsers move out of a <p>. React would then find other HTML than it
+  // rendered, report an error and draw the whole page again.
+  const chart = isValidElement<{ src?: unknown }>(children) ? imageChart(children.props.src) : null;
+  return chart ?? <p {...props}>{children}</p>;
+}
+
 function MdxImage({ src, alt, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
+  const chart = imageChart(src);
+  if (chart) return chart;
+
   const source = typeof src === "string" ? src : "";
   const filename = imageFilename(source);
-
-  if (filename === "bucket_trends_gsm8k300_llama_greedy.png") {
-    return <ReasoningDriftBucketChart />;
-  }
-  if (filename === "early_warning_auc_curve_gsm8k300_llama_greedy.png") {
-    return <ReasoningDriftEarlyWarningChart />;
-  }
-  if (filename === "peak_timing_accuracy_full_vocab_100trace.png") {
-    return <ReasoningDriftTimingChart />;
-  }
-  if (filename === "trace_examples_gsm8k300_llama_greedy.png") {
-    return <ReasoningDriftTraceExamples />;
-  }
-  if (filename === "failure_mode_partition_gsm8k300_llama_greedy.png") {
-    return <ReasoningDriftFailureModes />;
-  }
-
   // Intrinsic width/height reserve the right box before the bitmap lands, so
   // the content below stops jumping on load; `max-width: 100%; height: auto`
   // in posts-mdx.css means they only ever act as an aspect ratio, never as a
@@ -252,6 +264,7 @@ export const postMdxComponents: MDXComponents = {
   a: MdxLink,
   blockquote: MdxBlockquote,
   img: MdxImage,
+  p: MdxParagraph,
   pre: MdxPre,
   span: MdxSpan,
   table: MdxTable,

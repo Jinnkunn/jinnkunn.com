@@ -269,7 +269,8 @@ function TraceStrip({
         role="img"
         aria-label={`${label} instability trace`}
       >
-        <title>{label} instability trace</title>
+        {/* One string, because React leaves a <title> with several children empty. */}
+        <title>{`${label} instability trace`}</title>
         <Grid ticks={[0, 2, 4]} min={0} max={4.2} height={132} />
         <path className="mdx-chart__trace-line" d={chartPath(points, 0, 4.2, 132)} />
       </svg>
