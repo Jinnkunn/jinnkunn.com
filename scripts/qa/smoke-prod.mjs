@@ -16,6 +16,16 @@ async function gotoPage(page, url) {
   await gotoWithFallback(page, url);
 }
 
+/** Clicks again if nothing opens: until the scripts of the page have loaded, a click does nothing. */
+async function clickUntilOpen(page, button, target) {
+  const opened = page.locator(target);
+  for (let attempt = 0; attempt < 10 && !(await opened.isVisible()); attempt += 1) {
+    await page.click(button);
+    await opened.waitFor({ state: "visible", timeout: 1_000 }).catch(() => {});
+  }
+  return opened.isVisible();
+}
+
 async function main() {
   const origin = normalizeOrigin(process.env.SMOKE_PROD_ORIGIN || DEFAULT_ORIGIN, DEFAULT_ORIGIN);
   const searchQuery = String(process.env.SMOKE_PROD_QUERY || "reasoning").trim() || "reasoning";
@@ -51,10 +61,7 @@ async function main() {
       try {
         await gotoPage(page, `${origin}/`);
         await page.waitForSelector("#more-trigger", { timeout: 10_000 });
-        await page.waitForTimeout(450);
-        await page.click("#more-trigger");
-        await page.waitForTimeout(240);
-        const visible = await page.isVisible("#more-menu");
+        const visible = await clickUntilOpen(page, "#more-trigger", "#more-menu");
         record("desktop:more-click-dropdown", visible);
         if (!visible) await screenshot(page, "fail-desktop-more-click");
       } catch (e) {
@@ -79,16 +86,10 @@ async function main() {
       try {
         await gotoPage(page, `${origin}/blog`);
         await page.waitForSelector("#search-trigger", { timeout: 10_000 });
-        let opened = false;
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-          await page.click("#search-trigger");
-          await page.waitForTimeout(180);
-          opened = await page.isVisible("#notion-search.open").catch(() => false);
-          if (opened) break;
-        }
-        if (!opened) {
+        if (!(await clickUntilOpen(page, "#search-trigger", "#notion-search.open"))) {
           throw new Error("Search dialog did not open after retries");
         }
+        await page.waitForTimeout(180);
 
         const scopeVisible = await page.isVisible("#notion-search-scope:not(.is-hidden)");
         record("desktop:search-scope-visible", scopeVisible);
@@ -189,12 +190,9 @@ async function main() {
       try {
         await gotoPage(page, `${origin}/`);
         await page.waitForSelector("#mobile-trigger", { timeout: 10_000 });
-        await page.waitForTimeout(350);
-        await page.click("#mobile-trigger");
-        await page.waitForTimeout(300);
-
-        const menuVisible = await page.isVisible("#mobile-menu");
+        const menuVisible = await clickUntilOpen(page, "#mobile-trigger", "#mobile-menu");
         record("mobile:menu-open", menuVisible);
+        await page.waitForTimeout(300);
 
         const style = await page
           .locator("#mobile-menu")
@@ -227,7 +225,7 @@ async function main() {
         try {
           await page.click("#mobile-close", { timeout: 2000 });
         } catch {
-          await page.click("#mobile-backdrop").catch(() => {});
+          await page.click("#mobile-backdrop", { timeout: 2000 }).catch(() => {});
         }
         await page.waitForTimeout(500);
 
