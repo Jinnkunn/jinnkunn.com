@@ -38,7 +38,7 @@ Required (agent refuses to run or deploy without these):
 
 | Key | Purpose | Where to re-issue |
 | --- | --- | --- |
-| `SITE_ADMIN_RELEASE_AGENT_TOKEN` | Authorizes claiming/updating release jobs | Generate (`openssl rand -hex 32`); set the SAME value as a `wrangler secret put` on staging + production workers |
+| `SITE_ADMIN_RELEASE_AGENT_TOKEN` | Authorizes claiming/updating release jobs | Generate (`openssl rand -hex 32`); set the SAME value on the staging and production Workers, see [Worker-side secrets](#worker-side-secrets-staging-and-production) |
 | `CLOUDFLARE_API_TOKEN` | Deploy token: Workers Scripts Edit, D1 Edit, Access Read | Cloudflare dashboard → My Profile → API Tokens |
 | `CLOUDFLARE_ACCOUNT_ID` | Account identifier (not secret) | Cloudflare dashboard account home |
 
@@ -64,7 +64,7 @@ Weekly backup of production ([production-backup.md](./production-backup.md)):
 | `SITE_BACKUP_DIR` | Private folder for the backups, as an absolute path. Without it, `setup-runner.mjs` does not schedule them | Config |
 | `SITE_ADMIN_EMAILS` (or `SITE_ADMIN_GITHUB_USERS`) | An admin of the site. The backup signs in with it to list the media bucket | Config; same value as in `wrangler.toml` |
 
-## Worker-side secrets (`wrangler secret put`, staging AND production)
+## Worker-side secrets (staging AND production)
 
 `verify:release-runner` asserts these exist on both environments:
 
@@ -74,9 +74,19 @@ Weekly backup of production ([production-backup.md](./production-backup.md)):
 - `RELEASE_RUNNER_CF_ACCESS_CLIENT_ID`
 - `RELEASE_RUNNER_CF_ACCESS_CLIENT_SECRET`
 
-Production alone also has `ALERT_EMAIL_TO`, the address that gets the alert emails. Set
-it as described in [Alert Emails](./owner-alerts.md#switch-it-on), not with
-`wrangler secret put`.
+Set one in each environment. The command asks for the value:
+
+```bash
+npx wrangler versions secret put <NAME> --env <staging|production>
+```
+
+This makes a Worker version that is not live yet. A normal release
+([production-promotion.md](./production-promotion.md)) brings it live. **Do not use
+`wrangler secret put` or `wrangler versions deploy`.** Both put a version live that has
+no publication, and all public pages would answer `503`.
+
+Production alone also has `ALERT_EMAIL_TO`, the address that gets the alert emails. See
+[Alert Emails](./owner-alerts.md#switch-it-on).
 
 ## Other machine-local state
 
