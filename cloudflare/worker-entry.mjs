@@ -8,6 +8,7 @@ import {
   pickStaticProtectedRule,
 } from "./static-shell-protection.mjs";
 import { handleMobileSummaryRequest } from "./mobile-summary-direct.mjs";
+import { runOwnerAlerts } from "./owner-alerts.mjs";
 import { CV_PATH, SITE_CONFIG_SOURCE, cvUrlFromSiteConfig } from "../lib/shared/cv-link.ts";
 import { PUBLICATION_BASELINE_PATH } from "../lib/shared/publication-snapshot.mjs";
 import { privatePasswordShellPath, workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
@@ -541,6 +542,11 @@ const worker = {
     // this one exit, which adds whichever baseline headers are missing.
     if (edgeResponse) return withBaselineSecurityHeaders(edgeResponse);
     return renderWithOpenNext(request, env, ctx);
+  },
+
+  // Only production has a schedule, see [env.production.triggers] in wrangler.toml.
+  async scheduled(_controller, env) {
+    await runOwnerAlerts(env);
   },
 };
 

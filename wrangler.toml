@@ -159,6 +159,16 @@ binding = "SITE_WORKER_VERSION"
 enabled = true
 head_sampling_rate = 1
 
+# Every hour the Worker checks the background jobs and emails the owner when one
+# stops. Releases do not apply this schedule; docs/runbooks/owner-alerts.md says how.
+[env.production.triggers]
+crons = ["37 * * * *"]
+
+# The recipient is the Worker secret ALERT_EMAIL_TO. Do not add
+# `destination_address` here: this file is public.
+[[env.production.send_email]]
+name = "ALERT_EMAIL"
+
 [env.production.vars]
 SITE_ADMIN_STORAGE = "db"
 SITE_ADMIN_REPO_BRANCH = "main"
@@ -178,6 +188,9 @@ CF_ACCESS_TEAM_DOMAIN = "jinnkunn.cloudflareaccess.com"
 CF_ACCESS_AUD = "7ea9df639c8025187658f2020e826a5db0dccd56366f209f7b5f02860802d383"
 SITE_ADMIN_EMAILS = "i@jinkunchen.com"
 SITE_ADMIN_SERVICE_TOKENS = "682ef52d971b67212c9a62f87dfdead8.access"
+
+# Sender of the alert emails. Its domain is set up for sending in Cloudflare.
+ALERT_EMAIL_FROM = "alerts@notify.jinkunchen.com"
 
 [[env.production.r2_buckets]]
 binding = "SITE_ASSETS"

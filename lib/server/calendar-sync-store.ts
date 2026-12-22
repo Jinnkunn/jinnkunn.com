@@ -1,5 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
+import { COLLECTOR_LOGIN_SQL, CURRENT_COLLECTOR_SQL } from "./calendar-collector-sql.ts";
 import { createD1Executor, type D1DatabaseLike } from "./d1-executor.ts";
 import {
   legacyCalendarProjection,
@@ -1008,31 +1009,18 @@ export type CalendarCollectorStatus = {
   loginExpiresAt: string | null;
 };
 
-/**
- * The calendar app that feeds the public calendar and its last sync, or null
- * if nothing has synced yet. Docs supersedes the older collectors, so cleaning
- * up one of those must not make a stopped Docs sync look recent.
- */
+/** The calendar app that feeds the public calendar, or null if nothing has synced yet. */
 export async function readCalendarCollectorStatus(
   executor: DbExecutor | null = tryGetD1Executor(),
 ): Promise<CalendarCollectorStatus | null> {
   if (!executor) throw new Error("Calendar sync database is not configured.");
-  const latest = await executor.execute({
-    sql: `SELECT collector_id, MAX(synced_at) AS last_synced_at
-          FROM calendar_sync_state
-          GROUP BY collector_id
-          ORDER BY collector_id LIKE 'electron-macos:%' DESC, last_synced_at DESC
-          LIMIT 1`,
-  });
+  const latest = await executor.execute({ sql: CURRENT_COLLECTOR_SQL });
   const row = latest.rows[0];
   if (!row) return null;
   const collectorId = String(row.collector_id);
   let loginExpiresAt: string | null = null;
   try {
-    const login = await executor.execute({
-      sql: "SELECT login_expires_at FROM calendar_collector_logins WHERE collector_id = ?",
-      args: [collectorId],
-    });
+    const login = await executor.execute({ sql: COLLECTOR_LOGIN_SQL, args: [collectorId] });
     const value = login.rows[0]?.login_expires_at;
     loginExpiresAt = typeof value === "string" ? value : null;
   } catch (err) {
