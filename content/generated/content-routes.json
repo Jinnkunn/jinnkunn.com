@@ -135,6 +135,33 @@
     "lastmod": "2026-05-03T18:11:37.471Z"
   },
   {
+    "routePath": "/publications/addressing-correlated-latent-exogenous-variables",
+    "kind": "paper",
+    "slug": "publications/addressing-correlated-latent-exogenous-variables",
+    "title": "Addressing Correlated Latent Exogenous Variables in Debiased Recommender Systems",
+    "draft": false,
+    "protected": false,
+    "lastmod": null
+  },
+  {
+    "routePath": "/publications/addressing-unintended-bias-in-toxicity-detection",
+    "kind": "paper",
+    "slug": "publications/addressing-unintended-bias-in-toxicity-detection",
+    "title": "Addressing Unintended Bias in Toxicity Detection: An LSTM and Attention-Based Approach",
+    "draft": false,
+    "protected": false,
+    "lastmod": null
+  },
+  {
+    "routePath": "/publications/cab-kws",
+    "kind": "paper",
+    "slug": "publications/cab-kws",
+    "title": "CAB-KWS : Contrastive Augmentation: An Unsupervised Learning Approach for Keyword Spotting in Speech Technology",
+    "draft": false,
+    "protected": false,
+    "lastmod": null
+  },
+  {
     "routePath": "/publications/llm-reasoning-dynamic-instability",
     "kind": "page",
     "slug": "publications/llm-reasoning-dynamic-instability",
@@ -142,6 +169,51 @@
     "draft": false,
     "protected": false,
     "lastmod": "2026-07-02T00:00:00.000Z"
+  },
+  {
+    "routePath": "/publications/long-form-evaluation-of-model-editing",
+    "kind": "paper",
+    "slug": "publications/long-form-evaluation-of-model-editing",
+    "title": "Long-form evaluation of model editing",
+    "draft": false,
+    "protected": false,
+    "lastmod": null
+  },
+  {
+    "routePath": "/publications/maritime-tracking-data-analysis-and-integration",
+    "kind": "paper",
+    "slug": "publications/maritime-tracking-data-analysis-and-integration",
+    "title": "Maritime tracking data analysis and integration with AISDB",
+    "draft": false,
+    "protected": false,
+    "lastmod": null
+  },
+  {
+    "routePath": "/publications/static-sandboxes-are-inadequate",
+    "kind": "paper",
+    "slug": "publications/static-sandboxes-are-inadequate",
+    "title": "Static Sandboxes Are Inadequate: Modeling Societal Complexity Requires Open-Ended Co-Evolution in LLM-Based Multi-Agent Simulations",
+    "draft": false,
+    "protected": false,
+    "lastmod": null
+  },
+  {
+    "routePath": "/publications/transitive-halifax",
+    "kind": "paper",
+    "slug": "publications/transitive-halifax",
+    "title": "Transitive Halifax: An Activity-Based Search Engine for Bus Routes",
+    "draft": false,
+    "protected": false,
+    "lastmod": null
+  },
+  {
+    "routePath": "/publications/unified-minimax-optimization-framework",
+    "kind": "paper",
+    "slug": "publications/unified-minimax-optimization-framework",
+    "title": "Unified Minimax Optimization Framework for Propensity Score Estimation in Debiased Recommendation",
+    "draft": false,
+    "protected": false,
+    "lastmod": null
   },
   {
     "routePath": "/teaching",

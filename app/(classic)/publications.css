@@ -1,4 +1,5 @@
-/* Publications follows the production Notion collection/toggle layout. */
+/* Publications keeps the plain list of the original Notion page. A paper's own
+ * page repeats everything below the title. */
 
 .publication-year {
   display: contents;
@@ -6,31 +7,46 @@
   font-variant-numeric: tabular-nums;
 }
 
-.publication-toggle .notion-toggle__summary {
-  align-items: flex-start;
-}
-
-.publication-toggle {
+.pub-entry {
+  padding: 7px 2px;
   scroll-margin-top: 1rem;
 }
 
-.publication-toggle--static .notion-toggle__summary {
-  cursor: default;
+.pub-entry,
+.pub-details {
+  line-height: 24px;
 }
 
-.publication-toggle .notion-toggle__trigger {
-  flex: 0 0 1.5rem;
+.pub-details {
+  overflow-wrap: anywhere;
 }
 
-.publication-toggle button.notion-toggle__trigger {
-  padding: 0;
-  border: 0;
-  background: transparent;
+/* On the paper's own page, the update date and the text follow. */
+.pub-details ~ :is(.mdx-post__meta, .mdx-post__body) {
+  margin-top: 24px;
+}
+
+.pub-authors {
+  display: block;
+  text-wrap: pretty;
+}
+
+.pub-authors strong {
+  white-space: nowrap;
+}
+
+/* The same quiet underline as the bold links on /bio. */
+.pub-title-link {
   color: inherit;
-  font: inherit;
+  text-decoration: underline 1px var(--ds-border-strong);
+  text-underline-offset: 5px;
 }
 
-.publication-toggle :is(button.notion-toggle__trigger, .pub-permalink, .pub-cite):focus-visible {
+.pub-title-link:hover {
+  text-decoration-color: currentColor;
+}
+
+:is(.pub-title-link, .pub-permalink, .pub-cite):focus-visible {
   outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
   outline-offset: var(--ds-focus-ring-offset);
 }
@@ -50,20 +66,10 @@
   text-decoration: underline;
 }
 
-.publication-toggle .notion-semantic-string {
-  line-height: 24px;
-}
-
-.publication-toggle .notion-toggle__summary > .notion-semantic-string {
-  min-width: 0;
-}
-
 .pub-title-line {
-  display: inline-flex;
+  display: flex;
   align-items: flex-start;
   gap: var(--ds-space-1);
-  max-width: 100%;
-  vertical-align: top;
 }
 
 .pub-title-text {

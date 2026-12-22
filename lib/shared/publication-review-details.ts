@@ -81,7 +81,7 @@ const FIELD_LABELS: Record<string, string> = {
   scope: "Display scope", routes: "Pages", status: "Status", startsAt: "Starts", endsAt: "Ends", collapsible: "Collapsible",
   initialState: "Initial display", current: "Current status", history: "History", order: "Page order",
 };
-const IGNORED_FIELDS = new Set(["entryId", "id", "schemaVersion", "version", "updatedAt"]);
+const IGNORED_FIELDS = new Set(["entryId", "id", "slug", "schemaVersion", "version", "updatedAt"]);
 function readable(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   if (typeof value === "boolean") return value ? "Yes" : "No";

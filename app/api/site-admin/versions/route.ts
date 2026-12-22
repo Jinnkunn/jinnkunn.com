@@ -13,10 +13,12 @@ import {
 import { writeSiteAdminAuditLog } from "@/lib/server/site-admin-audit-log";
 import type { ParseResult } from "@/lib/site-admin/request-types";
 import { normalizeSiteAdminVersionPath } from "@/lib/site-admin/version-path";
+import { keepPublishedAddresses } from "@/lib/publications/saved-source";
 
 export const runtime = "nodejs";
 
 const RATE_LIMIT = { namespace: "site-admin-versions", maxRequests: 40 };
+const PUBLICATIONS_PATH = "content/components/publications.mdx";
 
 type RestoreCommand = {
   path: string;
@@ -88,10 +90,18 @@ export async function POST(req: NextRequest) {
           code: "VERSION_NOT_FOUND",
         });
       }
+      // Papers in an earlier version keep the addresses they have now. A version
+      // too old to be read as a list is restored as it was.
+      const content = path === PUBLICATIONS_PATH
+        ? await keepPublishedAddresses(
+            version.content,
+            async () => (await store.readTextFile(path))?.content ?? null,
+          ).catch(() => version.content)
+        : version.content;
       try {
         const write = await store.writeTextFile({
           relPath: path,
-          content: version.content,
+          content,
           expectedSha: expectedFileSha,
           message: `chore(site-admin): restore ${path} from ${commitSha.slice(0, 7)}`,
         });
@@ -108,7 +118,7 @@ export async function POST(req: NextRequest) {
         });
         return apiPayloadOk({
           path,
-          content: version.content,
+          content,
           restoredFrom: {
             commitSha: version.commitSha,
             fileSha: version.sha,

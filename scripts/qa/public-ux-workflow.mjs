@@ -79,23 +79,32 @@ async function main() {
       await page.locator(".blog-index-description").first().waitFor();
       await screenshot("blog");
       await page.goto(`${origin}/publications`);
-      const resources = page.getByRole("group", { name: "Publication resources", exact: true }).first();
+      const resources = page.getByRole("group", { name: "Publication resources", exact: true })
+        .filter({ has: page.getByRole("link") }).first(); // Some papers have only the BibTeX button.
       await resources.waitFor();
-      const toggle = resources.locator("xpath=ancestor::div[contains(@class, 'notion-toggle')][1]");
-      const before = await toggle.getAttribute("class");
       const popupPromise = context.waitForEvent("page");
       await resources.getByRole("link").first().click();
       const popup = await popupPromise;
       await popup.waitForLoadState();
-      assert.equal(await toggle.getAttribute("class"), before, "Paper links do not expand supplementary metadata");
+      assert.equal(new URL(page.url()).pathname, "/publications", "Paper links leave the list open");
       await popup.close();
+      const paper = page.locator(".pub-entry").first();
+      const authors = await paper.locator(".pub-authors").innerText();
+      assert.ok(await paper.locator(".pub-authors").isVisible(), "Authors are shown without a click");
       await screenshot("publications");
+      const title = paper.locator(".pub-title-link");
+      const titleText = await title.innerText();
+      await title.click();
+      await page.getByRole("heading", { level: 1, name: titleText, exact: true }).waitFor();
+      assert.equal(await page.locator(".pub-authors").innerText(), authors, "The paper's page names the same authors");
+      await screenshot("paper");
+      await page.goto(`${origin}/publications`);
       await page.getByRole("button", { name: "Toggle color theme", exact: true }).click();
       await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
       await screenshot("publications-dark");
       assert.deepEqual(errors, [], "No public browser runtime errors");
       assert.deepEqual(missing, [], "No missing local pages, assets, or portrait");
-      console.log(`[public-ux] PASS ${name}: home image and links, search recovery, blog summaries, direct paper resources, dark theme, no overflow`);
+      console.log(`[public-ux] PASS ${name}: home image and links, search recovery, blog summaries, direct paper resources, paper page, dark theme, no overflow`);
       await context.close();
     }
   } finally {

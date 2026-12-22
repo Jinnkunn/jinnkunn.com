@@ -18,6 +18,8 @@ export type PublicationVenue = {
 
 export type PublicationStructuredEntry = PublicationStructuredItem & {
   entryId?: string;
+  /** Address of the paper's page, stored only when the title gives another one. */
+  slug?: string;
   authors?: string[];
   authorsRich?: PublicationAuthor[];
   externalUrls?: string[];
@@ -132,7 +134,7 @@ export function parsePublicationEntryData(raw: string | undefined): PublicationS
     const text = (value: unknown) => typeof value === "string";
     const rows = (value: unknown, predicate: (item: unknown) => boolean) => value === undefined || (Array.isArray(value) && value.every(predicate));
     if (!record(entry) || typeof entry.title !== "string" || typeof entry.year !== "string" ||
-      !["url", "doiUrl", "arxivUrl", "venue", "entryId"].every((key) => entry[key] === undefined || text(entry[key])) ||
+      !["url", "doiUrl", "arxivUrl", "venue", "entryId", "slug"].every((key) => entry[key] === undefined || text(entry[key])) ||
       !["labels", "authors", "externalUrls", "highlights"].every((key) => rows(entry[key], text)) ||
       !rows(entry.authorsRich, (author) => record(author) && text(author.name) && typeof author.isSelf === "boolean") ||
       !rows(entry.venues, (venue) => record(venue) && text(venue.type) && text(venue.text) && (venue.url === undefined || text(venue.url)))) return null;

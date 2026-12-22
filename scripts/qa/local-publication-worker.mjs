@@ -58,8 +58,13 @@ function fixture(announcement, text, {
     policy.rules.push(...rules);
   }
   const baseline = publicationSnapshot(sources);
-  const index = [{ id: "fixture", routePath: "/news", title: text, kind: "page" }];
-  const assetPath = `/_next/static/${text.toLowerCase().replace(/[^a-z]+/g, "-")}.js`;
+  const name = text.toLowerCase().replace(/[^a-z]+/g, "-");
+  const paperRoute = `/publications/${name}`;
+  const index = [
+    { id: "fixture", routePath: "/news", title: text, kind: "page" },
+    { id: "papers", routePath: "/publications", title: "Publications", kind: "page", publications: [{ title: text, route: paperRoute }] },
+  ];
+  const assetPath = `/_next/static/${name}.js`;
   const assets = [
     ["/__static/index.html", `<h1>${text}</h1><script src="${assetPath}"></script>`, "text/html"],
     ["/__static/news.html", `<h1>${text}</h1>`, "text/html"],
@@ -76,7 +81,7 @@ function fixture(announcement, text, {
     ["/__static/content-overlay-status.json", JSON.stringify({ ok: true, env, workerCodeSha: code.sha, fileCount: assets.length,
       snapshotSha: "b".repeat(40), publicationSnapshotSha: baseline.sha, bundledBuild }), "application/json"],
   ].map(([asset_path, body, content_type]) => ({ asset_path, body, content_type, updated_at: Date.now(), content_sha: createHash("sha1").update(body).digest("hex") }));
-  return { rows, baseline, assetPath, rssTitle: text, status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
+  return { rows, baseline, assetPath, paperRoute, rssTitle: text, status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
 }
 
 async function waitUntil(time) {
@@ -222,6 +227,11 @@ async function main() {
         assert.ok(body.includes(`<title>${expected.rssTitle}</title>`), path);
         assert.ok(!body.includes(unpublishedHeadline), path);
       }
+      const sitemap = await request("/sitemap-publications.xml");
+      assert.equal(sitemap.status, 200);
+      assert.equal(sitemap.headers.get("x-publication-snapshot"), expected.baseline.sha);
+      assert.deepEqual([...(await sitemap.text()).matchAll(/<loc>([^<]+)</g)].map(([, url]) => new URL(url).pathname),
+        ["/publications", expected.paperRoute], "The sitemap has the papers of the active publication only.");
     }
     assert.equal((await (await request("/api/site-announcement")).json()).announcement, null);
     await assertLive(old);
@@ -422,7 +432,7 @@ async function main() {
     assert.equal(storedPdf.httpMetadata.contentType, PDF_MIME_TYPE);
     assert.ok(pdf.equals(Buffer.from(await storedPdf.arrayBuffer())), "The stored PDF differs from the uploaded one.");
     assert.equal((await uploadPdf(Buffer.concat([pdf, Buffer.of(0)]))).status, 413);
-    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, SEO profiles, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
+    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, paper sitemap, SEO profiles, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });

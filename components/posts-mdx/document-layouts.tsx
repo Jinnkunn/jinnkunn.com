@@ -53,14 +53,17 @@ export function PostArticle({ entry, headings, children, prev = null, next = nul
   </ClassicPageShell>;
 }
 
-export function PageArticle({ entry, trail, children }: { entry: PageEntry; trail: DocumentBreadcrumb[]; children: ReactNode }) {
+export function PageArticle({ entry, trail, lead, children }: {
+  entry: Pick<PageEntry, "title" | "updatedIso">; trail: DocumentBreadcrumb[]; lead?: ReactNode; children?: ReactNode;
+}) {
   return <ClassicPageShell title={entry.title || "Untitled Page"} className="super-content page__mdx-page parent-page__mdx-page" beforeHeader={<Breadcrumbs trail={trail} />}>
+    {lead}
     {entry.updatedIso ? <div className="notion-page__properties mdx-post__meta ds-property-strip" aria-label="Page metadata">
       <div className="notion-page__property mdx-post__meta-item ds-property-strip__item"><div className="notion-property notion-property__date notion-semantic-string ds-property-strip__property">
         <span className="notion-property__date-icon" aria-hidden="true" /><span className="date">Updated <time dateTime={entry.updatedIso}>{formatLongDate(entry.updatedIso)}</time></span>
       </div></div>
     </div> : null}
-    <div className="mdx-post__body ds-prose">{children}</div>
+    {children ? <div className="mdx-post__body ds-prose">{children}</div> : null}
   </ClassicPageShell>;
 }
 

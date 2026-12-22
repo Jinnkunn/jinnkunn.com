@@ -1,6 +1,8 @@
+import { Fragment } from "react";
+
 import { Badge } from "@/components/ui/badge";
-import type { PublicationAuthor } from "@/lib/seo/publications-items";
-import { publicationAuthors } from "@/lib/shared/publication-citation";
+import type { PublicationAuthor, PublicationStructuredEntry } from "@/lib/seo/publications-items";
+import { publicationAuthors, publicationCitation } from "@/lib/shared/publication-citation";
 import { publicationAnchorId, type IdentifiedPublication } from "@/lib/shared/publication-identity";
 
 import { publicationListMetadata } from "./labels";
@@ -25,97 +27,96 @@ function groupsByYear(entries: IdentifiedPublication[]) {
   );
 }
 
-function AuthorsLine({ authors }: { authors: PublicationAuthor[] }) {
+/** Up to this many authors are always shown in full. */
+const LONG_AUTHOR_LIST = 12;
+const FIRST_AUTHORS = 8;
+
+/** `moreHref` leads to the full list. Without it, or without a marked owner,
+ * nobody is left out: a shortened list must still name the site's owner. */
+function AuthorsLine({ authors, moreHref }: { authors: PublicationAuthor[]; moreHref?: string }) {
   if (authors.length === 0) return null;
+  const shorten = moreHref && authors.length > LONG_AUTHOR_LIST && authors.some(({ isSelf }) => isSelf);
+  const shown = authors
+    .map((author, position) => ({ ...author, position }))
+    .filter(({ isSelf, position }) => !shorten || isSelf || position < FIRST_AUTHORS);
   return (
-    <>
-      {authors.map((author, index) => (
-        <span
-          key={`${author.name}-${index}`}
-          className={
-            author.isSelf
-              ? "highlighted-color color-default"
-              : "highlighted-color color-gray"
-          }
-        >
-          {author.isSelf ? (
-            <span className="highlighted-background bg-default">
-              <strong>
-                <u>{author.name}</u>
-              </strong>
-            </span>
-          ) : (
-            author.name
-          )}
-          {index < authors.length - 1 ? ", " : ""}
-        </span>
+    <span className="pub-authors highlighted-color color-gray">
+      {shown.map(({ name, isSelf, position }, index) => (
+        <Fragment key={position}>
+          {index > 0 && (position > shown[index - 1].position + 1 ? ", … " : ", ")}
+          {isSelf ? <strong className="highlighted-color color-default"><u>{name}</u></strong> : name}
+        </Fragment>
       ))}
-    </>
+      {shown.length < authors.length && (
+        <>, <a className="notion-link link" href={moreHref}>and {authors.length - shown.length} more</a></>
+      )}
+    </span>
   );
 }
 
-export function PublicationRow({ entry }: { entry: IdentifiedPublication }) {
-  const authors = publicationAuthors(entry);
+/** What is known about a paper besides its title. The list has the year in its
+ * headings, so only the paper's own page shows it here. */
+export function PublicationDetails({ entry, showYear, moreHref }: {
+  entry: PublicationStructuredEntry;
+  showYear?: boolean;
+  moreHref?: string;
+}) {
   const { typeLabels, venueLines } = publicationListMetadata(entry);
   const highlights = entry.highlights ?? [];
-  const hasMetadata = typeLabels.length > 0 || highlights.length > 0;
-  const title = entry.title || "Untitled publication";
-  const anchor = publicationAnchorId(entry.entryId);
-  const authorsId = `${anchor}-authors`;
-  const hasAuthors = authors.length > 0;
+  const year = showYear && publicationCitation(entry).year;
+  const hasMetadata = typeLabels.length > 0 || highlights.length > 0 || Boolean(year);
 
   return (
-    <div id={anchor} tabIndex={-1} className={hasAuthors ? "notion-toggle closed publication-toggle" : "publication-toggle publication-toggle--static"}>
-      <div className="notion-toggle__summary">
-        {hasAuthors ? (
-          <button type="button" className="notion-toggle__trigger" aria-expanded="false"
-            aria-controls={authorsId} aria-label={`Authors of ${title}`}>
-            <span className="notion-toggle__trigger_icon" aria-hidden="true"><span>‣</span></span>
-          </button>
-        ) : <span className="notion-toggle__trigger" aria-hidden="true" />}
-        <span className="notion-semantic-string">
-          <span className="pub-title-line">
-            <strong className="pub-title-text">{title}</strong>{" "}
-            <a className="pub-permalink" href={`#${anchor}`} aria-label={`Link to ${title}`} title="Link to this publication">#</a>
-          </span>
-          {hasMetadata && (
-            <span className="pub-meta-line ds-meta-row">
-              {typeLabels.map((label) => (
-                <Badge key={label} className="pub-type-tag" variant="outline" size="sm">
-                  {label}
-                </Badge>
+    <div className="pub-details notion-semantic-string">
+      <AuthorsLine authors={publicationAuthors(entry)} moreHref={moreHref} />
+      {hasMetadata && (
+        <span className="pub-meta-line ds-meta-row">
+          {typeLabels.map((label) => (
+            <Badge key={label} className="pub-type-tag" variant="outline" size="sm">
+              {label}
+            </Badge>
+          ))}
+          {year && <time className="highlighted-color color-gray" dateTime={year}>{year}</time>}
+          {highlights.length > 0 && (
+            <span className="pub-highlight-list ds-meta-list">
+              {highlights.map((highlight) => (
+                <PublicationHighlightBadge key={highlight} highlight={highlight} />
               ))}
-              {highlights.length > 0 && (
-                <span className="pub-highlight-list ds-meta-list">
-                  {highlights.map((highlight) => (
-                    <PublicationHighlightBadge key={highlight} highlight={highlight} />
-                  ))}
-                </span>
-              )}
             </span>
           )}
-          {venueLines.map((text) => (
-            <span key={text} className="pub-venue-line highlighted-color color-gray">
-              {text}
-            </span>
-          ))}
-          <PublicationResourceLinks entry={entry} />
         </span>
-      </div>
-      {hasAuthors && (
-        <div className="notion-toggle__content" id={authorsId} hidden aria-hidden="true">
-          <blockquote className="notion-quote">
-            <span className="notion-semantic-string">
-              <AuthorsLine authors={authors} />
-            </span>
-          </blockquote>
-        </div>
       )}
+      {venueLines.map((text) => (
+        <span key={text} className="pub-venue-line highlighted-color color-gray">
+          {text}
+        </span>
+      ))}
+      <PublicationResourceLinks entry={entry} />
     </div>
   );
 }
 
-export function PublicationList({ entries }: { entries: IdentifiedPublication[] }) {
+/** `href` is the paper's own page, if it has one. */
+export function PublicationRow({ entry, href }: { entry: IdentifiedPublication; href?: string }) {
+  const title = entry.title || "Untitled publication";
+  const anchor = publicationAnchorId(entry.entryId);
+
+  return (
+    <div id={anchor} tabIndex={-1} className="pub-entry">
+      <div className="pub-title-line notion-semantic-string">
+        <strong className="pub-title-text">{href ? <a className="pub-title-link" href={href}>{title}</a> : title}</strong>{" "}
+        <a className="pub-permalink" href={`#${anchor}`} aria-label={`Link to ${title}`} title="Link to this publication">#</a>
+      </div>
+      <PublicationDetails entry={entry} moreHref={href} />
+    </div>
+  );
+}
+
+export function PublicationList({ entries, routes }: {
+  entries: IdentifiedPublication[];
+  /** Where each paper's page is, by entry ID. */
+  routes?: ReadonlyMap<string, string>;
+}) {
   const groups = groupsByYear(entries);
 
   return (
@@ -125,7 +126,7 @@ export function PublicationList({ entries }: { entries: IdentifiedPublication[] 
           <span className="notion-heading__anchor" />
           <h2 className="notion-heading notion-semantic-string">{year}</h2>
           {items.map((entry) => (
-            <PublicationRow key={entry.entryId} entry={entry} />
+            <PublicationRow key={entry.entryId} entry={entry} href={routes?.get(entry.entryId)} />
           ))}
         </section>
       ))}
