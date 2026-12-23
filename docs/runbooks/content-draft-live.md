@@ -54,7 +54,7 @@ This path should not create git commits and should not dirty the repository. It 
 
 ## Validation and QA
 
-Incomplete titles, dates and bodies can be saved as drafts without replacement text or an invented date. Malformed frontmatter and unsafe image references remain save errors. Publication checks the exact candidate: a scoped candidate combines Live with the selected edit, so an unrelated incomplete draft does not block it. The API and runner repeat the check and refuse stale reviews.
+Incomplete titles, dates and bodies can be saved as drafts without replacement text or an invented date. Malformed frontmatter and unsafe image references remain save errors. Publication checks the exact candidate: a scoped candidate combines Live with the selected edit, so an unrelated incomplete draft does not block it. The API and runner repeat the check and refuse stale reviews. Formulas that KaTeX cannot read never block it: the review lists them under **Worth checking**, and those in hidden drafts with the other draft warnings.
 
 Page preview shares the public article/page presenters, including metadata, breadcrumbs, headings and neighbouring posts. It reads reusable blocks from the published snapshot, replacing only the explicitly previewed collection. MDX previews accept literal data, not executable JavaScript. Unsupported content is labeled approximate.
 

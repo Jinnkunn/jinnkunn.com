@@ -40,7 +40,8 @@ export function SiteAdminPublicationReviewDialog({ review, loading, error, busy,
   const waiting = loading || (canReadScope && !result);
   const activeError = error || result?.error;
   const blockers = active?.validation?.blockers || [];
-  const warnings = active?.validation?.warnings || [];
+  const warnings = active?.validation?.warnings.filter((issue) => !issue.hidden) || [];
+  const draftWarnings = active?.validation?.warnings.filter((issue) => issue.hidden) || [];
   return <SiteAdminActionDialog title="Review publication" onClose={onClose} wide busy={busy}>
     <p className={styles.cardText}>Target: <strong>{target}</strong></p>
     <div className={styles.publicationScope}>
@@ -64,7 +65,14 @@ export function SiteAdminPublicationReviewDialog({ review, loading, error, busy,
         <button type="button" onClick={() => onIssue(issue)}>{issue.path} · {issue.field}: {issue.message}</button>
       </li>)}</ul>
     </section> : null}
-    {warnings.length ? <details><summary>{warnings.length} hidden draft {warnings.length === 1 ? "warning" : "warnings"}</summary><ul>{warnings.map((issue, index) => <li key={index}>{issue.path} · {issue.message}</li>)}</ul></details> : null}
+    {warnings.length ? <section aria-label="Publication warnings">
+      <h3 className={styles.reviewHeading}>Worth checking</h3>
+      <p className={styles.cardText}>You can publish without fixing these.</p>
+      <ul className={styles.reviewIssueList}>{warnings.map((issue, index) => <li key={index}>
+        <button type="button" onClick={() => onIssue(issue)}>{issue.path} · {issue.message}</button>
+      </li>)}</ul>
+    </section> : null}
+    {draftWarnings.length ? <details><summary>{draftWarnings.length} hidden draft {draftWarnings.length === 1 ? "warning" : "warnings"}</summary><ul>{draftWarnings.map((issue, index) => <li key={index}>{issue.path} · {issue.message}</li>)}</ul></details> : null}
     {!needsSelection ? <>
       <h3 className={styles.reviewHeading}>{scoped ? "Selected changes" : "Saved changes across the site"}</h3>
       <SiteAdminPublicationChanges changes={waiting ? [] : active?.changes || []} />

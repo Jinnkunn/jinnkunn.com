@@ -176,7 +176,8 @@ operation with its own confirmation; see
 3. Click **Review publication** in the editor, or **Publish live** on the
    **Publish** tab. Check the **Target** line, choose one update or **All saved
    changes**, and read the listed changes. Fix anything under **Needs attention
-   before publishing**.
+   before publishing**. **Worth checking** lists formulas that visitors would
+   see as red source code. They do not stop you from publishing.
 4. Click **Publish selection** or **Publish all changes**. This queues a job for
    the Mac mini runner, which checks the reviewed content again, builds it
    against the active Worker's code, and verifies the public site. It does not

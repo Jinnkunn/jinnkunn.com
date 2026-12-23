@@ -30,6 +30,7 @@ test("draft safety rejects malformed YAML, typed objects and dangerous image ref
 test("hidden incomplete drafts warn while public incomplete drafts block publication", () => {
   const hidden = publicationValidation({ "posts/test.mdx": incomplete });
   assert.equal(hidden.blockers.length, 0); assert.deepEqual(hidden.warnings.map((issue) => issue.field), ["title", "date", "body"]);
+  assert.ok(hidden.warnings.every((issue) => issue.hidden), "the review lists them apart from warnings about public content");
   const visible = { "posts/test.mdx": incomplete.replace("draft: true", "draft: false") };
   assert.deepEqual(publicationValidation(visible).blockers.map((issue) => issue.field), ["title", "date", "body"]);
   assert.throws(() => assertPublicationReady({ sources: visible }), /PUBLICATION_VALIDATION_FAILED/);
@@ -39,7 +40,8 @@ test("announcements preserve blank titles during draft saves but cannot publish 
   const draft = normalizeAnnouncement({ id: "draft", title: "", status: "draft", bodyMdx: "" });
   assert.equal(draft.title, "");
   const sources = (status) => ({ "filesystem/announcements.json": JSON.stringify({ version: 1, items: [{ ...draft, status }] }) });
-  assert.equal(publicationValidation(sources("draft")).blockers.length, 0);
+  const { blockers, warnings } = publicationValidation(sources("draft"));
+  assert.equal(blockers.length, 0); assert.deepEqual(warnings.map(({ field, hidden }) => [field, hidden]), [["title", true]]);
   assert.ok(publicationValidation(sources("published")).blockers.length >= 2);
 });
 test("write QA is read-only by default and refuses production, credentials and foreign hosts", () => {

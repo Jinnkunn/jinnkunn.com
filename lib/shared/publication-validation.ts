@@ -1,7 +1,9 @@
 import { announcementProblems, normalizeAnnouncement } from "./announcements.ts";
 import { contentInventory, type ContentProblem, type ContentInventoryItem } from "./content-inventory.ts";
+import { formulaProblems } from "./formula-problems.ts";
 
-export type PublicationProblem = ContentProblem & { path: string };
+/** `hidden` tells that the problem is in a draft, which visitors do not see. */
+export type PublicationProblem = ContentProblem & { path: string; hidden?: boolean };
 export type PublicationValidation = { blockers: PublicationProblem[]; warnings: PublicationProblem[] };
 
 export function publicationValidation(sources: Record<string, string>, inventory: ContentInventoryItem[] = contentInventory(sources)): PublicationValidation {
@@ -10,10 +12,13 @@ export function publicationValidation(sources: Record<string, string>, inventory
   for (const item of inventory) {
     for (const issue of item.issues) {
       const target = item.hidden && !["source", "cover", "ogImage"].includes(issue.field) ? warnings : blockers;
-      target.push({ path: item.path, ...issue });
+      target.push({ path: item.path, hidden: item.hidden, ...issue });
     }
   }
+  const drafts = new Set(inventory.filter((item) => item.hidden).map((item) => item.path));
   for (const [path, source] of Object.entries(sources)) {
+    // Never a blocker: an old formula must not hold back other updates.
+    warnings.push(...formulaProblems(path, source).map((issue) => ({ path, hidden: drafts.has(path), ...issue })));
     if (!path.endsWith(".json")) continue;
     try {
       const value = JSON.parse(source);
@@ -27,7 +32,7 @@ export function publicationValidation(sources: Record<string, string>, inventory
           const item = normalizeAnnouncement(raw);
           if (!item) throw new Error("Invalid announcement entry.");
           for (const issue of announcementProblems({ ...item, title: typeof raw.title === "string" ? raw.title : "" })) {
-            (item.status === "published" ? blockers : warnings).push({ path, entryId: item.id, ...issue });
+            (item.status === "published" ? blockers : warnings).push({ path, entryId: item.id, hidden: item.status !== "published", ...issue });
           }
         }
       }
