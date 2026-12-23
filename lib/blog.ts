@@ -44,7 +44,7 @@ export async function getBlogIndex(): Promise<BlogPostIndexItem[]> {
   return items;
 }
 
-export function getReasoningDriftSeries(entries: BlogPostIndexItem[]) {
+function getReasoningDriftSeries(entries: BlogPostIndexItem[]) {
   const rules = getProtectedRoutes();
   return reasoningDriftReadingOrder(entries.filter(({ href }) => !findProtectedMatch(href, rules)));
 }

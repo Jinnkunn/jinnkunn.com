@@ -8,7 +8,7 @@ import { renderPostMarkdown } from "@/components/classic/markdown";
 interface TeachingEntryProps {
   /** Stable editor identity. It is intentionally not rendered. */
   entryId?: string;
-  /** Term label (e.g. "Fall 2024") — bold-underlined heading. */
+  /** Term label (e.g. "Fall 2024"), in bold. */
   term?: string;
   period?: string;
   role?: string;
@@ -63,7 +63,7 @@ export async function TeachingEntry({
 
   const summary = (
     <>
-      {showTerm && term ? <><strong><u>{term}</u></strong><br /></> : null}
+      {showTerm && term ? <><strong>{term}</strong><br /></> : null}
       {period ? <><span className="highlighted-color color-gray">{period}</span><br /></> : null}
       <strong>{role}</strong>
       <span className="highlighted-color color-gray"> for </span>

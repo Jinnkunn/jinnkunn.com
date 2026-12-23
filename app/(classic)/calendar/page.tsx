@@ -41,6 +41,10 @@ export default function CalendarPage() {
     <ClassicPageShell
       title="Calendar"
       className="super-content page__calendar parent-page__calendar"
+      breadcrumbs={[
+        { href: "/", label: "Home" },
+        { href: "/calendar", label: "Calendar" },
+      ]}
     >
       <PublicCalendarClient initialData={data} />
     </ClassicPageShell>

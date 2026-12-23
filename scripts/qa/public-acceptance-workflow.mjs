@@ -231,7 +231,7 @@ async function main() {
       const paperAuthors = page.locator(".pub-authors");
       assert.match(await paperAuthors.innerText(), /G\. Spadon/);
       assert.match(await paperAuthors.innerText(), /J\. Chen/);
-      assert.equal(await page.locator(".pub-meta-line time").innerText(), "2024");
+      assert.equal(await page.locator(".pub-venue-line time").innerText(), "2024", "The paper's own page names the year");
       assert.equal(new URL(await page.locator('link[rel="canonical"]').getAttribute("href")).pathname, href);
       const cite = page.getByRole("button", { name: `Copy BibTeX for ${paperTitle}`, exact: true });
       await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copiedText = text; }; });
@@ -252,22 +252,20 @@ async function main() {
       assert.match(await authors.innerText(), /G\. Spadon/);
       assert.equal(await authors.getByRole("link").count(), 0);
       assert.equal(await page.locator(".pub-entry").getByRole("button", { expanded: false }).count(), 0, "Nothing in the list has to be opened");
-      assert.deepEqual(await row.locator(".pub-type-tag").allTextContents(), ["Journal"]);
+      assert.deepEqual(await row.locator(".pub-venue-line").allTextContents(), ["SoftwareX, vol 28, 101952. Elsevier"]);
       assert.deepEqual(await row.getByRole("group", { name: "Publication resources" }).getByRole("link").allTextContents(), ["DOI", "arXiv"]);
       await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copiedText = text; }; });
       await row.getByRole("button", { name: `Copy BibTeX for ${paperTitle}`, exact: true }).click();
       await row.getByText("BibTeX copied to clipboard", { exact: true }).waitFor({ state: "attached" });
       assert.match(await page.evaluate(() => window.copiedText), /^@article\{spadon2024maritime,\n[\s\S]*doi = \{10\.1016\/j\.softx\.2024\.101952\}[\s\S]*\n\}$/);
       assert.equal(await row.evaluate((element) => {
-        const badges = element.querySelector(".pub-meta-line")?.getBoundingClientRect();
-        const venue = element.querySelector(".pub-venue-line")?.getBoundingClientRect();
-        return Boolean(badges && venue && badges.top >= venue.bottom - 1);
-      }), true, "Labels do not share the venue's line");
+        const lines = [".pub-title-line", ".pub-authors", ".pub-venue-line", ".pub-resource-links"];
+        return new Set(lines.map((line) => Math.round(element.querySelector(line).getBoundingClientRect().left))).size;
+      }), 1, "Every line of a paper starts in the same column");
       const preprint = page.locator(".pub-entry").filter({
         has: page.locator(".pub-title-text").filter({ hasText: /^Static Sandboxes/ }),
       });
-      assert.deepEqual(await preprint.locator(".pub-type-tag").allTextContents(), ["Preprint"]);
-      assert.equal(await preprint.locator(".pub-venue-line").count(), 0, "A repository is not repeated as a venue for a link-only preprint");
+      assert.deepEqual(await preprint.locator(".pub-venue-line").allTextContents(), ["Preprint"], "A repository is not repeated as a venue for a link-only preprint");
       const preprintLinks = preprint.getByRole("group", { name: "Publication resources" }).getByRole("link");
       assert.deepEqual(await preprintLinks.allTextContents(), ["arXiv"]);
       assert.equal(await preprintLinks.first().getAttribute("href"), "https://arxiv.org/abs/2510.13982");
@@ -280,8 +278,10 @@ async function main() {
       await page.keyboard.press("Escape");
       await page.locator("#notion-search.open").waitFor({ state: "hidden" });
       const cab = page.locator(".pub-entry").filter({ has: page.locator('.pub-title-link[href="/publications/cab-kws"]') });
-      assert.deepEqual(await cab.locator(".pub-type-tag").allTextContents(), ["Conference", "Journal"]);
-      assert.match((await cab.locator(".pub-venue-line").allTextContents())[1], /Lecture Notes in Computer Science/);
+      const venues = await cab.locator(".pub-venue-line").allTextContents();
+      assert.equal(venues.length, 2);
+      assert.match(venues[0], /International Conference on Pattern Recognition/);
+      assert.match(venues[1], /Lecture Notes in Computer Science/);
       const cabTitle = cab.locator(".pub-title-link");
       const underline = () => cabTitle.evaluate((link) => getComputedStyle(link).textDecorationColor);
       assert.equal(await underline(), "rgba(0, 0, 0, 0)", "A list of underlined titles is hard to read");
@@ -369,12 +369,13 @@ async function main() {
       }
       await page.goto(`${origin}/blog`);
       const series = page.getByRole("navigation", { name: "Reasoning Drift", exact: true });
-      assert.deepEqual(await series.getByRole("link").allTextContents(), ["Recognizing reasoning drift", "Measuring drift at the token level", "Testing context order"]);
+      assert.equal(await series.count(), 0, "The list of posts has no reading order of its own");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-      await series.screenshot({ path: `/tmp/public-acceptance-blog-series-${viewport.width}.png`, animations: "disabled" });
-      await series.getByRole("link", { name: "Recognizing reasoning drift", exact: true }).click();
+      await page.getByRole("link", { name: "When AI Reasoning Starts to Drift", exact: true }).click();
       await page.waitForURL("**/blog/when-ai-reasoning-starts-to-drift");
+      assert.deepEqual(await series.getByRole("listitem").allInnerTexts(), ["Recognizing reasoning drift", "Measuring drift at the token level", "Testing context order"]);
       assert.equal(await series.locator('[aria-current="page"]').innerText(), "Recognizing reasoning drift");
+      await series.screenshot({ path: `/tmp/public-acceptance-blog-series-${viewport.width}.png`, animations: "disabled" });
       await checkCalendarInViewport(viewport);
       await page.goto(origin);
     }

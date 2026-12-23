@@ -43,7 +43,7 @@ import { WorksBlock } from "./works-block";
 import { WorksEntry } from "./works-entry";
 
 function joinClassNames(...classNames: (string | undefined)[]): string {
-  return classNames.filter(Boolean).join(" ");
+  return [...new Set(classNames.join(" ").split(/\s+/).filter(Boolean))].join(" ");
 }
 
 function hasLinkContent(children: AnchorHTMLAttributes<HTMLAnchorElement>["children"]): boolean {

@@ -115,6 +115,7 @@ test("paper list: shows the authors without a click and links every title to the
   const [authors] = byClass(rows[0], "pub-authors");
   assert.deepEqual(texts(byTag(authors, "strong")), ["J. Chen"], "the owner's name stands out");
   assert.deepEqual(rows.flatMap((row) => byTag(row, "button")).filter(isVisible), [], "nothing has to be opened");
+  assert.deepEqual(rows.flatMap((row) => byTag(row, "details")), [], "a paper without an abstract has a bullet, not a triangle");
 });
 
 test("paper list: a long author list is shortened but always names the owner", async (t) => {
@@ -147,7 +148,7 @@ test("paper page: made from the entry, with nothing to write", async (t) => {
   const page = await visit("/publications/revguard");
   assert.deepEqual(texts(byTag(page, "h1")), [REVGUARD.title]);
   assert.deepEqual(texts(byClass(page, "notion-breadcrumb__title")), ["Home", "Publications", REVGUARD.title]);
-  assert.deepEqual(lines(page), ["X. Yu, J. Chen", "Findings of Testing", "Conference2026arXivBibTeX"]);
+  assert.deepEqual(lines(page), ["X. Yu, J. Chen", "Findings of Testing · 2026", "arXivBibTeX"]);
   const [cite] = byClass(page, "pub-cite");
   assert.match(attribute(cite, "data-bibtex"), /^@inproceedings\{yu2026revguard,/);
 
@@ -160,7 +161,7 @@ test("paper page: made from the entry, with nothing to write", async (t) => {
   assert.ok(data.some((node) => node["@type"] === "ScholarlyArticle" && node.name === REVGUARD.title));
 });
 
-test("paper page: shows the abstract with its formulas and links, and the list does not", async (t) => {
+test("paper page: shows the abstract with its formulas and links, and the list keeps it folded away", async (t) => {
   const abstract = "It costs $5 and <b>saves</b> $O(n^2)$ steps,\nabout $\\sim$2, for $10-$20.\n\n \nCode: https://code.test/revguard.";
   useContent(t, [{ ...REVGUARD, abstract, slidesUrl: "https://files.test/revguard.pdf" }]);
   const page = await visit("/publications/revguard");
@@ -172,7 +173,7 @@ test("paper page: shows the abstract with its formulas and links, and the list d
   assert.deepEqual(texts(byTag(first, "annotation")), ["O(n^2)", "\\sim"], "formulas are typeset, prices are not");
   assert.equal(text(second), "Code: https://code.test/revguard.");
   assert.deepEqual(byTag(second, "a").map((link) => attribute(link, "href")), ["https://code.test/revguard"]);
-  assert.equal(lines(page).at(-1), "Conference2026arXivSlidesBibTeX");
+  assert.equal(lines(page).at(-1), "arXivSlidesBibTeX");
 
   const [data] = byTag(page, "script").map((script) => JSON.parse(text(script)));
   const article = data.find((node) => node["@type"] === "ScholarlyArticle");
@@ -184,9 +185,12 @@ test("paper page: shows the abstract with its formulas and links, and the list d
     "search results show the abstract",
   );
 
-  const list = await visit("/publications");
-  assert.equal(lines(list).at(-1), "ConferencearXivSlidesBibTeX");
-  assert.doesNotMatch(text(byTag(list, "article")[0]), /Abstract|It costs/);
+  const [row] = byClass(await visit("/publications"), "pub-entry");
+  assert.equal(lines(row).at(-1), "arXivSlidesBibTeX");
+  const [fold] = byTag(row, "details");
+  assert.equal(attribute(fold, "open"), undefined);
+  assert.equal(attribute(byTag(fold, "summary")[0], "aria-label"), `Abstract of ${REVGUARD.title}`);
+  assert.deepEqual(byTag(fold, "p").map(text), [first, second].map(text), "the text from the paper's page");
 });
 
 test("paper page: a long abstract is cut after a word for search results", async (t) => {

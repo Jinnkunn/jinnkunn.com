@@ -1,23 +1,5 @@
 /* Classic runtime polish and small interaction refinements. */
 
-/* Touch feedback: Notion list rows have hover on desktop; add :active for mobile. */
-.super-root .notion-collection-list__item {
-  border-radius: var(--ds-radius-sm);
-  transition:
-    background-color var(--ds-duration-fast) var(--ds-ease-standard),
-    transform var(--ds-duration-fast) var(--ds-ease-standard);
-}
-
-.notion-collection-list__item:active {
-  background-color: var(--color-ui-hover-bg);
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .super-root .notion-collection-list__item:hover {
-    transform: translateX(1px);
-  }
-}
-
 /* Footer: a quiet close to the public surface, with the same tactile hover
  * language as the navbar rather than the raw Super defaults. */
 .super-root .super-footer {
@@ -118,12 +100,10 @@
     transition: none !important;
   }
 
-  .super-root .notion-collection-list__item,
   .super-root .super-footer__icons a {
     transition: none !important;
   }
 
-  .super-root .notion-collection-list__item:hover,
   .super-root .super-footer__icons a:hover {
     transform: none;
   }

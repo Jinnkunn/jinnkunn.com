@@ -954,10 +954,11 @@ html.theme-light {
 }
 
 /* Super custom CSS parity: "ink rise" highlight on Notion content links. */
-a.notion-link.link {
+:is(a, button).notion-link.link {
   position: relative;
   z-index: 0;
   color: inherit;
+  font-weight: var(--ds-weight-strong, 600);
   opacity: 0.7;
   /* Icon links set `--link-icon-space` so the icon lives in padding, not under the highlight. */
   --link-icon-space: 0px;
@@ -1005,12 +1006,12 @@ html.theme-light .notion-semantic-string .link {
 }
 
   @media (prefers-reduced-motion: reduce) {
-  a.notion-link.link {
+  :is(a, button).notion-link.link {
     transition: none;
   }
 }
 
-a.notion-link.link:hover {
+:is(a, button).notion-link.link:hover {
   opacity: 1;
   background-size:
     calc(100% - var(--link-icon-space)) 1.35em,

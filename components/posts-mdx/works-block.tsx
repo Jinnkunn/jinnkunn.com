@@ -15,10 +15,6 @@ interface WorksBlockProps {
   limit?: number;
 }
 
-function NotionSpacer() {
-  return <div className="notion-text" aria-hidden="true" />;
-}
-
 /** Embeddable view over content/components/works.mdx — the dedicated
  * component file edited via the admin Components → Works panel. The
  * /works public route renders intro / note blockquotes from
@@ -75,14 +71,11 @@ export async function WorksBlock({ limit }: WorksBlockProps): Promise<ReactEleme
 
   return (
     <>
-      {/* Section headings are h2: these sit under the page's own h1 title, so
-        * emitting h1 here gave /works three top-level headings. Their 30px
-        * display size is preserved by `.works-block__heading` in works.css —
-        * see the comment there for the exact values being matched. */}
+      {/* Section headings are h2: these sit under the page's own h1 title. */}
       {recentNodes.length > 0 && (
         <Fragment>
           <span className="notion-heading__anchor" />
-          <h2 className="notion-heading notion-semantic-string works-block__heading">
+          <h2 className="notion-heading notion-semantic-string">
             Recent Works
           </h2>
           {recentNodes}
@@ -90,9 +83,8 @@ export async function WorksBlock({ limit }: WorksBlockProps): Promise<ReactEleme
       )}
       {passedNodes.length > 0 && (
         <Fragment>
-          {recentNodes.length > 0 && <NotionSpacer />}
           <span className="notion-heading__anchor" />
-          <h2 className="notion-heading notion-semantic-string works-block__heading">
+          <h2 className="notion-heading notion-semantic-string">
             Past Works
           </h2>
           {passedNodes}

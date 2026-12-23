@@ -83,7 +83,8 @@ Rules:
 | --- | --- | --- |
 | Classic content page | `/bio`, `/connect`, long-tail Notion pages | Classic shell, raw Notion renderer, route CSS only for compatibility fixes. |
 | Home layout | `/` | Classic home CSS + content schema. Do not substitute generic hero components. |
-| List pages | `/news`, `/works`, `/publications`, `/blog` | Existing classic list markup until a migration is explicitly approved. |
+| List pages | `/publications`, `/works`, `/teaching`, `/blog` | The entry pattern in `docs/design-system.md` ("Lists of entries"), in the existing classic list markup. |
+| Dated notes | `/news` | A small gray date above each note, in the existing classic markup. |
 | Admin dashboard | `/site-admin` | `SectionHeader`, `StatusNotice`, `Card`, `Button`, `TextLink`. |
 | Admin config/routes | `/site-admin/config`, `/site-admin/routes` | `Field`, `Badge`, `Button`, `ListRow`, `Toolbar`. |
 | Empty/error/loading states | Web + Tauri | `EmptyState`, `StatusNotice`, `LoadingState`. |

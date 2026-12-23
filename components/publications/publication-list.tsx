@@ -1,12 +1,13 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
-import { Badge } from "@/components/ui/badge";
+import { abstractParagraphs } from "@/lib/publications/abstract";
 import type { PublicationAuthor, PublicationStructuredEntry } from "@/lib/seo/publications-items";
 import { publicationAuthors, publicationCitation } from "@/lib/shared/publication-citation";
 import { publicationAnchorId, type IdentifiedPublication } from "@/lib/shared/publication-identity";
 
-import { publicationListMetadata } from "./labels";
-import { PublicationHighlightBadge } from "./publication-highlight-badge";
+import { AbstractText } from "./abstract-text";
+import { isFormalType, publicationListMetadata } from "./labels";
+import { PublicationHighlight } from "./publication-highlight";
 import { PublicationResourceLinks } from "./publication-resource-links";
 
 function orderYearKey(year: string): number {
@@ -54,6 +55,32 @@ function AuthorsLine({ authors, moreHref }: { authors: PublicationAuthor[]; more
   );
 }
 
+/** Where a paper appeared. A venue's name says what kind it is, so "Conference" and
+ * the like only stand in for a missing name. */
+function VenueLines({ entry, showYear }: { entry: PublicationStructuredEntry; showYear?: boolean }) {
+  const { typeLabels, venueLines } = publicationListMetadata(entry);
+  const [venue = "", ...otherVenues] = venueLines;
+  const year = showYear && !/\b(?:19|20)\d\d\b/.test(venue) && publicationCitation(entry).year;
+  const facts = [
+    venue,
+    ...typeLabels.filter((label) => !venue || !isFormalType(label)),
+    year && <time dateTime={year}>{year}</time>,
+    ...(entry.highlights ?? []).filter((text) => text.trim()).map((text) => <PublicationHighlight key={text} highlight={text} />),
+  ].filter(Boolean);
+  return (
+    <>
+      {facts.length > 0 && (
+        <span className="pub-venue-line highlighted-color color-gray">
+          {facts.map((fact, index) => <Fragment key={index}>{index > 0 && " · "}{fact}</Fragment>)}
+        </span>
+      )}
+      {otherVenues.map((text) => (
+        <span key={text} className="pub-venue-line highlighted-color color-gray">{text}</span>
+      ))}
+    </>
+  );
+}
+
 /** What is known about a paper besides its title. The list has the year in its
  * headings, so only the paper's own page shows it here. */
 export function PublicationDetails({ entry, showYear, moreHref }: {
@@ -61,55 +88,40 @@ export function PublicationDetails({ entry, showYear, moreHref }: {
   showYear?: boolean;
   moreHref?: string;
 }) {
-  const { typeLabels, venueLines } = publicationListMetadata(entry);
-  const highlights = entry.highlights ?? [];
-  const year = showYear && publicationCitation(entry).year;
-  const hasMetadata = typeLabels.length > 0 || highlights.length > 0 || Boolean(year);
-
   return (
     <div className="pub-details notion-semantic-string">
       <AuthorsLine authors={publicationAuthors(entry)} moreHref={moreHref} />
-      {venueLines.map((text) => (
-        <span key={text} className="pub-venue-line highlighted-color color-gray">
-          {text}
-        </span>
-      ))}
-      <div className="pub-foot">
-        {hasMetadata && (
-          <span className="pub-meta-line ds-meta-row">
-            {typeLabels.map((label) => (
-              <Badge key={label} className="pub-type-tag" variant="outline" size="sm">
-                {label}
-              </Badge>
-            ))}
-            {year && <time className="highlighted-color color-gray" dateTime={year}>{year}</time>}
-            {highlights.length > 0 && (
-              <span className="pub-highlight-list ds-meta-list">
-                {highlights.map((highlight) => (
-                  <PublicationHighlightBadge key={highlight} highlight={highlight} />
-                ))}
-              </span>
-            )}
-          </span>
-        )}
-        <PublicationResourceLinks entry={entry} />
-      </div>
+      <VenueLines entry={entry} showYear={showYear} />
+      <PublicationResourceLinks entry={entry} />
     </div>
   );
 }
 
-/** `href` is the paper's own page, if it has one. */
+/** One paper in a `PublicationRows` list. `href` is the paper's own page, if it has one. */
 export function PublicationRow({ entry, href }: { entry: IdentifiedPublication; href?: string }) {
   const title = entry.title || "Untitled publication";
+  const abstract = abstractParagraphs(entry.abstract);
 
   return (
-    <div id={publicationAnchorId(entry.entryId)} tabIndex={-1} className="pub-entry">
+    <li id={publicationAnchorId(entry.entryId)} tabIndex={-1} className="notion-list-item pub-entry">
       <div className="pub-title-line notion-semantic-string">
         <strong className="pub-title-text">{href ? <a className="pub-title-link" href={href}>{title}</a> : title}</strong>
       </div>
       <PublicationDetails entry={entry} moreHref={href} />
-    </div>
+      {abstract.length > 0 && (
+        <details>
+          <summary aria-label={`Abstract of ${title}`}>
+            <span className="notion-toggle__trigger_icon" aria-hidden="true"><span>‣</span></span>
+          </summary>
+          <div className="pub-abstract"><AbstractText paragraphs={abstract} /></div>
+        </details>
+      )}
+    </li>
   );
+}
+
+export function PublicationRows({ children }: { children: ReactNode }) {
+  return <ul className="notion-bulleted-list pub-entries">{children}</ul>;
 }
 
 export function PublicationList({ entries, routes }: {
@@ -125,9 +137,11 @@ export function PublicationList({ entries, routes }: {
         <section key={year} className="publication-year">
           <span className="notion-heading__anchor" />
           <h2 className="notion-heading notion-semantic-string">{year}</h2>
-          {items.map((entry) => (
-            <PublicationRow key={entry.entryId} entry={entry} href={routes?.get(entry.entryId)} />
-          ))}
+          <PublicationRows>
+            {items.map((entry) => (
+              <PublicationRow key={entry.entryId} entry={entry} href={routes?.get(entry.entryId)} />
+            ))}
+          </PublicationRows>
         </section>
       ))}
     </>

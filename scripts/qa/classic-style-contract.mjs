@@ -143,6 +143,17 @@ const NOTION_BLOCK_SPACING_PROBES = [
   },
 ];
 
+/** The rules that all pages but the home page share; docs/design-system.md explains them. */
+const TITLE_GAP = 20;
+const TEXT_COLUMN = 28;
+const HEADING_SIZES = { H2: "24px", H3: "20px" };
+const ENTRY_LISTS = {
+  "/publications": { row: ".pub-entry", text: ".pub-title-text" },
+  "/works": { row: ".works-toggle", text: "strong" },
+  "/blog": { row: ".blog-index > li", text: ".blog-index-title" },
+  "/teaching": { row: ".teaching-item", text: "strong" },
+};
+
 function assert(condition, message, details = {}) {
   if (condition) return;
   const payload = details && typeof details === "object" ? details : {};
@@ -297,6 +308,59 @@ async function readRouteContract(page, pageClass) {
     };
   }, pageClass);
   return { ...contract, paragraphGaps: await readDocumentParagraphGaps(page) };
+}
+
+async function readLayout(page, list) {
+  return await page.evaluate((entries) => {
+    const root = document.querySelector(".notion-root");
+    const visible = (element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return width > 1 && height > 1 && !element.closest(".sr-only");
+    };
+    /** The first line of an element, with the space its line height adds above the letters. */
+    const firstLine = (element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { left, top, height } = range.getClientRects()[0];
+      return { left, top: top - (Number.parseFloat(getComputedStyle(element).lineHeight) - height) / 2 };
+    };
+    const hasOwnText = (element) =>
+      [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim());
+    const everything = [...root.querySelectorAll("*")].filter(visible);
+    const text = everything.find(hasOwnText);
+    // A framed date counts from its frame. A picture may stand beside the first line.
+    const starts = [text.closest(".mdx-post__meta")?.getBoundingClientRect().top ?? firstLine(text).top];
+    const picture = everything.find((element) => element.matches("img"));
+    if (picture) starts.push(picture.getBoundingClientRect().top);
+    const column = root.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(root).paddingLeft);
+    return {
+      titleGap: Math.min(...starts) - document.querySelector(".notion-header__title").getBoundingClientRect().bottom,
+      headings: everything
+        .filter((element) => element.matches("h2, h3") && !element.closest(".bio-page"))
+        .map((element) => ({
+          tag: element.tagName, text: element.textContent.trim(),
+          fontSize: getComputedStyle(element).fontSize, fontWeight: getComputedStyle(element).fontWeight,
+        })),
+      entryStarts: entries
+        ? [...root.querySelectorAll(entries.row)].map((row) => firstLine(row.querySelector(entries.text)).left - column)
+        : [],
+    };
+  }, list ?? null);
+}
+
+function assertLayout(route, layout) {
+  if (route.kind === "home") return;
+  assertBetween(layout.titleGap, TITLE_GAP - 2, TITLE_GAP + 2,
+    `${route.path} text does not start ${TITLE_GAP}px below the title`);
+  for (const heading of layout.headings) {
+    assert(heading.fontSize === HEADING_SIZES[heading.tag] && heading.fontWeight === "600",
+      `${route.path} has a heading of its own size or weight`, heading);
+  }
+  assert(!ENTRY_LISTS[route.path] || layout.entryStarts.length > 0, `${route.path} lost its list`);
+  for (const start of layout.entryStarts) {
+    assertBetween(start, TEXT_COLUMN - 1, TEXT_COLUMN + 1,
+      `${route.path} has an entry that does not start in the text column`);
+  }
 }
 
 async function readHomeContract(page) {
@@ -685,6 +749,7 @@ async function runContracts(baseURL, options = {}) {
 
         const contract = await readRouteContract(desktopPage, route.pageClass);
         assertClassicRoute(route, contract);
+        assertLayout(route, await readLayout(desktopPage, ENTRY_LISTS[route.path]));
         if (route.kind === "home") assertHomeDesktop(await readHomeContract(desktopPage));
 
         for (const item of CLASSIC_LINK_ICON_CONTRACT.filter(
@@ -719,6 +784,7 @@ async function runContracts(baseURL, options = {}) {
         await mobilePage.waitForTimeout(200);
         const contract = await readRouteContract(mobilePage, route.pageClass);
         assertMobileRoute(route, contract);
+        assertLayout(route, await readLayout(mobilePage, ENTRY_LISTS[route.path]));
         if (route.kind === "home") assertMobileHome(await readMobileHomeContract(mobilePage));
       } catch (error) {
         await saveFailureArtifact(mobilePage, `mobile-${route.path}`);

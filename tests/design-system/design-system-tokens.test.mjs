@@ -159,10 +159,6 @@ test("design-system-tokens: Tauri workspace exposes shared semantic aliases", ()
 
 test("design-system-tokens: public web exposes metadata and control primitives", () => {
   const requiredSelectors = [
-    ".ds-meta-row",
-    ".ds-meta-list",
-    ".ds-status-marker",
-    ".ds-status-marker__dot",
     ".ds-property-strip",
     ".ds-property-strip__property",
     ".ds-control-toolbar",

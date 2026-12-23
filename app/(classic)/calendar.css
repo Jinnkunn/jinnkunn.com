@@ -5,10 +5,10 @@
 .public-calendar__freshness {
   border-inline-start: 2px solid var(--ds-text-secondary);
   color: var(--ds-text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--ds-text-md);
   line-height: 1.5;
-  margin: 1rem 0;
-  padding-inline-start: 0.75rem;
+  margin: 0 0 var(--ds-space-5);
+  padding-inline-start: var(--ds-space-3);
 }
 
 .public-calendar {
@@ -16,7 +16,6 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
-  margin-top: 8px;
   --ds-control-toolbar-columns: minmax(0, 1fr) minmax(180px, 212px) auto;
   --ds-control-toolbar-areas:
     "nav timezone subscribe"
@@ -265,71 +264,10 @@
   outline-offset: var(--ds-focus-ring-offset);
 }
 
-/* Per-event detail page — `/calendar/[id]`. Layout mirrors the
- * blog-post page (single column, breadcrumb on top) so cross-route
- * navigation feels consistent. */
-.public-calendar-event {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 8px 0 32px;
-}
-
-.public-calendar-event__breadcrumb {
-  margin: 0 0 4px;
-  font-size: 13px;
-}
-
-.public-calendar-event__breadcrumb a {
-  color: var(--ds-text-secondary);
-  text-decoration: none;
-}
-
-.public-calendar-event__breadcrumb a:hover {
-  color: var(--ds-text-primary);
-  text-decoration: underline;
-}
-
-.public-calendar-event__title {
-  margin: 0;
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: var(--ds-text-primary);
-}
-
-.public-calendar-event__range {
-  margin: 0;
-  color: var(--ds-text-secondary);
-  font-size: 15px;
-}
-
-.public-calendar-event__calendar {
-  margin: 0;
+/* Per-event detail page — `/calendar/[id]`. It is an ordinary text page. */
+.mdx-post__body .public-calendar-event__note {
   color: var(--ds-text-muted);
-  font-size: 13px;
-}
-
-.public-calendar-event__body p {
-  margin: 0 0 8px;
-  color: var(--ds-text-primary);
-  font-size: 15px;
-  line-height: 1.55;
-}
-
-.public-calendar-event__description {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid color-mix(in srgb, var(--ds-text-primary) 8%, transparent);
-}
-
-.public-calendar-event__hint {
-  margin: 0;
-  color: var(--ds-text-muted);
-  font-size: 13px;
-  font-style: italic;
+  font-size: var(--ds-text-md);
 }
 
 .public-calendar__event-permalink {
@@ -359,8 +297,8 @@
 
 .public-calendar__range-title {
   color: var(--ds-text-primary);
-  font-size: 18px;
-  font-weight: 750;
+  font-size: var(--ds-text-xl);
+  font-weight: var(--ds-weight-strong);
   line-height: 1.2;
 }
 
@@ -459,7 +397,7 @@
 .public-calendar__detail-kicker {
   color: var(--ds-text-muted);
   font-size: 11px;
-  font-weight: 750;
+  font-weight: var(--ds-weight-strong);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -513,7 +451,7 @@
 .public-calendar__detail-meta dt {
   color: var(--ds-text-muted);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--ds-weight-strong);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -536,7 +474,7 @@
 .public-calendar__detail-actions a {
   color: var(--ds-text-primary);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: var(--ds-weight-strong);
   text-decoration: none;
 }
 
@@ -579,7 +517,7 @@
   margin: 0;
   color: var(--ds-text-secondary);
   font-size: 16px;
-  font-weight: 650;
+  font-weight: var(--ds-weight-strong);
   letter-spacing: 0;
   line-height: 1.35;
 }
@@ -674,7 +612,7 @@
 .public-calendar__event-title {
   color: var(--ds-text-primary);
   font-size: 19px;
-  font-weight: 700;
+  font-weight: var(--ds-weight-strong);
   line-height: 1.3;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -714,7 +652,7 @@
 }
 
 .public-calendar__event-link a {
-  font-weight: 700;
+  font-weight: var(--ds-weight-strong);
 }
 
 .public-calendar__month,
@@ -735,7 +673,7 @@
   padding: 9px 8px;
   color: var(--ds-text-secondary);
   font-size: 11px;
-  font-weight: 750;
+  font-weight: var(--ds-weight-strong);
   letter-spacing: 0.04em;
   text-align: center;
   text-transform: uppercase;
@@ -811,7 +749,7 @@
   margin-left: auto;
   color: var(--ds-text-secondary);
   font-size: 12px;
-  font-weight: 750;
+  font-weight: var(--ds-weight-strong);
   line-height: 1;
 }
 
@@ -849,7 +787,7 @@ html[data-theme="dark"] .public-calendar__date-number[data-today="true"] {
   box-shadow: inset 3px 0 0 var(--calendar-color);
   color: var(--ds-text-primary);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: var(--ds-weight-strong);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -919,7 +857,7 @@ html[data-theme="dark"] .public-calendar__date-number[data-today="true"] {
   margin-bottom: 8px;
   color: var(--ds-text-secondary);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: var(--ds-weight-strong);
 }
 
 .public-calendar__week-events,
@@ -937,7 +875,7 @@ html[data-theme="dark"] .public-calendar__date-number[data-today="true"] {
 .public-calendar__empty-day {
   margin: 0;
   color: var(--ds-text-secondary);
-  font-size: 17px;
+  font-size: var(--ds-text-base);
 }
 
 @media (max-width: 720px) {

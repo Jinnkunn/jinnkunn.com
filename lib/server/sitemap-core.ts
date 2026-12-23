@@ -97,10 +97,10 @@ function isPublicSitemapRoute(routePath: string): boolean {
 
 function displayTitleFromRoute(routePath: string): string {
   if (routePath === "/") return "Home";
-  if (routePath === "/sitemap") return "Sitemap";
   const seg = routePath.split("/").filter(Boolean).at(-1) || "";
   const decoded = decodeURIComponent(seg);
-  return decoded.replace(/[-_]+/g, " ").trim() || decoded || "Untitled";
+  const name = decoded.replace(/[-_]+/g, " ").trim() || decoded || "Untitled";
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function parseGeneratedContentRoutes(raw: unknown): {

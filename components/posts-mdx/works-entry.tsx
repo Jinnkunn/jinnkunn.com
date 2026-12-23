@@ -12,7 +12,7 @@ interface WorksEntryProps {
    * `passed` in the archive. Drives no styling on its own; the
    * surrounding page (and the WorksBlock embed) groups by category. */
   category?: "recent" | "passed";
-  /** Bold-underlined headline — typically the role / position. */
+  /** Bold headline — typically the role / position. */
   role?: string;
   /** Affiliation label rendered next to the role (yellow highlight if
    * a URL is set, plain bold otherwise). */
@@ -32,11 +32,9 @@ interface WorksEntryProps {
   children?: ReactNode;
 }
 
-/** One work / role entry on the works page. With a description body it
- * renders identical markup to the legacy WorksToggle inside WorksBlock so
- * existing CSS (`notion-toggle closed works-toggle`, `works-toggle__body`)
- * keeps working untouched. Without one it renders a static, non-interactive
- * row instead (`works-toggle--static`). Lives as
+/** One work / role entry on the works page. With a description body it is a
+ * Notion toggle (`notion-toggle closed works-toggle`), and without one a
+ * bulleted row that does not react to clicks (`works-toggle--static`). Lives as
  * `<WorksEntry [...]>body</WorksEntry>` in `content/pages/works.mdx`. */
 export function WorksEntry({
   role,
@@ -69,9 +67,7 @@ export function WorksEntry({
 
   const summary = (
     <span className="notion-semantic-string">
-      <strong>
-        <u>{role ?? ""}</u>
-      </strong>
+      <strong>{role ?? ""}</strong>
       {(affNode || location || period) && <br />}
       {affNode}
       {location && (
@@ -102,18 +98,9 @@ export function WorksEntry({
   // `notion-toggle__summary` wrapper is what notion-block-behavior binds its
   // click delegation to, so keeping it (even with an empty content box) left
   // the row clickable and expanding onto nothing — the wrapper has to go, not
-  // just the arrow. works.css re-supplies the box model the two dropped
-  // Notion classes were providing so a static row still lines up with its
-  // expandable siblings.
+  // just the arrow. works.css gives the row a bullet instead.
   if (!hasBody) {
-    return (
-      <div className="works-toggle works-toggle--static">
-        <div className="works-toggle__static-summary">
-          <div className="works-toggle__static-spacer" aria-hidden="true" />
-          {summary}
-        </div>
-      </div>
-    );
+    return <div className="works-toggle works-toggle--static">{summary}</div>;
   }
 
   return (

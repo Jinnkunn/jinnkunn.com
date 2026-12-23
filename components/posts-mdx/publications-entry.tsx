@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PublicationRow } from "@/components/publications/publication-list";
+import { PublicationRow, PublicationRows } from "@/components/publications/publication-list";
 import { parsePublicationEntryData } from "@/lib/components/parse";
 import { loadPaperRoutes } from "@/lib/publications/public-entries";
 import { identifyPublications } from "@/lib/shared/publication-identity";
@@ -10,5 +10,5 @@ export async function PublicationsEntry({ data }: { data?: string }) {
   if (!parsed) return null;
   const [entry] = identifyPublications([parsed]);
   const routes = await loadPaperRoutes([entry]);
-  return <PublicationRow entry={entry} href={routes.get(entry.entryId)} />;
+  return <PublicationRows><PublicationRow entry={entry} href={routes.get(entry.entryId)} /></PublicationRows>;
 }

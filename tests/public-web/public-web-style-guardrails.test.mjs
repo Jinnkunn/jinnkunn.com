@@ -221,16 +221,14 @@ test("public-web-style-guardrails: classic list pages keep production Notion mar
 
   assertIncludes(sources.news, "news-entry__body mdx-post__body", "News entry");
   assertIncludes(sources.works, "notion-toggle closed works-toggle", "Works entry");
-  assertIncludes(sources.publications, 'className="pub-entry"', "Publications page");
-  assertExcludes(
-    sources.publications,
-    "notion-toggle",
-    "Publications page, which shows the authors without a click",
-  );
+  // A paper and a post are rows of the same bulleted list.
+  assertIncludes(sources.publications, 'className="notion-bulleted-list pub-entries"', "Publications page");
+  assertIncludes(sources.publications, 'className="notion-list-item pub-entry"', "Publications page row");
+  assertIncludes(sources.blog, 'className="notion-bulleted-list blog-index"', "Blog index");
   assertIncludes(sources.blog, "notion-collection inline", "Blog index");
   assertIncludes(
     sources.blog,
-    "notion-collection-list__item",
+    'className="notion-list-item notion-collection-list__item"',
     "Blog index collection item",
   );
 
@@ -331,13 +329,8 @@ test("public-web-style-guardrails: data-page entry components keep legacy Notion
   );
   assertIncludes(
     publicationsEntry,
-    'className="pub-type-tag" variant="outline"',
-    "PublicationsEntry uses neutral type badges",
-  );
-  assertIncludes(
-    publicationsEntry,
-    "PublicationHighlightBadge",
-    "PublicationsEntry highlight badge",
+    "<PublicationHighlight ",
+    "PublicationsEntry highlight",
   );
   assertIncludes(
     publicationsEntry,
@@ -480,33 +473,10 @@ test("public-web-style-guardrails: data-page files split between pages (shortcod
   );
 });
 
-test("public-web-style-guardrails: publication highlights render as badges, not raw bracket text", async () => {
-  const highlightBadge = await read("components/publications/publication-highlight-badge.tsx");
+test("public-web-style-guardrails: a publication entry in a page is a row of the publication list", async () => {
   const publicationsEntry = await read("components/posts-mdx/publications-entry.tsx");
-  const publicationList = await read("components/publications/publication-list.tsx");
-  const publicationsCss = await read("app/(classic)/publications.css");
-
-  assertIncludes(highlightBadge, "Oral presentation", "Publication highlight oral label");
-  assertIncludes(highlightBadge, "ds-status-marker--tone-warning", "Publication highlight tone");
-  assertIncludes(
-    highlightBadge,
-    "pub-highlight-dot ds-status-marker__dot",
-    "Publication highlight subtle marker",
-  );
-  assertIncludes(
-    highlightBadge,
-    'className="pub-highlight-badge ds-status-marker ds-status-marker--tone-warning"',
-    "Publication highlight CSS hook",
-  );
-
-  assertIncludes(publicationsEntry, "<PublicationRow", "Inline entries share the publication row");
-  assertIncludes(publicationList, "PublicationHighlightBadge", "Shared row highlight component");
-  assertIncludes(publicationList, "hasMetadata", "Shared row metadata gate");
-  assertExcludes(publicationList, "[{highlight}]", "No raw highlight brackets");
-
-  assertIncludes(publicationsCss, ".pub-highlight-badge", "Publication highlight badge CSS");
-  assertIncludes(publicationsCss, ".pub-meta-line", "Publication metadata line CSS");
-  assertIncludes(publicationsCss, "--ds-status-marker-dot-size", "Publication highlight marker token");
+  assertIncludes(publicationsEntry, "<PublicationRows>", "Inline entries are in a list");
+  assertIncludes(publicationsEntry, "<PublicationRow ", "Inline entries share the publication row");
 });
 
 test("public-web-style-guardrails: data-page embed blocks read from components, not pages or legacy JSON", async () => {
@@ -677,7 +647,7 @@ test("public-web-style-guardrails: classic icon links are explicit variants of N
     CLASSIC_LINK_ICON_CONTRACT.map((item) => item.selector),
   );
 
-  assertIncludes(publicInlineCss, "a.notion-link.link {", "Shared Notion link style");
+  assertIncludes(publicInlineCss, ":is(a, button).notion-link.link {", "Shared Notion link style");
   assertIncludes(
     iconContract,
     "icon-link-registry.json",
@@ -697,7 +667,7 @@ test("public-web-style-guardrails: classic icon links are explicit variants of N
   assertIncludes(publicInlineCss, "opacity: 1;", "Shared Notion link hover state");
   assert.doesNotMatch(
     publicInlineCss,
-    /a\.notion-link\.link\s*\{[^}]*color:\s*var\(--color-text-(?:gray|default)\);/,
+    /\.notion-link\.link\s*\{[^}]*color:\s*var\(--color-text-(?:gray|default)\);/,
     "Shared Notion links should inherit user-set text color instead of forcing gray/black",
   );
   assertIncludes(

@@ -40,7 +40,7 @@ export async function BioExperienceBlock({
       <div className="bio-experience__group">
         <header className="bio-experience__header">
           <h3>Teaching</h3>
-          <ClassicLink href="/teaching#latest-term" className="bio-experience__all-link">
+          <ClassicLink href="/teaching#latest-term" className="notion-link link bio-experience__all-link">
             Latest term
           </ClassicLink>
         </header>
@@ -70,7 +70,7 @@ export async function BioExperienceBlock({
       <div className="bio-experience__group">
         <header className="bio-experience__header">
           <h3>Experience</h3>
-          <ClassicLink href="/works" className="bio-experience__all-link">
+          <ClassicLink href="/works" className="notion-link link bio-experience__all-link">
             View all
           </ClassicLink>
         </header>

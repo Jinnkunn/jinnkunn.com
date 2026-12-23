@@ -38,12 +38,42 @@ Use the `--ds-prose-*` tokens for the same metrics in Write and Fragment preview
 Preview draft renders the public document layout and loads its built stylesheets.
 
 - Standard text uses 16px type, a 24px line height, and 12px between paragraphs.
-  A line break stays inside the current paragraph. Section headings get 32px above
-  and 12px below. A leading heading starts flush with the document.
+  A line break stays inside the current paragraph.
+- Sizes: 40px for the title (30px on phones), 24px for `h2`, 20px for `h3`, 16px for
+  text and `h4`. Labels such as the dates of News are 13px capitals in gray.
+- Weights: 400 for text and `--ds-weight-strong` (600) for headings, links, and bold
+  words. Only the title is heavier.
+- The first line stands 20px below the title, whatever a page begins with. Section
+  headings get 32px above and 12px below, or 12px after another heading.
+- The title is the only `h1`. If the text brings first-level headings of its own,
+  `keepHeadingsBelowTitle` in `lib/posts/outline.ts` moves them down.
 - List items and News copy use a compact 4px gap. Paragraphs inside expanded
   course and work notes use the standard 12px gap.
 - The Home intro and standalone sections own their outer spacing. Consecutive
   body paragraphs, including standalone color spans, use the standard 12px gap.
+- BIO keeps its own grid and the smaller headings inside it.
+
+## Links
+
+- A link in the text has the same underline and highlight everywhere, also one that
+  is written as an `<a>` tag, and one that is a button, such as BibTeX. Underlines are
+  only for links.
+- The title of a paper or a post leads to its page. It is bold text in the list and
+  looks like a link only while it is pointed at.
+
+## Lists of entries
+
+Publications, Works, Teaching, and Blog are one pattern. Use it for a new list too.
+
+- Each entry starts with a marker in a column of `--ds-prose-indent` (28px): a triangle
+  if the entry opens, a bullet if it does not. Numbers and plain bullets use the same
+  column.
+- The first line is bold. The lines below it have the size of the text and are gray,
+  apart from bold names and links.
+- Entries are 16px apart, and 8px in Teaching, where an entry is a line or two.
+- What an entry opens starts 8px below it and stays in the text column.
+- `npm run check:classic-style` measures the title gap, the heading sizes, and the text
+  column on desktop and phone.
 
 ## Theme Behavior
 

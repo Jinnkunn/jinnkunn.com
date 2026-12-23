@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { ClassicPageShell } from "@/components/classic/classic-page-shell";
 import { getHierarchicalSitemapRoutes, type SitemapRoute } from "@/lib/server/sitemap-routes";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { getSiteConfig } from "@/lib/site-config";
@@ -59,28 +60,20 @@ export default function SitemapPage() {
   const byParent = buildChildrenMap(items);
 
   return (
-    // `#main-content` is a site-wide contract, not a per-page id: the classic
-    // layout's skip link targets it and `getClassicInertTargets()` uses it to
-    // make the page background inert while a dialog is open. The old
-    // `#page-sitemap` id silently opted this route out of both.
-    <main id="main-content" className="super-content page__sitemap parent-page__index">
-      <div className="notion-header page">
-        <div className="notion-header__cover no-cover no-icon" />
-        <div className="notion-header__content max-width no-cover no-icon">
-          <div className="notion-header__title-wrapper">
-            <h1 className="notion-header__title">Sitemap</h1>
-          </div>
-        </div>
+    <ClassicPageShell
+      title="Sitemap"
+      className="super-content page__sitemap parent-page__index"
+      breadcrumbs={[
+        { href: "/", label: "Home" },
+        { href: "/sitemap", label: "Sitemap" },
+      ]}
+    >
+      <div className="mdx-post__body ds-prose">
+        <p>Browse all public pages with parent-child structure.</p>
       </div>
-
-      <article id="block-sitemap" className="notion-root max-width has-footer">
-        <p className={`notion-text notion-text__content notion-semantic-string ${styles.lead}`}>
-          Browse all public pages with parent-child structure.
-        </p>
-        <nav aria-label="Sitemap tree" className={styles.tree}>
-          {renderTree("", byParent)}
-        </nav>
-      </article>
-    </main>
+      <nav aria-label="Sitemap tree" className={styles.tree}>
+        {renderTree("", byParent)}
+      </nav>
+    </ClassicPageShell>
   );
 }

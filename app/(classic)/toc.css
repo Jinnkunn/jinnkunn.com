@@ -10,7 +10,7 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  margin: 20px 0 28px;
+  margin: 0 0 var(--ds-space-5);
   border-block: 1px solid var(--ds-border-subtle);
   background: var(--ds-surface-page);
   overflow-anchor: none;

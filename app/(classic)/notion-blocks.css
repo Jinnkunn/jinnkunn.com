@@ -63,6 +63,78 @@
   color: var(--ds-danger-text);
 }
 
+/* A bullet, a number or the triangle of a row that opens: all stand in one column,
+ * with the triangle where the bullet would be, and the text beside them starts on
+ * one line, --ds-prose-indent from the edge. */
+.notion-toggle__summary > .notion-toggle__trigger {
+  margin-inline: 2px;
+}
+
+.notion-toggle__summary > span.notion-semantic-string {
+  margin-inline: 0;
+}
+
+.notion-toggle__content {
+  padding-inline-start: var(--ds-prose-indent);
+}
+
+/* In a list, the triangle takes the place of the bullet. */
+.notion-list-item:has(> details) {
+  position: relative;
+  list-style: none;
+}
+
+.notion-list-item > details > summary {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(2px - var(--ds-prose-indent));
+  width: 24px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.notion-list-item > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.notion-list-item > details > summary:focus-visible {
+  outline: none;
+}
+
+.notion-list-item > details > summary:focus-visible > .notion-toggle__trigger_icon {
+  outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-ring-offset);
+  border-radius: 6px;
+}
+
+/* The title of a paper or a post leads to its page. It looks like the other links
+ * of the site only while it is pointed at. */
+:is(.pub-title-link, .blog-index-title) {
+  color: inherit;
+  background: linear-gradient(var(--ds-link-highlight), var(--ds-link-highlight)) 0 100% / 100% 0 no-repeat;
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 0.22em;
+  transition:
+    background-size 620ms cubic-bezier(0.16, 1, 0.3, 1),
+    text-decoration-color 180ms ease;
+}
+
+:is(.pub-title-link, .blog-index-title):hover {
+  background-size: 100% 0.42em;
+  text-decoration-color: var(--ds-link-underline);
+}
+
+:is(.pub-title-link, .blog-index-title):focus-visible {
+  outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.pub-title-link, .blog-index-title) {
+    transition: none;
+  }
+}
+
 /* Notion toggles: visible keyboard focus + basic touch feedback (v1-consistent). */
 .notion-toggle__summary:focus-visible {
   outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
@@ -90,7 +162,7 @@
 /* Toggles: subtle content entrance (no height animation). */
 @media (prefers-reduced-motion: no-preference) {
   .notion-toggle.open > .notion-toggle__content,
-  .teaching-item > details[open] > .teaching-item__notes {
+  .notion-list-item > details[open] > :not(summary) {
     animation: toggle-content-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
     will-change: transform, opacity;
   }

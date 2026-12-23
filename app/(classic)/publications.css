@@ -1,6 +1,7 @@
-/* Publications keeps the plain list of the original Notion page: a bold title that
- * leads to the paper's own page, and quieter lines below it. The paper's page repeats
- * everything below the title. */
+/* Publications is a bulleted list like Teaching: a bold title that leads to the
+ * paper's own page, quieter lines below it, and a triangle in place of the bullet
+ * if there is an abstract to open. The paper's page repeats the lines below the
+ * title. */
 
 .publication-year {
   display: contents;
@@ -8,57 +9,45 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Far more room between two papers than between the lines of one. */
+.pub-entries {
+  margin: 0;
+}
+
 .pub-entry {
-  padding: 11px 2px;
+  margin: 0;
+  padding: 0;
   scroll-margin-top: 1rem;
 }
 
-.pub-title-line {
-  line-height: 24px;
-  text-wrap: balance;
+.pub-entry + .pub-entry {
+  margin-top: var(--ds-prose-rich-block-gap);
 }
 
 .pub-title-text {
   overflow-wrap: anywhere;
-  white-space: normal;
-  font-weight: var(--ds-weight-semibold);
-}
-
-/* A title looks like the other links of the site only while it is pointed at. */
-.pub-title-link {
-  color: inherit;
-  background: linear-gradient(var(--ds-link-highlight), var(--ds-link-highlight)) 0 100% / 100% 0 no-repeat;
-  text-decoration: underline 2px transparent;
-  text-underline-offset: 0.22em;
-  transition:
-    background-size 620ms cubic-bezier(0.16, 1, 0.3, 1),
-    text-decoration-color 180ms ease;
-}
-
-.pub-title-link:hover {
-  background-size: 100% 0.42em;
-  text-decoration-color: var(--ds-link-underline);
+  font-weight: var(--ds-weight-strong);
 }
 
 .pub-details {
-  line-height: 1.5;
   overflow-wrap: anywhere;
-  text-wrap: pretty;
 }
 
-.pub-entry .pub-details {
-  margin-top: 3px;
-  font-size: var(--ds-text-md);
+.pub-abstract {
+  margin-top: var(--ds-space-2);
 }
 
-/* On the paper's own page, the update date or the text follows. */
-.pub-details + :is(.mdx-post__meta, .mdx-post__body) {
-  margin-top: 24px;
+/* What follows the details or the abstract on the paper's own page is a section
+ * of its own. */
+:is(.pub-details, .pub-details ~ .mdx-post__body) + :is(.mdx-post__meta, .mdx-post__body) {
+  margin-top: var(--ds-prose-section-gap);
 }
 
 :is(.pub-authors, .pub-venue-line) {
   display: block;
+}
+
+.pub-details strong {
+  font-weight: var(--ds-weight-strong);
 }
 
 /* A name stays on one line. */
@@ -66,80 +55,14 @@
   white-space: nowrap;
 }
 
-/* What kind of paper it is, and where to get it. */
-.pub-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 16px;
-  margin-top: 5px;
-  font-size: var(--ds-text-md);
-}
-
-.pub-entry .pub-foot {
-  font-size: var(--ds-text-sm);
-}
-
-.pub-meta-line.ds-meta-row {
-  display: flex;
-  --ds-meta-row-gap: 4px 10px;
-}
-
-.pub-type-tag.ds-badge {
-  max-inline-size: 100%;
-  min-height: 20px;
-  padding: 2px 7px;
-  border-color: var(--ds-border-emphasis);
-  border-radius: 5px;
-  color: var(--ds-text-muted);
-  font-weight: var(--ds-weight-medium);
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.pub-highlight-list {
-  --ds-meta-list-gap: 5px;
-}
-
-.pub-highlight-badge {
-  --ds-status-marker-gap: 4px;
-  --ds-status-marker-font-size: var(--ds-text-xs);
-  --ds-status-marker-font-weight: var(--ds-weight-medium);
-  --ds-status-marker-line-height: 1;
-}
-
-.pub-highlight-dot {
-  --ds-status-marker-dot-size: 5px;
-  --ds-status-marker-dot-opacity: 0.7;
-}
-
-.pub-tag-prefix {
-  display: inline-block;
-  margin-top: 2px;
-}
-
-.pub-tag-colon {
-  color: var(--color-text-default);
-}
-
 .pub-resource-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 14px;
+  gap: 0 var(--ds-space-4);
 }
 
-.pub-resource-links > :is(a, .pub-cite) {
-  color: var(--color-text-gray);
-  line-height: 24px;
-  text-decoration: underline 1px var(--ds-border-emphasis);
-  text-underline-offset: 4px;
+.pub-cite {
   cursor: pointer;
-}
-
-.pub-resource-links > :hover {
-  color: var(--ds-text-primary);
-  text-decoration-color: currentColor;
 }
 
 /* Hidden until its script runs, but keeps its place so nothing moves then. */
@@ -147,14 +70,7 @@
   visibility: hidden;
 }
 
-.pub-title-link:focus-visible,
 .pub-resource-links > :focus-visible {
   outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
   outline-offset: var(--ds-focus-ring-offset);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pub-title-link {
-    transition: none;
-  }
 }

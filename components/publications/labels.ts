@@ -5,6 +5,10 @@ const FORMAL_TYPES = new Map([
 ]);
 const ARXIV_NAME = /^arxiv(?:\.org)?(?:\s+preprint)?$/i;
 
+export function isFormalType(label: string): boolean {
+  return FORMAL_TYPES.has(label.toLowerCase());
+}
+
 function classifyLabel(label: string) {
   const key = label.toLowerCase().trim();
   if (FORMAL_TYPES.has(key)) return key;

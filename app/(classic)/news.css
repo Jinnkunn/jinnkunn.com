@@ -1,35 +1,17 @@
-/* News uses the original Notion page rhythm: date heading, then one text block. */
+/* News uses the original Notion page rhythm: date label, then one text block. */
 
 .news-block {
   max-width: 720px;
 }
 
-.news-block > .notion-heading {
-  margin: 28px 0 4px;
-  color: var(--ds-text-muted);
-  font-size: var(--ds-text-sm);
-  font-weight: var(--ds-weight-semibold);
-  letter-spacing: var(--ds-tracking-eyebrow);
-  line-height: var(--ds-leading-snug);
-  text-transform: uppercase;
+/* A date is a label, not a heading of the document (see news-entry.tsx). */
+.news-block > .news-entry__date {
+  margin: var(--ds-space-4) 0 var(--ds-space-1);
+  padding: 0;
 }
 
-.news-block > .notion-heading:first-child {
+.news-block > :first-child + .news-entry__date {
   margin-top: 0;
-}
-
-/* The date label is a <div>, not an <h3> (a date is not a document heading —
- * see news-entry.tsx). Every visible value above is class-driven and carries
- * over untouched, but the `margin: 28px 0 4px` shorthand above was being
- * out-specified on margin-top alone by notion.css's
- * `h3.notion-heading:not(.toggle) { margin-top: 0.75rem }` (0,2,1 beats
- * 0,2,0), so the rendered gap has always been 12px, not 28px. Restoring it
- * here — with three of the element's own classes so this wins on specificity
- * without depending on stylesheet order — keeps the page pixel-identical:
- * 13px / weight 620 / 16.9px line-height / 12px top / 4px bottom /
- * 3px 2px padding / uppercase / --ds-text-muted. */
-.notion-heading.notion-semantic-string.news-entry__date {
-  margin-top: 0.75rem;
 }
 
 .news-entry__body {
@@ -42,20 +24,12 @@
   padding: calc(var(--ds-prose-list-gap) / 2) 0;
 }
 
-.news-entry__body > *:first-child {
-  margin-top: 0;
-}
-
-.news-entry__body > *:last-child {
-  margin-bottom: 0;
-}
-
 .news-block__divider,
 .news-entry__body hr {
   display: block;
   width: 100%;
   height: 1px;
-  margin: 26px 0;
+  margin: var(--ds-space-5) 0;
   padding: 0;
   border: 0;
   background: var(--ds-border-subtle);

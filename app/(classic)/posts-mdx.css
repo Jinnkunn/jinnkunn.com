@@ -157,25 +157,20 @@
   padding-block: 0;
 }
 
-/* Section headings own the space on either side. Component headings such as
- * the Works timeline keep their own hierarchy. */
-.notion-root .mdx-post__body.ds-prose > :where(
-  h1, h2, h3, h4, h5, h6
-):not(.works-block__heading) {
+/* Section headings own the space on either side, also those that an embedded list
+ * brings along. */
+.notion-root :is(
+  .mdx-post__body.ds-prose, .publication-year, .teaching-term, .bio-page, .reading-guide,
+  .notion-collection
+) > :where(h1, h2, h3, h4, h5, h6) {
   margin-block: var(--ds-prose-section-gap) var(--ds-prose-heading-gap);
-  padding-block: 0;
+  padding: 0;
   line-height: var(--ds-leading-snug);
 }
 
 .notion-root .mdx-post__body.ds-prose > :where(
-  h1, h2, h3, h4, h5, h6
-):not(.works-block__heading):first-child {
-  margin-block-start: 0;
-}
-
-.notion-root .mdx-post__body.ds-prose > :where(
   h1, h2, h3, h4, h5
-) + :where(h2, h3, h4, h5, h6):not(.works-block__heading) {
+) + :where(h2, h3, h4, h5, h6) {
   margin-block-start: var(--ds-prose-heading-gap);
 }
 
@@ -197,16 +192,35 @@
   margin-block: var(--ds-prose-rich-block-gap);
 }
 
+/* Small labels above or beside what they name: the dates of News and the facts of
+ * the biography. */
+.notion-root :is(
+  .news-entry__date, .bio-intro__kicker, .bio-facts dt, .bio-focus-grid__index, .bio-timeline__period
+) {
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+  font-weight: var(--ds-weight-strong);
+  letter-spacing: var(--ds-tracking-eyebrow);
+  line-height: var(--ds-leading-snug);
+  text-transform: uppercase;
+}
+
+/* A page's text starts right below the title or the box above it, whatever it
+ * begins with. Only the home page has an opening of its own. */
+.super-content:not(.page__index) .mdx-post__body.ds-prose > :first-child {
+  margin-block-start: 0;
+}
+
 /* Prose inside a disclosure, quotation or callout has its own first/last
  * edges. Keep the outer row's padding and margins on the component. */
-:is(.teaching-item__notes, .works-toggle__body, .mdx-toggle > .notion-toggle__content,
+:is(.teaching-item__notes, .works-toggle__body, .pub-abstract, .mdx-toggle > .notion-toggle__content,
   .mdx-callout__body, .mdx-post__body blockquote) > p + p {
   margin-block-start: var(--ds-prose-paragraph-gap);
 }
 
 .mdx-post__body strong,
 .mdx-post__body b,
-.mdx-post__body :is(h1, h2, h3, h4, h5, h6) {
+:is(.mdx-post__body, .reading-guide, .notion-collection) :is(h1, h2, h3, h4, h5, h6) {
   color: var(--color-text-default);
 }
 
@@ -224,14 +238,12 @@
  * properties `h1.notion-heading` … `h5.notion-heading` read, so the two stay in
  * lockstep. Specificity here ties with `hN.notion-heading` (0,1,1) and this
  * file loads later, but the resolved values are identical either way. */
-.mdx-post__body :is(h1, h2, h3, h4, h5, h6) {
+:is(.mdx-post__body, .reading-guide, .notion-collection) :is(h1, h2, h3, h4, h5, h6) {
   font-weight: var(--heading-weight);
 }
 
-/* The page title shrinks to 30px on phones (design-system-bridge.css), which is
- * also --heading1-size. This steps down with it, and is unchanged from 667px. */
-.mdx-post__body h1 { font-size: clamp(27px, 4.5vw, var(--heading1-size)); }
-.mdx-post__body h2 { font-size: var(--heading2-size); }
+/* Headings in the text start one level below the title (see lib/posts/outline.ts). */
+:is(.mdx-post__body, .reading-guide, .notion-collection) :is(h1, h2) { font-size: var(--heading2-size); }
 .mdx-post__body h3 { font-size: var(--heading3-size); }
 .mdx-post__body h4 { font-size: var(--heading4-size); }
 /* Notion stops at h5; h6 has no counterpart, so it holds the smallest step. */
@@ -246,7 +258,7 @@
  * Top-level document margins are handled by the reading flow above. */
 .mdx-post__body :is(ul, ol):not([class*="notion-"]) {
   margin: 2px 0;
-  padding-inline-start: calc(1.5em + 4px);
+  padding-inline-start: var(--ds-prose-indent);
 }
 
 /* Tables: nothing styled bare <table> anywhere, so real Markdown tables (the
@@ -294,7 +306,7 @@
 }
 
 .mdx-post__body table:not(.notion-table, .notion-collection-table) th {
-  font-weight: 600;
+  font-weight: var(--ds-weight-strong);
   background: var(--ds-surface-soft);
 }
 
@@ -305,144 +317,84 @@
   word-break: break-word;
 }
 
-.page__mdx-page:has(.now-feed) .notion-header__title-wrapper {
-  margin-bottom: 22px;
+/* Now reads like one more list entry: a dot in the column of the bullets, the
+ * message in bold, quieter lines below it, and a triangle for the older ones. */
+.now-feed__current {
+  position: relative;
+  padding-inline-start: var(--ds-prose-indent);
 }
 
-.page__mdx-page:has(.now-feed) .notion-header__title {
-  min-height: 0;
-  font-size: clamp(30px, 4vw, 38px);
-  line-height: 1.05;
-}
-
-.mdx-post__body .now-feed {
-  max-width: 660px;
-  margin: 0 0 34px;
-}
-
-.mdx-post__body .now-feed__current {
-  display: grid;
-  grid-template-columns: 10px minmax(0, 1fr);
-  column-gap: 14px;
-  align-items: start;
-}
-
-.mdx-post__body .now-feed__presence-dot {
+.now-feed__presence-dot {
+  position: absolute;
+  inset-block-start: calc((1em * var(--ds-prose-line-height) - 8px) / 2);
+  inset-inline-start: calc((var(--ds-prose-indent) - 8px) / 2);
   width: 8px;
   height: 8px;
-  margin-top: 9px;
   border-radius: 999px;
   background: var(--ds-accent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ds-accent) 12%, transparent);
 }
 
-.mdx-post__body .now-feed__current-body {
-  min-width: 0;
-}
-
-.mdx-post__body .now-feed__current-text {
+.mdx-post__body .now-feed p {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--color-text-default);
 }
 
-.mdx-post__body .now-feed__current-context,
-.mdx-post__body .now-feed__current-meta {
-  margin: 5px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
+.now-feed__current-text {
+  font-weight: var(--ds-weight-strong);
+}
+
+:is(.now-feed__current-context, .now-feed__current-meta, .now-feed__update-time) {
   color: var(--ds-text-muted);
 }
 
-.mdx-post__body .now-feed__history {
-  margin: 18px 0 0;
+.now-feed__history {
+  margin-block-start: var(--ds-prose-rich-block-gap);
 }
 
-.mdx-post__body .now-feed__history summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ds-text-muted);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-  cursor: pointer;
+.now-feed__history > summary {
+  display: flex;
+  width: fit-content;
+  gap: 2px;
+  padding-inline-start: 2px;
+  font-weight: var(--ds-weight-strong);
   list-style: none;
+  cursor: pointer;
 }
 
-.mdx-post__body .now-feed__history summary::-webkit-details-marker {
+.now-feed__history > summary::-webkit-details-marker {
   display: none;
 }
 
-.mdx-post__body .now-feed__history summary::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 140ms var(--ds-ease-standard);
-}
-
-.mdx-post__body .now-feed__history[open] summary::before {
-  transform: rotate(45deg);
-}
-
-.mdx-post__body .now-feed__updates {
-  display: grid;
-  gap: 0;
-  margin: 10px 0 0;
-  padding: 0;
+.mdx-post__body ol.now-feed__updates {
+  margin: var(--ds-space-2) 0 0;
+  padding-inline-start: var(--ds-prose-indent);
   list-style: none;
-  border-top: 1px solid var(--ds-border-subtle);
 }
 
-.mdx-post__body .now-feed__update {
+.now-feed__update {
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr);
-  gap: 18px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--ds-border-subtle);
+  grid-template-columns: 9em minmax(0, 1fr);
+  gap: 0 var(--ds-space-4);
 }
 
-.mdx-post__body .now-feed__update-time {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.6;
-  color: var(--ds-text-faint);
-  white-space: nowrap;
+.now-feed__update + .now-feed__update {
+  margin-block-start: var(--ds-space-2);
 }
 
-.mdx-post__body .now-feed__update-text {
-  min-width: 0;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--ds-text-secondary);
-}
-
-.mdx-post__body .now-feed__links {
+.now-feed__links {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0 9px;
-  margin-top: 18px;
-  font-size: 14px;
+  gap: 0 var(--ds-space-2);
+  margin-block-start: var(--ds-prose-section-gap);
 }
 
-.mdx-post__body .now-feed__link-separator {
+.now-feed__link-separator {
   color: var(--ds-text-faint);
 }
 
 @media (max-width: 640px) {
-  .page__mdx-page:has(.now-feed) .notion-header__title-wrapper {
-    margin-bottom: 18px;
-  }
-
-  .mdx-post__body .now-feed__update {
+  .now-feed__update {
     grid-template-columns: 1fr;
-    gap: 2px;
   }
 }
 
@@ -466,7 +418,7 @@
 }
 
 .super-content .mdx-post__meta {
-  --ds-property-strip-margin: -2px 0 22px;
+  --ds-property-strip-margin: 0 0 var(--ds-space-5);
   --ds-property-strip-padding: 5px;
   --ds-property-strip-gap: 2px;
   --ds-property-strip-border: 1px solid var(--ds-border-subtle);
@@ -805,22 +757,16 @@
 .mdx-post__nav br {
   line-height: 2;
 }
-.reading-guide {
-  margin-block: var(--ds-space-5);
-  font-size: var(--ds-text-md);
-  line-height: 1.5;
-}
 
-.reading-guide > h2 {
-  margin: 0 0 var(--ds-space-2);
-  font-size: var(--ds-text-base);
-  font-weight: var(--ds-weight-semibold);
-  letter-spacing: 0;
+/* What to read next: a section like any other of the page. */
+.reading-guide {
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
 }
 
 .reading-guide > :is(ol, ul) {
   margin: 0;
-  padding-inline-start: 1.4em;
+  padding-inline-start: var(--ds-prose-indent);
   list-style: decimal;
 }
 
@@ -829,12 +775,12 @@
 }
 
 .reading-guide li + li {
-  margin-top: var(--ds-space-1);
+  margin-top: var(--ds-prose-list-gap);
 }
 
 .bio-research-reading dl {
   display: grid;
-  gap: var(--ds-space-3);
+  gap: var(--ds-prose-paragraph-gap);
   margin: 0;
 }
 

@@ -45,6 +45,8 @@
   --ds-prose-section-gap: var(--ds-space-6);
   --ds-prose-divider-gap: var(--ds-space-6);
   --ds-prose-rich-block-gap: var(--ds-space-4);
+  /* Room for a bullet, a number or the triangle of a row that opens. */
+  --ds-prose-indent: 28px;
 
   /* Geist's variable axis lets weight sit between the classic stops. The two
    * off-stop values (650 / 750) are the ones the UI primitives actually reach
@@ -53,6 +55,8 @@
    * list titles just under the display weight. */
   --ds-weight-regular: 400;
   --ds-weight-medium: 500;
+  /* Bold words, titles and links in the text of a page. */
+  --ds-weight-strong: 600;
   --ds-weight-semibold: 620;
   --ds-weight-semibold-strong: 650;
   --ds-weight-bold: 700;
@@ -613,65 +617,6 @@ html[data-theme="dark"] .ds-button--variant-solid.ds-button--tone-neutral {
 
 .ds-badge--variant-outline {
   background: transparent;
-}
-
-.ds-meta-row {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ds-meta-row-gap, 3px 7px);
-  margin-top: var(--ds-meta-row-margin-top, 0);
-  /* Aligned figures for dates/counts in metadata rows. */
-  font-variant-numeric: tabular-nums;
-}
-
-.ds-meta-list {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ds-meta-list-gap, 5px);
-}
-
-.ds-status-marker {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-status-marker-gap, 6px);
-  color: var(--ds-status-marker-color, var(--ds-text-secondary));
-  font-size: var(--ds-status-marker-font-size, var(--ds-text-xs));
-  font-weight: var(--ds-status-marker-font-weight, var(--ds-weight-bold));
-  letter-spacing: var(--ds-status-marker-letter-spacing, 0);
-  line-height: var(--ds-status-marker-line-height, 1);
-  vertical-align: baseline;
-}
-
-.ds-status-marker--tone-neutral {
-  --ds-status-marker-color: var(--ds-text-secondary);
-}
-
-.ds-status-marker--tone-success {
-  --ds-status-marker-color: var(--ds-success-text);
-}
-
-.ds-status-marker--tone-danger {
-  --ds-status-marker-color: var(--ds-danger-text);
-}
-
-.ds-status-marker--tone-warning {
-  --ds-status-marker-color: var(--ds-warning-text);
-}
-
-.ds-status-marker--tone-info {
-  --ds-status-marker-color: var(--ds-info-text);
-}
-
-.ds-status-marker__dot {
-  display: inline-block;
-  flex: 0 0 auto;
-  width: var(--ds-status-marker-dot-size, 6px);
-  height: var(--ds-status-marker-dot-size, 6px);
-  border-radius: var(--ds-radius-pill);
-  background: currentcolor;
-  opacity: var(--ds-status-marker-dot-opacity, 0.72);
 }
 
 .ds-property-strip {

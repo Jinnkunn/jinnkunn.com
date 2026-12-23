@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectPostHeadings, shouldShowPostOutline } from "../../lib/posts/outline.ts";
+import { collectPostHeadings, keepHeadingsBelowTitle, shouldShowPostOutline } from "../../lib/posts/outline.ts";
 test("post outline uses compiled heading IDs, inline text, and only H2/H3", () => {
   const headings = collectPostHeadings({ children: [
     { tagName: "h1", properties: { id: "title" }, children: [{ value: "Title" }] },
@@ -11,4 +11,15 @@ test("post outline uses compiled heading IDs, inline text, and only H2/H3", () =
   assert.equal(shouldShowPostOutline(1000, headings), false);
   assert.equal(shouldShowPostOutline(100, [...headings, headings[0]]), false);
   assert.equal(shouldShowPostOutline(800, [...headings, headings[0]]), true);
+});
+
+test("the title of a page stays its only first-level heading", () => {
+  const levels = (...tagNames) => {
+    const tree = { children: [{ tagName: "div", children: tagNames.map((tagName) => ({ tagName })) }] };
+    keepHeadingsBelowTitle(tree);
+    return tree.children[0].children.map(({ tagName }) => tagName);
+  };
+  assert.deepEqual(levels("h1", "h2", "h6", "p", "h1"), ["h2", "h3", "h6", "p", "h2"], "sections use the first level");
+  assert.deepEqual(levels("h1", "h2", "h3"), ["h2", "h2", "h3"], "the text repeats its title");
+  assert.deepEqual(levels("h2", "h3", "header"), ["h2", "h3", "header"]);
 });

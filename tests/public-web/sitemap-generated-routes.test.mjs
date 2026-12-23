@@ -56,6 +56,12 @@ test("sitemap: every published post and page is present without filesystem MDX",
   }
 });
 
+test("sitemap: a page without a title of its own is named like one", () => {
+  const titles = new Map(sitemapRoutes.getHierarchicalSitemapRoutes().map((row) => [row.routePath, row.title]));
+  assert.deepEqual(["/", "/blog", "/calendar", "/sitemap"].map((routePath) => titles.get(routePath)),
+    ["Home", "Blog", "Calendar", "Sitemap"]);
+});
+
 test("sitemap: every section builder returns a non-empty urlset", () => {
   for (const section of sitemapRoutes.SITEMAP_SECTION_ORDER) {
     const urls = sitemapRoutes.getSitemapSectionUrls(section);

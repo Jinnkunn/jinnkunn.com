@@ -65,6 +65,12 @@ html[data-theme],
   text-wrap: balance;
 }
 
+/* The imported sheet keeps 48px for the title, so on a phone a one-line title stood
+ * further from the text than a longer one. The home page keeps its spacing. */
+.super-content:not(.page__index) .notion-header__title {
+  min-height: 0;
+}
+
 /* `balance` covers every heading level, not just the three Notion emits
  * natively — MDX content can reach h4-h6 and they wrap just as badly. */
 .super-root .notion-root :is(h1, h2, h3, h4, h5, h6),

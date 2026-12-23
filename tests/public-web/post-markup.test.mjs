@@ -39,6 +39,16 @@ test("browsers get every post the way React rendered it", async (t) => {
   }
 });
 
+test("a link written as a tag is the link that Markdown makes", async () => {
+  for (const href of ["/works", "https://example.com/"]) {
+    const [markdown, tag] = [`See [this page](${href}).`, `See <a href="${href}">this page</a>.`];
+    const published = await render(markdown);
+    assert.match(published, /<a [^>]*class="notion-link link"/);
+    assert.equal(await render(tag), published);
+    assert.equal(await withPreviewSources({}, () => render(tag)), published);
+  }
+});
+
 test("an image that is drawn as a chart stands outside the paragraph", async () => {
   const image = (name) => `![Description](https://cdn.jinkunchen.com/blog/6/${name}.png)`;
   const html = await render(["Before", image("bucket_trends_gsm8k300_llama_greedy"), image("photo"), "After"].join("\n\n"));

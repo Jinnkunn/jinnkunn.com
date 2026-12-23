@@ -1,101 +1,44 @@
-/* Blog index intentionally uses Notion collection classes from the production theme. */
+/* Blog keeps the collection classes of the production theme, but a post is a row
+ * like those of Publications and Works: a bullet, a bold title, quieter lines. */
 
-.page__blog .notion-collection.inline {
-  margin-top: 0;
-}
-
-.page__blog .notion-collection__header-wrapper {
-  margin-bottom: var(--ds-space-2);
-}
-
-.page__blog .notion-collection__header {
-  color: var(--ds-text-muted);
-  font-size: var(--ds-text-sm);
-  font-weight: var(--ds-weight-semibold);
-  letter-spacing: var(--ds-tracking-eyebrow);
-  line-height: var(--ds-leading-snug);
-  text-transform: uppercase;
-}
-
-.page__blog .notion-collection-list {
-  padding: var(--ds-space-1) 0 var(--ds-space-2);
-  border-top: 0;
-}
-
-.page__blog .notion-collection-list__item {
-  min-height: 42px;
-  align-items: center;
-  gap: var(--ds-space-3);
+.page__blog .notion-root > .notion-text {
+  min-height: 0;
   margin: 0;
-  padding: 8px var(--ds-space-2);
-  border-radius: var(--ds-radius-sm);
+  padding: 0;
 }
 
-.page__blog .notion-collection-list__item:hover {
-  background-color: var(--ds-interactive-hover);
+.blog-index {
+  margin: 0;
 }
 
-.page__blog .notion-collection-list__item .notion-property__title {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: none;
-  color: var(--ds-text-primary);
-  font-weight: var(--ds-weight-semibold);
-  line-height: var(--ds-leading-snug);
+.blog-index > .notion-collection-list__item {
+  display: list-item;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.page__blog .notion-collection-list__item .notion-property__title__icon-wrapper {
-  flex: 0 0 auto;
-  opacity: 0.54;
+.blog-index > .notion-collection-list__item + .notion-collection-list__item {
+  margin-top: var(--ds-prose-rich-block-gap);
 }
 
-.blog-index-copy { display: grid; gap: 4px; min-width: 0; }
-.blog-index-description { color: var(--ds-text-muted); font-weight: 400; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.page__blog .notion-collection-list__item { padding-block: 12px; align-items: flex-start; }
-.page__blog .notion-property__title__icon-wrapper { margin-top: 2px; }
+.blog-index > .notion-collection-list__item:hover {
+  background: none;
+}
 
-/* Right rail: date + reading time. 104px only fitted a date; the widest
- * long-form date measures ~124px and "NN min read" ~72px, so the floor now
- * covers both plus the gap and every row's rail lands on the same width. */
-.page__blog .notion-collection-list__item-content {
-  flex: 0 0 auto;
-  min-width: 204px;
-  gap: var(--ds-space-2);
+.blog-index strong {
+  overflow-wrap: anywhere;
+  font-weight: var(--ds-weight-strong);
+}
+
+/* The whole row leads to the post. */
+.blog-index-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+:is(.blog-index-description, .blog-index-meta) {
   color: var(--ds-text-muted);
-}
-
-.page__blog .notion-collection-list__item-property.notion-property__date,
-.page__blog .notion-collection-list__item-property:not(.notion-property__date) {
-  font-size: var(--ds-text-sm);
-  line-height: var(--ds-leading-snug);
-  color: inherit;
-}
-
-/* The reading-time property (the only untyped one in this list) reserves a
- * fixed column so the dates to its left keep a common right edge instead of
- * shifting row to row with "4" vs "12 min read". */
-.page__blog .notion-collection-list__item-property:not(.notion-property__date) {
-  min-width: 72px;
-  text-align: right;
-}
-
-@media (max-width: 640px) {
-  .page__blog .notion-collection-list__item {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
-    padding-block: 10px;
-  }
-
-  .page__blog .notion-collection-list__item-content {
-    min-width: 0;
-    padding-left: 26px;
-  }
-
-  /* Stacked rows have no shared right edge to align to, so the reading time
-   * drops its fixed column and simply follows the date across the rail gap. */
-  .page__blog .notion-collection-list__item-property:not(.notion-property__date) {
-    min-width: 0;
-    text-align: left;
-  }
 }

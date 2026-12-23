@@ -97,7 +97,10 @@ export function NowFeedClient({
 
       {recentUpdates.length > 0 ? (
         <details className="now-feed__history">
-          <summary>Recent trail</summary>
+          <summary>
+            <span className="notion-toggle__trigger_icon" aria-hidden="true"><span>‣</span></span>
+            Recent trail
+          </summary>
           <ol className="now-feed__updates" aria-label="Recent updates">
             {recentUpdates.map((item) => (
               <li className="now-feed__update" key={item.id}>

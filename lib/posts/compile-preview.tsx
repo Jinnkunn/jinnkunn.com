@@ -11,7 +11,7 @@ import rehypeSlug from "rehype-slug";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeKatex from "rehype-katex";
 import type { MDXComponents } from "mdx/types";
-import { collectPostHeadings, type PostHeading } from "./outline.ts";
+import { collectPostHeadings, keepHeadingsBelowTitle, type PostHeading } from "./outline.ts";
 import { staticMdxExpression } from "../site-admin/mdx-static-expressions.ts";
 import { compactTeachingArchiveLinks } from "./teaching-archive.ts";
 
@@ -49,6 +49,7 @@ export async function compilePreviewMdx(source: string, { teachingPage = false }
   aliasComponents(mdast as PreviewNode, aliases);
   let headings: PostHeading[] = [];
   const processor = unified().use(remarkRehype, { passThrough: ["mdxjsEsm", "mdxFlowExpression", "mdxTextExpression", "mdxJsxFlowElement", "mdxJsxTextElement"] })
+    .use(() => keepHeadingsBelowTitle)
     .use(rehypeSlug)
     .use(() => (tree) => { headings = collectPostHeadings(tree); })
     .use(rehypeAutolinkHeadings, { behavior: "wrap", properties: { className: "notion-heading__anchor-link" } })

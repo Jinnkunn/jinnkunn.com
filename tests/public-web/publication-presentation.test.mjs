@@ -180,24 +180,29 @@ test("publication presentation: both rendering paths show authors, venue, labels
   };
   const inline = renderToStaticMarkup(await PublicationsEntry({ data: JSON.stringify(entry) }));
   assert.ok(renderToStaticMarkup(PublicationList({ entries: [entry] })).includes(inline), "an entry in a page looks like one in the list");
-  const parts = ["pub-title-line", "pub-authors", "pub-venue-line", "pub-meta-line", "pub-type-tag", "pub-highlight-badge", "pub-resource-links"];
+  const parts = ["pub-title-line", "pub-authors", "pub-venue-line", "pub-highlight", "pub-resource-links"];
   const positions = parts.map((name) => inline.search(new RegExp(`class="(?:[^"]* )?${name}[ "]`)));
   assert.ok(positions.every((position, index) => position > (positions[index - 1] ?? 0)), JSON.stringify(positions));
-  assert.doesNotMatch(inline, /notion-toggle|aria-expanded|<br/, "nothing is folded away");
+  assert.doesNotMatch(inline, /<details|aria-expanded|<br/, "nothing is folded away");
 });
 
-test("publication presentation: a venue has a line of its own, above the labels and links", async () => {
-  const source = await readFile(new URL("../../components/publications/publication-list.tsx", import.meta.url), "utf8");
-  assert.match(source, /const hasMetadata = typeLabels\.length > 0 \|\| highlights\.length > 0 \|\| Boolean\(year\);/);
-  const venueStart = source.indexOf("{venueLines.map");
-  const metadataStart = source.indexOf("{hasMetadata &&", venueStart);
-  const linksStart = source.indexOf("<PublicationResourceLinks", metadataStart);
-  assert.ok(venueStart >= 0 && metadataStart > venueStart && linksStart > metadataStart);
-  const metadata = source.slice(metadataStart, linksStart);
-  assert.match(metadata, /pub-meta-line ds-meta-row/);
-  assert.match(metadata, /PublicationHighlightBadge/);
-  assert.match(metadata, /className="pub-type-tag" variant="outline"/);
-  assert.doesNotMatch(metadata, /pub-venue-line|highlighted-background|<code/);
+test("publication presentation: one line says where a paper appeared, and what is special about it", async () => {
+  const { PublicationDetails } = await importComponentModule("components/publications/publication-list.tsx");
+  const lines = (entry, showYear) => {
+    const markup = renderToStaticMarkup(PublicationDetails({ entry: { title: "A Fixture Paper", year: "2026", ...entry }, showYear }));
+    return [...markup.matchAll(/<span class="pub-venue-line[^"]*">(.*?)<\/span>/g)].map(([, line]) => line.replace(/<[^>]+>/g, ""));
+  };
+  const conference = { labels: ["conference"], venues: [{ type: "conference", text: "Conference on Fixtures" }] };
+  assert.deepEqual(lines(conference), ["Conference on Fixtures"], "the name already says that it is a conference");
+  assert.deepEqual(lines(conference, true), ["Conference on Fixtures · 2026"]);
+  assert.deepEqual(lines({ ...conference, highlights: ["oral", " ", "Best paper"] }), ["Conference on Fixtures · Oral presentation · Best paper"]);
+  assert.deepEqual(lines({ venues: [{ type: "conference", text: "Fixtures 2025" }] }, true), ["Fixtures 2025"], "the venue names a year itself");
+  assert.deepEqual(lines({ labels: ["conference"] }), ["Conference"], "a venue without a name");
+  assert.deepEqual(lines({ labels: ["arXiv"], venues: [{ type: "arXiv.org", text: "https://arxiv.org/abs/2601.00001" }] }), ["Preprint"]);
+  assert.deepEqual(lines({ labels: ["Dataset"], venues: [{ type: "journal", text: "Journal of Fixtures" }, { type: "workshop", text: "Fixture Workshop" }] }), [
+    "Journal of Fixtures · Dataset", "Fixture Workshop",
+  ]);
+  assert.deepEqual(lines({}), []);
 });
 
 test("publication citation: both rendering paths offer BibTeX, but only once a script can copy it", async () => {
@@ -205,7 +210,7 @@ test("publication citation: both rendering paths offer BibTeX, but only once a s
   const row = await read("components/publications/publication-list.tsx");
   assert.match(row, /<PublicationResourceLinks entry=\{entry\} \/>/);
   const links = await read("components/publications/publication-resource-links.tsx");
-  const button = /<button [^>]*className="pub-cite"[^>]*>/.exec(links)?.[0] ?? "";
+  const button = /<button [^>]*className="notion-link link pub-cite"[^>]*>/.exec(links)?.[0] ?? "";
   assert.match(button, / hidden /, "Without JavaScript the button would do nothing, so the page arrives without it");
   assert.match(button, /data-bibtex=\{bibtex\}/);
   // static.css resets every button with `all: unset`, which also undoes `hidden`.

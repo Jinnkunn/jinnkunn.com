@@ -1,7 +1,7 @@
-/* eslint-disable @next/next/no-html-link-for-pages -- Public pages use static-shell document navigation. */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { ClassicLink } from "@/components/classic/classic-link";
 import { ClassicPageShell } from "@/components/classic/classic-page-shell";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { getPublicCalendarEventById } from "@/lib/server/public-calendar-data";
@@ -133,22 +133,19 @@ export default async function CalendarEventPage({
     <ClassicPageShell
       title={event.title}
       className="super-content page__calendar-event"
+      breadcrumbs={[
+        { href: "/", label: "Home" },
+        { href: "/calendar", label: "Calendar" },
+        { href: `/calendar/${encodeURIComponent(event.id)}`, label: event.title },
+      ]}
     >
-      <article className="public-calendar-event">
-        <header className="public-calendar-event__header">
-          <p className="public-calendar-event__breadcrumb">
-            <a href="/calendar">← Back to calendar</a>
-          </p>
-          <h1 className="public-calendar-event__title">{event.title}</h1>
-          <p className="public-calendar-event__range">{formatRange(event)}</p>
-          {event.calendarTitle ? (
-            <p className="public-calendar-event__calendar">
-              {event.calendarTitle}
-            </p>
-          ) : null}
-        </header>
+      <div className="mdx-post__body ds-prose">
+        <p>{formatRange(event)}</p>
+        {event.calendarTitle ? (
+          <p className="public-calendar-event__note">{event.calendarTitle}</p>
+        ) : null}
         {event.visibility === "full" ? (
-          <div className="public-calendar-event__body">
+          <>
             {event.location ? (
               <p>
                 <strong>Location:</strong> {event.location}
@@ -157,25 +154,19 @@ export default async function CalendarEventPage({
             {event.url ? (
               <p>
                 <strong>Link:</strong>{" "}
-                <a href={event.url} rel="noreferrer">
-                  {event.url}
-                </a>
+                <ClassicLink href={event.url}>{event.url}</ClassicLink>
               </p>
             ) : null}
-            {event.description ? (
-              <div className="public-calendar-event__description">
-                {event.description.split(/\r?\n+/).map((paragraph, idx) => (
-                  <p key={idx}>{paragraph}</p>
-                ))}
-              </div>
-            ) : null}
-          </div>
+            {event.description
+              ?.split(/\r?\n+/)
+              .map((paragraph, idx) => <p key={idx}>{paragraph}</p>)}
+          </>
         ) : (
-          <p className="public-calendar-event__hint">
+          <p className="public-calendar-event__note">
             Time-only listing. The host shares more details closer to the date.
           </p>
         )}
-      </article>
+      </div>
     </ClassicPageShell>
   );
 }

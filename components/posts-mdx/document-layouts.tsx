@@ -2,12 +2,12 @@
 import { Fragment, type ReactNode } from "react";
 import { ClassicLink } from "@/components/classic/classic-link";
 import { ClassicPageShell } from "@/components/classic/classic-page-shell";
-import { ReasoningDriftSeries } from "@/components/blog-index/reasoning-drift-series";
 import type { PostEntry } from "@jinnkunn/content-core/posts";
 import { formatLongDate } from "@jinnkunn/content-core/posts";
 import type { PageEntry } from "@jinnkunn/content-core/pages";
 import { shouldShowPostOutline, type PostHeading } from "@/lib/posts/outline";
 import type { SeriesLink } from "@/lib/posts/reasoning-drift-series";
+import { ReasoningDriftSeries } from "./reasoning-drift-series";
 
 export type DocumentBreadcrumb = { label: string; href: string | null };
 export type AdjacentPost = { href: string; title: string };

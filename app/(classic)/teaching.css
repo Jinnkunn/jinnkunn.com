@@ -1,35 +1,30 @@
 /* Teaching uses production-style Notion quote, text, and bulleted-list blocks. */
 
 .teaching-intro {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
 }
 
 .teaching-list {
-  margin-top: 2px;
-  margin-bottom: 2px;
+  margin: 0;
 }
 
+/* A course is one or two lines, so it needs less room than a paper or a job. */
 .teaching-item {
+  margin: 0;
+  padding: 0;
   line-height: 24px;
 }
 
-.teaching-item:has(> details) {
-  position: relative;
-  list-style-type: none;
+.teaching-item + .teaching-item {
+  margin-top: var(--ds-space-2);
 }
 
-/* The disclosure sits behind the course label so its link has an independent hit target. */
+/* The whole label opens the notes. The triangle's button lies behind it, so a link
+ * in the label still goes where it says. */
 .teaching-item > details > summary {
-  position: absolute;
-  inset-block: 3px;
-  inset-inline: -1.5rem 0;
-  list-style: none;
-  cursor: pointer;
-}
-
-.teaching-item > details > summary::-webkit-details-marker {
-  display: none;
+  width: auto;
+  inset-inline-end: 0;
 }
 
 .teaching-item__label,
@@ -42,25 +37,21 @@
   pointer-events: none;
 }
 
-.teaching-item__label a {
-  pointer-events: auto;
-}
-
-.teaching-item > details > summary:focus-visible {
-  outline: none;
-}
-
-.teaching-item:has(> details > summary:focus-visible) > .teaching-item__label {
-  outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
-  outline-offset: var(--ds-focus-ring-offset);
-}
-
 .teaching-item__notes {
+  margin-top: var(--ds-space-2);
   white-space: normal;
 }
 
-.teaching-item__notes > :where(p, h4) {
-  margin-block: 0.4em;
+.teaching-item__notes > :where(h2, h3, h4, h5, h6) {
+  margin-block: var(--ds-prose-paragraph-gap) var(--ds-space-1);
+}
+
+.teaching-item__notes > :first-child {
+  margin-block-start: 0;
+}
+
+.teaching-item__label a {
+  pointer-events: auto;
 }
 
 .teaching-item__notes [id] {
@@ -72,21 +63,15 @@
 }
 
 .teaching-terms {
-  display: grid;
-  gap: 16px;
-  margin-block: 20px;
+  margin-block: var(--ds-prose-section-gap);
 }
 
 #latest-term {
   scroll-margin-top: 5rem;
 }
 
-.teaching-term h3 {
-  margin-block: 0 4px;
-  font-size: 1rem;
-}
-
-.teaching-term-period {
-  margin-block: 0 4px;
+/* The period belongs to the heading above it. */
+.mdx-post__body .teaching-term-period {
+  margin-block: calc(var(--ds-space-1) - var(--ds-prose-heading-gap)) var(--ds-space-2);
   color: var(--ds-text-muted);
 }

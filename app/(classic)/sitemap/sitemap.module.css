@@ -1,9 +1,6 @@
-.lead {
-  margin-bottom: 14px;
-}
-
+/* The links have 6px inside for the shade under them. */
 .tree {
-  width: 100%;
+  margin: var(--ds-space-2) -6px 0;
 }
 
 .level {
@@ -26,13 +23,13 @@
 
 .link {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 0 10px;
   max-width: 100%;
   border-radius: 8px;
   color: var(--color-text-default);
   text-decoration: none;
-  line-height: 1.45;
   padding: 2px 6px;
 }
 
@@ -42,8 +39,7 @@
 
 .title {
   color: inherit;
-  font-size: 15px;
-  font-weight: 500;
+  font-weight: var(--ds-weight-medium);
   overflow-wrap: anywhere;
 }
 
@@ -58,7 +54,7 @@
     "Liberation Mono",
     "Courier New",
     monospace;
-  font-size: 12px;
+  font-size: var(--ds-text-sm);
   overflow-wrap: anywhere;
 }
 
