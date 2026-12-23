@@ -440,7 +440,7 @@
   text-decoration-color: currentColor;
 }
 
-.page__blog-post .mdx-post__meta {
+.super-content .mdx-post__meta {
   --ds-property-strip-margin: -2px 0 22px;
   --ds-property-strip-padding: 5px;
   --ds-property-strip-gap: 2px;
@@ -458,14 +458,14 @@
     0 8px 24px color-mix(in srgb, var(--ds-text-primary) 5%, transparent);
 }
 
-.page__blog-post .mdx-post__meta-item.ds-property-strip__item {
+.super-content .mdx-post__meta-item.ds-property-strip__item {
   display: flex;
   grid-template-columns: none;
   min-height: 0;
   gap: 0;
 }
 
-.page__blog-post .mdx-post__meta .ds-property-strip__property {
+.super-content .mdx-post__meta .ds-property-strip__property {
   display: inline-flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -479,8 +479,8 @@
   overflow: visible;
 }
 
-.page__blog-post .mdx-post__meta .date,
-.page__blog-post .mdx-post__reading {
+.super-content .mdx-post__meta .date,
+.super-content .mdx-post__reading {
   color: inherit;
 }
 

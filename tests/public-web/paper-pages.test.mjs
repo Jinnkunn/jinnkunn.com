@@ -146,7 +146,7 @@ test("paper page: made from the entry, with nothing to write", async (t) => {
   const page = await visit("/publications/revguard");
   assert.deepEqual(texts(byTag(page, "h1")), [REVGUARD.title]);
   assert.deepEqual(texts(byClass(page, "notion-breadcrumb__title")), ["Home", "Publications", REVGUARD.title]);
-  assert.deepEqual(lines(page), ["X. Yu, J. Chen", "Conference2026", "Findings of Testing", "arXivBibTeX"]);
+  assert.deepEqual(lines(page), ["X. Yu, J. Chen", "Findings of Testing", "Conference2026arXivBibTeX"]);
   const [cite] = byClass(page, "pub-cite");
   assert.match(attribute(cite, "data-bibtex"), /^@inproceedings\{yu2026revguard,/);
 
@@ -171,7 +171,7 @@ test("paper page: shows the abstract with its formulas and links, and the list d
   assert.deepEqual(texts(byTag(first, "annotation")), ["O(n^2)", "\\sim"], "formulas are typeset, prices are not");
   assert.equal(text(second), "Code: https://code.test/revguard.");
   assert.deepEqual(byTag(second, "a").map((link) => attribute(link, "href")), ["https://code.test/revguard"]);
-  assert.equal(lines(page).at(-1), "arXivSlidesBibTeX");
+  assert.equal(lines(page).at(-1), "Conference2026arXivSlidesBibTeX");
 
   const [data] = byTag(page, "script").map((script) => JSON.parse(text(script)));
   const article = data.find((node) => node["@type"] === "ScholarlyArticle");
@@ -180,7 +180,7 @@ test("paper page: shows the abstract with its formulas and links, and the list d
   assert.equal((await pages.generateMetadata(props("/publications/revguard"))).description, "X. Yu, J. Chen. Findings of Testing, 2026.");
 
   const list = await visit("/publications");
-  assert.equal(lines(list).at(-1), "arXivSlidesBibTeX");
+  assert.equal(lines(list).at(-1), "ConferencearXivSlidesBibTeX");
   assert.doesNotMatch(text(byTag(list, "article")[0]), /Abstract|It costs/);
 });
 

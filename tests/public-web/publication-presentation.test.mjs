@@ -170,7 +170,7 @@ test("publication presentation: every real entry keeps its types, venue names an
   }
 });
 
-test("publication presentation: both rendering paths show authors, labels, venue and links, in this order", async () => {
+test("publication presentation: both rendering paths show authors, venue, labels and links, in this order", async () => {
   const { PublicationList } = await importComponentModule("components/publications/publication-list.tsx");
   const { PublicationsEntry } = await importComponentModule("components/posts-mdx/publications-entry.tsx");
   const entry = {
@@ -180,24 +180,24 @@ test("publication presentation: both rendering paths show authors, labels, venue
   };
   const inline = renderToStaticMarkup(await PublicationsEntry({ data: JSON.stringify(entry) }));
   assert.ok(renderToStaticMarkup(PublicationList({ entries: [entry] })).includes(inline), "an entry in a page looks like one in the list");
-  const parts = ["pub-title-line", "pub-authors", "pub-meta-line", "pub-type-tag", "pub-highlight-badge", "pub-venue-line", "pub-resource-links"];
+  const parts = ["pub-title-line", "pub-authors", "pub-venue-line", "pub-meta-line", "pub-type-tag", "pub-highlight-badge", "pub-resource-links"];
   const positions = parts.map((name) => inline.search(new RegExp(`class="(?:[^"]* )?${name}[ "]`)));
   assert.ok(positions.every((position, index) => position > (positions[index - 1] ?? 0)), JSON.stringify(positions));
   assert.doesNotMatch(inline, /notion-toggle|aria-expanded|<br/, "nothing is folded away");
 });
 
-test("publication presentation: the shared row puts the venue below labels and highlights", async () => {
+test("publication presentation: a venue has a line of its own, above the labels and links", async () => {
   const source = await readFile(new URL("../../components/publications/publication-list.tsx", import.meta.url), "utf8");
   assert.match(source, /const hasMetadata = typeLabels\.length > 0 \|\| highlights\.length > 0 \|\| Boolean\(year\);/);
-  const metadataStart = source.indexOf("{hasMetadata &&");
-  const venueStart = source.indexOf("{venueLines.map", metadataStart);
-  assert.ok(metadataStart >= 0 && venueStart > metadataStart);
-  const metadata = source.slice(metadataStart, venueStart);
+  const venueStart = source.indexOf("{venueLines.map");
+  const metadataStart = source.indexOf("{hasMetadata &&", venueStart);
+  const linksStart = source.indexOf("<PublicationResourceLinks", metadataStart);
+  assert.ok(venueStart >= 0 && metadataStart > venueStart && linksStart > metadataStart);
+  const metadata = source.slice(metadataStart, linksStart);
   assert.match(metadata, /pub-meta-line ds-meta-row/);
   assert.match(metadata, /PublicationHighlightBadge/);
   assert.match(metadata, /className="pub-type-tag" variant="outline"/);
   assert.doesNotMatch(metadata, /pub-venue-line|highlighted-background|<code/);
-  assert.ok(venueStart < source.indexOf("<PublicationResourceLinks"));
 });
 
 test("publication citation: both rendering paths offer BibTeX, but only once a script can copy it", async () => {

@@ -1,5 +1,6 @@
-/* Publications keeps the plain list of the original Notion page. A paper's own
- * page repeats everything below the title. */
+/* Publications keeps the plain list of the original Notion page: a bold title that
+ * leads to the paper's own page, and quieter lines below it. The paper's page repeats
+ * everything below the title. */
 
 .publication-year {
   display: contents;
@@ -7,96 +8,94 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Far more room between two papers than between the lines of one. */
 .pub-entry {
-  padding: 7px 2px;
+  padding: 11px 2px;
   scroll-margin-top: 1rem;
 }
 
-.pub-entry,
-.pub-details {
-  line-height: 24px;
-}
-
-.pub-details {
-  overflow-wrap: anywhere;
-}
-
-/* On the paper's own page, the update date and the text follow. */
-.pub-details ~ :is(.mdx-post__meta, .mdx-post__body) {
-  margin-top: 24px;
-}
-
-.pub-authors {
-  display: block;
-  text-wrap: pretty;
-}
-
-.pub-authors strong {
-  white-space: nowrap;
-}
-
-/* The same quiet underline as the bold links on /bio. */
-.pub-title-link {
-  color: inherit;
-  text-decoration: underline 1px var(--ds-border-strong);
-  text-underline-offset: 5px;
-}
-
-.pub-title-link:hover {
-  text-decoration-color: currentColor;
-}
-
-:is(.pub-title-link, .pub-permalink, .pub-cite):focus-visible {
-  outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
-  outline-offset: var(--ds-focus-ring-offset);
-}
-
-.pub-permalink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  min-height: 24px;
-  color: var(--color-text-gray);
-  text-decoration: none;
-  font-size: 0.85em;
-}
-
-.pub-permalink:hover {
-  text-decoration: underline;
-}
-
 .pub-title-line {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ds-space-1);
+  line-height: 24px;
+  text-wrap: balance;
 }
 
 .pub-title-text {
-  min-width: 0;
   overflow-wrap: anywhere;
+  white-space: normal;
+  font-weight: var(--ds-weight-semibold);
+}
+
+/* A title looks like the other links of the site only while it is pointed at. */
+.pub-title-link {
+  color: inherit;
+  background: linear-gradient(var(--ds-link-highlight), var(--ds-link-highlight)) 0 100% / 100% 0 no-repeat;
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 0.22em;
+  transition:
+    background-size 620ms cubic-bezier(0.16, 1, 0.3, 1),
+    text-decoration-color 180ms ease;
+}
+
+.pub-title-link:hover {
+  background-size: 100% 0.42em;
+  text-decoration-color: var(--ds-link-underline);
+}
+
+.pub-details {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.pub-entry .pub-details {
+  margin-top: 3px;
+  font-size: var(--ds-text-md);
+}
+
+/* On the paper's own page, the update date or the text follows. */
+.pub-details + :is(.mdx-post__meta, .mdx-post__body) {
+  margin-top: 24px;
+}
+
+:is(.pub-authors, .pub-venue-line) {
+  display: block;
+}
+
+/* A name stays on one line. */
+.pub-authors > :is(strong, span) {
+  white-space: nowrap;
+}
+
+/* What kind of paper it is, and where to get it. */
+.pub-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  margin-top: 5px;
+  font-size: var(--ds-text-md);
+}
+
+.pub-entry .pub-foot {
+  font-size: var(--ds-text-sm);
 }
 
 .pub-meta-line.ds-meta-row {
   display: flex;
-  --ds-meta-row-margin-top: 3px;
-  --ds-meta-row-gap: 4px 8px;
+  --ds-meta-row-gap: 4px 10px;
 }
 
 .pub-type-tag.ds-badge {
   max-inline-size: 100%;
   min-height: 20px;
   padding: 2px 7px;
+  border-color: var(--ds-border-emphasis);
   border-radius: 5px;
-  font-weight: var(--ds-weight-semibold);
+  color: var(--ds-text-muted);
+  font-weight: var(--ds-weight-medium);
   line-height: 1.2;
   overflow-wrap: anywhere;
   white-space: normal;
-}
-
-.pub-venue-line {
-  display: block;
-  margin-top: 2px;
 }
 
 .pub-highlight-list {
@@ -106,7 +105,7 @@
 .pub-highlight-badge {
   --ds-status-marker-gap: 4px;
   --ds-status-marker-font-size: var(--ds-text-xs);
-  --ds-status-marker-font-weight: 600;
+  --ds-status-marker-font-weight: var(--ds-weight-medium);
   --ds-status-marker-line-height: 1;
 }
 
@@ -124,30 +123,23 @@
   color: var(--color-text-default);
 }
 
-.pub-resource-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 14px; }
-.pub-resource-links a { position: relative; z-index: 1; }
-
-/* The BibTeX button looks like the links beside it (a.notion-link.link). */
-.pub-cite {
-  padding: 0.04em 0.08em;
-  border-radius: 4px;
-  background:
-    linear-gradient(var(--ds-link-highlight), var(--ds-link-highlight)) 0 100% / 100% 0 no-repeat,
-    linear-gradient(to top, transparent 55%, var(--ds-link-highlight) 55%) 0 100% / 100% 0.42em no-repeat;
-  text-decoration: underline 2px var(--ds-link-underline);
-  text-underline-offset: 0.22em;
-  opacity: 0.7;
-  cursor: pointer;
-  transition:
-    background-size 620ms cubic-bezier(0.16, 1, 0.3, 1),
-    text-decoration-color 180ms ease,
-    opacity 100ms ease-in;
+.pub-resource-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
 }
 
-.pub-cite:hover {
-  background-size: 100% 1.35em, 100% 0.42em;
-  text-decoration-color: var(--ds-link-underline-hover);
-  opacity: 1;
+.pub-resource-links > :is(a, .pub-cite) {
+  color: var(--color-text-gray);
+  line-height: 24px;
+  text-decoration: underline 1px var(--ds-border-emphasis);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.pub-resource-links > :hover {
+  color: var(--ds-text-primary);
+  text-decoration-color: currentColor;
 }
 
 /* Hidden until its script runs, but keeps its place so nothing moves then. */
@@ -155,8 +147,14 @@
   visibility: hidden;
 }
 
+.pub-title-link:focus-visible,
+.pub-resource-links > :focus-visible {
+  outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pub-cite {
+  .pub-title-link {
     transition: none;
   }
 }

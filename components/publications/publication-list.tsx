@@ -44,7 +44,7 @@ function AuthorsLine({ authors, moreHref }: { authors: PublicationAuthor[]; more
       {shown.map(({ name, isSelf, position }, index) => (
         <Fragment key={position}>
           {index > 0 && (position > shown[index - 1].position + 1 ? ", … " : ", ")}
-          {isSelf ? <strong className="highlighted-color color-default"><u>{name}</u></strong> : name}
+          {isSelf ? <strong className="highlighted-color color-default">{name}</strong> : <span>{name}</span>}
         </Fragment>
       ))}
       {shown.length < authors.length && (
@@ -69,29 +69,31 @@ export function PublicationDetails({ entry, showYear, moreHref }: {
   return (
     <div className="pub-details notion-semantic-string">
       <AuthorsLine authors={publicationAuthors(entry)} moreHref={moreHref} />
-      {hasMetadata && (
-        <span className="pub-meta-line ds-meta-row">
-          {typeLabels.map((label) => (
-            <Badge key={label} className="pub-type-tag" variant="outline" size="sm">
-              {label}
-            </Badge>
-          ))}
-          {year && <time className="highlighted-color color-gray" dateTime={year}>{year}</time>}
-          {highlights.length > 0 && (
-            <span className="pub-highlight-list ds-meta-list">
-              {highlights.map((highlight) => (
-                <PublicationHighlightBadge key={highlight} highlight={highlight} />
-              ))}
-            </span>
-          )}
-        </span>
-      )}
       {venueLines.map((text) => (
         <span key={text} className="pub-venue-line highlighted-color color-gray">
           {text}
         </span>
       ))}
-      <PublicationResourceLinks entry={entry} />
+      <div className="pub-foot">
+        {hasMetadata && (
+          <span className="pub-meta-line ds-meta-row">
+            {typeLabels.map((label) => (
+              <Badge key={label} className="pub-type-tag" variant="outline" size="sm">
+                {label}
+              </Badge>
+            ))}
+            {year && <time className="highlighted-color color-gray" dateTime={year}>{year}</time>}
+            {highlights.length > 0 && (
+              <span className="pub-highlight-list ds-meta-list">
+                {highlights.map((highlight) => (
+                  <PublicationHighlightBadge key={highlight} highlight={highlight} />
+                ))}
+              </span>
+            )}
+          </span>
+        )}
+        <PublicationResourceLinks entry={entry} />
+      </div>
     </div>
   );
 }
@@ -99,13 +101,11 @@ export function PublicationDetails({ entry, showYear, moreHref }: {
 /** `href` is the paper's own page, if it has one. */
 export function PublicationRow({ entry, href }: { entry: IdentifiedPublication; href?: string }) {
   const title = entry.title || "Untitled publication";
-  const anchor = publicationAnchorId(entry.entryId);
 
   return (
-    <div id={anchor} tabIndex={-1} className="pub-entry">
+    <div id={publicationAnchorId(entry.entryId)} tabIndex={-1} className="pub-entry">
       <div className="pub-title-line notion-semantic-string">
-        <strong className="pub-title-text">{href ? <a className="pub-title-link" href={href}>{title}</a> : title}</strong>{" "}
-        <a className="pub-permalink" href={`#${anchor}`} aria-label={`Link to ${title}`} title="Link to this publication">#</a>
+        <strong className="pub-title-text">{href ? <a className="pub-title-link" href={href}>{title}</a> : title}</strong>
       </div>
       <PublicationDetails entry={entry} moreHref={href} />
     </div>

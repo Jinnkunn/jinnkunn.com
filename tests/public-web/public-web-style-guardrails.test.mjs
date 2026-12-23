@@ -923,7 +923,7 @@ test("public-web-style-guardrails: blog post metadata renders as a distinct Noti
     "mask: var(--notion-property-date-icon) center / 15px 15px no-repeat;",
     "Blog post date property icon CSS",
   );
-  assertIncludes(postsCss, ".page__blog-post .mdx-post__meta", "Blog post metadata strip CSS");
+  assertIncludes(postsCss, ".super-content .mdx-post__meta", "Metadata strip CSS of posts and pages");
   assertIncludes(postsCss, "--ds-property-strip-margin", "Blog post metadata strip CSS");
   assertIncludes(postsCss, "--mdx-post-reading-icon:", "Blog post reading-time icon CSS");
   assertIncludes(

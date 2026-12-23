@@ -261,8 +261,8 @@ async function main() {
       assert.equal(await row.evaluate((element) => {
         const badges = element.querySelector(".pub-meta-line")?.getBoundingClientRect();
         const venue = element.querySelector(".pub-venue-line")?.getBoundingClientRect();
-        return Boolean(badges && venue && venue.top >= badges.bottom - 1);
-      }), true);
+        return Boolean(badges && venue && badges.top >= venue.bottom - 1);
+      }), true, "Labels do not share the venue's line");
       const preprint = page.locator(".pub-entry").filter({
         has: page.locator(".pub-title-text").filter({ hasText: /^Static Sandboxes/ }),
       });
@@ -271,7 +271,6 @@ async function main() {
       const preprintLinks = preprint.getByRole("group", { name: "Publication resources" }).getByRole("link");
       assert.deepEqual(await preprintLinks.allTextContents(), ["arXiv"]);
       assert.equal(await preprintLinks.first().getAttribute("href"), "https://arxiv.org/abs/2510.13982");
-      assert.equal(await row.getByRole("link", { name: `Link to ${paperTitle}` }).getAttribute("href"), `#${anchor}`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.screenshot({ path: `/tmp/public-acceptance-publication-${viewport.width}.png`, animations: "disabled" });
 
@@ -283,12 +282,11 @@ async function main() {
       const cab = page.locator(".pub-entry").filter({ has: page.locator('.pub-title-link[href="/publications/cab-kws"]') });
       assert.deepEqual(await cab.locator(".pub-type-tag").allTextContents(), ["Conference", "Journal"]);
       assert.match((await cab.locator(".pub-venue-line").allTextContents())[1], /Lecture Notes in Computer Science/);
-      const longTitle = cab.locator(".pub-title-line");
-      assert.equal(await longTitle.evaluate((element) => {
-        const title = element.querySelector(".pub-title-text")?.getBoundingClientRect();
-        const link = element.querySelector(".pub-permalink")?.getBoundingClientRect();
-        return Boolean(title && link && Math.abs(link.top - title.top) < 2 && link.left >= title.right);
-      }), true, "A long title must not push its permalink onto an empty line");
+      const cabTitle = cab.locator(".pub-title-link");
+      const underline = () => cabTitle.evaluate((link) => getComputedStyle(link).textDecorationColor);
+      assert.equal(await underline(), "rgba(0, 0, 0, 0)", "A list of underlined titles is hard to read");
+      await cabTitle.focus();
+      assert.notEqual(await cabTitle.evaluate((link) => getComputedStyle(link).outlineStyle), "none", "The keyboard shows where it is");
 
       await page.goto(`${origin}/bio`);
       const reading = page.getByRole("region", { name: "Selected research reading" });
