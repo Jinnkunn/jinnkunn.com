@@ -35,20 +35,24 @@ function plainText(line: string): string {
     .trim();
 }
 
+/** Shortens a text to the length of a description, after a whole word. */
+export function clipDescription(text: string): string {
+  if (text.length <= DESC_MAX_LEN) return text;
+  const slice = text.slice(0, DESC_MAX_LEN);
+  const lastSpace = slice.lastIndexOf(" ");
+  const trimmed = (lastSpace > DESC_MIN_LEN ? slice.slice(0, lastSpace) : slice).replace(
+    /[,;:\s]+$/,
+    "",
+  );
+  return `${trimmed}…`;
+}
+
 export function extractDescriptionFromBody(body: string, explicit?: string): string | null {
   if (explicit && explicit.trim()) return explicit.trim();
   for (const line of body.split(/\n+/)) {
     if (isLinkBar(line)) continue;
     const raw = plainText(line);
-    if (raw.length < DESC_MIN_LEN) continue;
-    if (raw.length <= DESC_MAX_LEN) return raw;
-    const slice = raw.slice(0, DESC_MAX_LEN);
-    const lastSpace = slice.lastIndexOf(" ");
-    const trimmed = (lastSpace > DESC_MIN_LEN ? slice.slice(0, lastSpace) : slice).replace(
-      /[,;:\s]+$/,
-      "",
-    );
-    return `${trimmed}…`;
+    if (raw.length >= DESC_MIN_LEN) return clipDescription(raw);
   }
   return null;
 }

@@ -53,8 +53,8 @@ export function PostArticle({ entry, headings, children, prev = null, next = nul
   </ClassicPageShell>;
 }
 
-export function PageArticle({ entry, trail, lead, children }: {
-  entry: Pick<PageEntry, "title" | "updatedIso">; trail: DocumentBreadcrumb[]; lead?: ReactNode; children?: ReactNode;
+export function PageArticle({ entry, trail, lead, closing, children }: {
+  entry: Pick<PageEntry, "title" | "updatedIso">; trail: DocumentBreadcrumb[]; lead?: ReactNode; closing?: ReactNode; children?: ReactNode;
 }) {
   return <ClassicPageShell title={entry.title || "Untitled Page"} className="super-content page__mdx-page parent-page__mdx-page" beforeHeader={<Breadcrumbs trail={trail} />}>
     {lead}
@@ -64,6 +64,7 @@ export function PageArticle({ entry, trail, lead, children }: {
       </div></div>
     </div> : null}
     {children ? <div className="mdx-post__body ds-prose">{children}</div> : null}
+    {closing}
   </ClassicPageShell>;
 }
 

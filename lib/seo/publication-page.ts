@@ -1,3 +1,4 @@
+import { clipDescription } from "../../packages/content-core/src/mdx-description.ts";
 import type { PublicationStructuredEntry } from "../../packages/content-core/src/publications.ts";
 import { publicationCitation } from "../shared/publication-citation.ts";
 
@@ -15,8 +16,11 @@ export function findPublicationByTitle<T extends PublicationStructuredEntry>(
   return key ? entries.find((entry) => titleKey(entry.title) === key) : undefined;
 }
 
-/** "J. Chen, X. Yu. Findings of ACL, 2026." for search results and link previews. */
+/** For search results and link previews: how the abstract begins, or without
+ * one "J. Chen, X. Yu. Findings of ACL, 2026." */
 export function publicationDescription(entry: PublicationStructuredEntry): string {
+  const abstract = entry.abstract?.replace(/\s+/g, " ").trim();
+  if (abstract) return clipDescription(abstract);
   const { authors, venue, year } = publicationCitation(entry);
   return [authors.join(", "), [venue?.name, year].filter(Boolean).join(", ")]
     .filter(Boolean)

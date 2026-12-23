@@ -19,11 +19,13 @@ async function buildBreadcrumbTrail(entry: ShownPage): Promise<DocumentBreadcrum
   ];
 }
 
-/** `lead` comes between the title and the text. A page may consist of it alone. */
-export async function PageView({ entry, source, lead }: { entry: ShownPage; source: string; lead?: ReactNode }) {
-  if (!source) return <PageArticle entry={entry} trail={await buildBreadcrumbTrail(entry)} lead={lead} />;
+/** `lead` comes between the title and the text, `closing` after the text. A page may consist of these alone. */
+export async function PageView({ entry, source, lead, closing }: {
+  entry: ShownPage; source: string; lead?: ReactNode; closing?: ReactNode;
+}) {
+  if (!source) return <PageArticle entry={entry} trail={await buildBreadcrumbTrail(entry)} lead={lead} closing={closing} />;
   const [{ Content }, trail] = await Promise.all([compilePostMdx(source, { teachingPage: entry.slug === "teaching" }), buildBreadcrumbTrail(entry)]);
-  return <PageArticle entry={entry} trail={trail} lead={lead}>
+  return <PageArticle entry={entry} trail={trail} lead={lead} closing={closing}>
     <Content components={postMdxComponents} />
     {entry.slug === "bio" ? <BioResearchReading /> : null}
   </PageArticle>;

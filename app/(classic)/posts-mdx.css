@@ -793,10 +793,14 @@
   letter-spacing: 0;
 }
 
-.reading-guide > ol {
+.reading-guide > :is(ol, ul) {
   margin: 0;
   padding-inline-start: 1.4em;
   list-style: decimal;
+}
+
+.reading-guide > ul {
+  list-style: disc;
 }
 
 .reading-guide li + li {

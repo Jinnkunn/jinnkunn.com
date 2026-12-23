@@ -1,16 +1,20 @@
 import "server-only";
 
 import type { PageEntry } from "@jinnkunn/content-core/pages";
+import type { PostEntry } from "@jinnkunn/content-core/posts";
 
 import { publicationsDisplayedOnPage } from "@/lib/components/parse";
 import { readComponentSource } from "@/lib/components/source";
 import { listPages, readPage } from "@/lib/pages/store";
+import { compareBlogDocuments } from "@/lib/posts/navigation";
 import { isPagePreview } from "@/lib/posts/preview-context";
+import { listPosts, readPost } from "@/lib/posts/store";
 import { getProtectedRoutes } from "@/lib/protected-routes";
 import { findProtectedMatch } from "@/lib/routes/strategy";
 import { findPublicationByTitle } from "@/lib/seo/publication-page";
 import type { IdentifiedPublication } from "@/lib/shared/publication-identity";
 import { paperPages, type PaperPage } from "./paper-pages";
+import { linksToPaper } from "./paper-posts";
 
 /** The papers everyone can see on /publications, so other pages may repeat them. */
 export async function loadPublicPublications(): Promise<IdentifiedPublication[]> {
@@ -25,6 +29,17 @@ export async function loadPaperPages(): Promise<PaperPage<PageEntry>[]> {
   const [papers, pages] = await Promise.all([loadPublicPublications(), listPages()]);
   const rules = getProtectedRoutes();
   return paperPages(papers, pages.map(({ entry }) => entry), (route) => !findProtectedMatch(route, rules));
+}
+
+/** The posts everyone can read that link to a paper, newest first. */
+export async function loadPaperPosts(page: PaperPage<PageEntry>): Promise<PostEntry[]> {
+  const rules = getProtectedRoutes();
+  const posts = (await listPosts()).filter(({ entry }) => !findProtectedMatch(entry.href, rules));
+  const sources = await Promise.all(posts.map(({ entry }) => readPost(entry.slug)));
+  return posts
+    .filter((_, index) => linksToPaper(sources[index]?.source ?? "", page))
+    .map(({ entry }) => entry)
+    .sort(compareBlogDocuments);
 }
 
 /** Where the papers of a list have their pages, by entry ID. */

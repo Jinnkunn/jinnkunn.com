@@ -1,9 +1,17 @@
 import type { SiteConfig } from "@/lib/site-config";
+import type { ProfileFacts } from "@/lib/seo/profile-page";
 import type { PublicationStructuredEntry } from "@/lib/seo/publications-items";
 
 import { publicationAuthors, publicationCitation } from "../shared/publication-citation.ts";
 import { isPaperLink, publicationLinks } from "../shared/publication-links.ts";
-import { canonicalAbsolute, detectSiteOrigin, getMetadataBase, resolvePageImage, type ArticleImages } from "./metadata.ts";
+import {
+  BLOG_DESCRIPTION,
+  canonicalAbsolute,
+  detectSiteOrigin,
+  getMetadataBase,
+  resolvePageImage,
+  type ArticleImages,
+} from "./metadata.ts";
 
 type JsonLdObject = Record<string, unknown>;
 
@@ -97,6 +105,33 @@ export function buildHomeStructuredData(cfg: SiteConfig, profile?: PersonProfile
   return [person, website, webpage];
 }
 
+/** For the page about the owner. https://developers.google.com/search/docs/appearance/structured-data/profile-page */
+export function buildProfilePageStructuredData(
+  cfg: SiteConfig,
+  input: { pathname: string; title: string; description?: string | null } & ProfileFacts,
+  profile?: PersonProfile,
+): JsonLdObject[] {
+  const ids = baseIds();
+  const pageId = canonicalAbsolute(input.pathname);
+  const person: JsonLdObject = {
+    ...buildPersonStructuredData(cfg, profile),
+    ...(input.alternateName ? { alternateName: input.alternateName } : {}),
+    ...(input.description ? { description: input.description } : {}),
+    ...(input.affiliation ? { affiliation: { "@type": "Organization", name: input.affiliation } } : {}),
+  };
+  const page: JsonLdObject = {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    "@id": pageId,
+    url: pageId,
+    name: input.title,
+    inLanguage: cfg.lang || "en",
+    isPartOf: { "@id": ids.websiteId },
+    mainEntity: person,
+  };
+  return [page, buildWebsiteStructuredData(cfg)];
+}
+
 export function buildBlogIndexStructuredData(
   cfg: SiteConfig,
   posts: Array<{ title: string; pathname: string; dateIso?: string | null }>,
@@ -111,7 +146,7 @@ export function buildBlogIndexStructuredData(
     "@id": canonicalAbsolute("/blog"),
     url: canonicalAbsolute("/blog"),
     name: "Blog",
-    description: cfg.seo.description,
+    description: BLOG_DESCRIPTION,
     inLanguage: cfg.lang || "en",
     isPartOf: { "@id": ids.websiteId },
     author: { "@id": ids.personId },

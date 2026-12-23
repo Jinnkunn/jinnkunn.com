@@ -3,13 +3,15 @@ import { notFound } from "next/navigation";
 
 import { PageView } from "@/components/posts-mdx/page-view";
 import { PaperLead } from "@/components/publications/paper-lead";
+import { PaperPosts } from "@/components/publications/paper-posts";
 import JsonLdScript from "@/components/seo/json-ld-script";
 import { getPageEntry, getPageSlugs, readPageSource } from "@/lib/pages/index";
-import { loadPagePublication, loadPaperPages } from "@/lib/publications/public-entries";
+import { loadPagePublication, loadPaperPages, loadPaperPosts } from "@/lib/publications/public-entries";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { loadPersonProfile } from "@/lib/seo/person-profile";
+import { profileFacts } from "@/lib/seo/profile-page";
 import { citationMetaTags, publicationDescription } from "@/lib/seo/publication-page";
-import { buildPublicationPageStructuredData } from "@/lib/seo/structured-data";
+import { buildProfilePageStructuredData, buildPublicationPageStructuredData } from "@/lib/seo/structured-data";
 import { getSiteConfig } from "@/lib/site-config";
 
 export const dynamic = "force-static";
@@ -44,7 +46,8 @@ async function loadSlugPage(slug: string) {
   if (paperPage && !paperPage.page) {
     const { paper } = paperPage;
     // Even if a draft sits at this address, only the listed facts are public.
-    return { entry: { slug, title: paper.title, description: null, updatedIso: null }, source: "", publication: paper, pathname: route };
+    const entry = { slug, title: paper.title, description: null, updatedIso: null };
+    return { entry, source: "", publication: paper, paperPage, pathname: route };
   }
   const entry = paperPage?.page ?? (await getPageEntry(slug));
   const file = entry && (await readPageSource(entry.slug));
@@ -53,8 +56,22 @@ async function loadSlugPage(slug: string) {
     entry,
     source: file.source,
     publication: paperPage?.paper ?? (await loadPagePublication(entry)),
+    paperPage,
     pathname: paperPage?.route ?? route,
   };
+}
+
+type SlugPageContent = NonNullable<Awaited<ReturnType<typeof loadSlugPage>>>;
+
+/** What search engines read about a page: the facts of its paper, or on Bio of its person. */
+async function structuredData({ entry, source, publication, pathname }: SlugPageContent) {
+  const { slug, title, description } = entry;
+  if (!publication && slug !== "bio") return null;
+  const cfg = getSiteConfig();
+  const profile = await loadPersonProfile();
+  return publication
+    ? buildPublicationPageStructuredData(cfg, { pathname, description, publication }, profile)
+    : buildProfilePageStructuredData(cfg, { pathname, title, description, ...profileFacts(source) }, profile);
 }
 
 export async function generateMetadata({
@@ -96,19 +113,16 @@ export default async function SlugPage({
 }) {
   const page = await loadSlugPage((await params).slug.join("/"));
   if (!page) notFound();
-  const { entry, source, publication, pathname } = page;
-  const jsonLd = publication && buildPublicationPageStructuredData(getSiteConfig(), {
-    pathname,
-    description: entry.description,
-    publication,
-  }, await loadPersonProfile());
+  const { entry, source, publication, paperPage } = page;
+  const jsonLd = await structuredData(page);
   return (
     <>
-      {jsonLd && <JsonLdScript id="ld-publication" data={jsonLd} />}
+      {jsonLd && <JsonLdScript id={publication ? "ld-publication" : "ld-profile"} data={jsonLd} />}
       <PageView
         entry={entry}
         source={source}
         lead={publication && <PaperLead entry={publication} />}
+        closing={paperPage && <PaperPosts posts={await loadPaperPosts(paperPage)} />}
       />
     </>
   );

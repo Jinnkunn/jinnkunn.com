@@ -18,6 +18,8 @@ export const metadata: Metadata = {
   title: "Page not found",
   description: "That page does not exist. Jump back to the home page or another section.",
   robots: { index: false, follow: false },
+  // Otherwise the layout names the home page as the address of this one.
+  alternates: null,
 };
 
 export default function NotFound() {

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { BlogIndexView } from "@/components/blog-index/blog-index-view";
 import JsonLdScript from "@/components/seo/json-ld-script";
 import { getBlogIndex, getReasoningDriftSeries } from "@/lib/blog";
-import { FEED_PATH, buildPageMetadata } from "@/lib/seo/metadata";
+import { BLOG_DESCRIPTION, FEED_PATH, buildPageMetadata } from "@/lib/seo/metadata";
 import { loadPersonProfile } from "@/lib/seo/person-profile";
 import { buildBlogIndexStructuredData } from "@/lib/seo/structured-data";
 import { getSiteConfig } from "@/lib/site-config";
@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return buildPageMetadata({
     cfg,
     title: BLOG_TITLE,
-    description: "Jinkun's Blog",
+    description: BLOG_DESCRIPTION,
     pathname: "/blog",
     type: "website",
   });

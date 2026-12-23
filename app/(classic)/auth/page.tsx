@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   title: "Protected",
   description: "Password required",
   robots: { index: false, follow: false },
+  // Otherwise the layout names the home page as the address of this one.
+  alternates: null,
 };
 
 export const dynamic = "force-dynamic";

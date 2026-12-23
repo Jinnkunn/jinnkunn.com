@@ -13,6 +13,10 @@ const FALLBACK_SITE_ORIGIN = "https://jinkunchen.com";
 export const FEED_PATH = "/rss.xml";
 const FEED_TITLE = "Blog";
 
+/** What the blog is about, for search results and feed readers. */
+export const BLOG_DESCRIPTION =
+  "Essays and experiments on large language models by Jinkun Chen: reasoning drift, context and memory order, retrieval, and trust in AI agents.";
+
 /** Emitted on every page so browsers/readers can autodiscover the feed.
  * Next merges `alternates` wholesale per route, so both the root and the
  * per-page builder have to carry it or pages would drop it. */

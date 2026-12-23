@@ -1,7 +1,7 @@
 import "server-only";
 
 import { ClassicLink } from "@/components/classic/classic-link";
-import { loadPublicPublications } from "@/lib/publications/public-entries";
+import { loadPaperRoutes, loadPublicPublications } from "@/lib/publications/public-entries";
 import { publicationAnchorId } from "@/lib/shared/publication-identity";
 import { publicationLinks } from "@/lib/shared/publication-links";
 
@@ -13,12 +13,16 @@ const TOPICS = [
 
 export async function BioResearchReading() {
   const entries = await loadPublicPublications();
+  const routes = await loadPaperRoutes(entries);
   const rows = TOPICS.flatMap(({ label, resource }) => {
     const entry = entries.find((entry) => publicationLinks(entry).some(({ href }) => {
       const url = new URL(href);
       return `${url.hostname.replace(/^www\./, "")}${url.pathname.replace(/\/$/, "")}` === resource;
     }));
-    return entry ? [{ label, title: entry.title, href: `/publications#${publicationAnchorId(entry.entryId)}` }] : [];
+    if (!entry) return [];
+    // A paper whose page is protected still has its place in the list.
+    const href = routes.get(entry.entryId) ?? `/publications#${publicationAnchorId(entry.entryId)}`;
+    return [{ label, title: entry.title, href }];
   });
   if (!rows.length) return null;
 

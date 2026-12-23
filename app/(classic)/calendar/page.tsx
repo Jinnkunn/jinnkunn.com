@@ -13,7 +13,7 @@ export function generateMetadata(): Metadata {
   const base = buildPageMetadata({
     cfg,
     title: "Calendar",
-    description: "Public calendar events.",
+    description: "Jinkun Chen's public calendar, with upcoming events and a feed to subscribe to.",
     pathname: "/calendar",
     type: "website",
   });

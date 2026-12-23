@@ -6,6 +6,7 @@ import type { PostEntry } from "@/lib/posts/types";
 import { getProtectedRoutes, parseProtectedRoutes } from "@/lib/protected-routes";
 import { getRoutesManifest } from "@/lib/routes-manifest";
 import { buildParentByPageIdMap, pickProtectedRule } from "@/lib/routes/strategy";
+import { BLOG_DESCRIPTION } from "@/lib/seo/metadata";
 import { loadPublishedSnapshot, publicationStoreContext } from "@/lib/server/active-publication";
 import { buildRssXml, getOriginFromRequest, rssResponse, toRfc2822 } from "@/lib/server/rss";
 import { PAGE_ACCESS_SOURCE } from "@/lib/shared/protected-route";
@@ -56,7 +57,7 @@ export async function renderBlogRss(req: Request): Promise<Response> {
   const xml = buildRssXml({
     channelTitle: "Blog",
     channelLink: `${origin}/blog`,
-    channelDescription: "Jinkun's Blog",
+    channelDescription: BLOG_DESCRIPTION,
     selfLink,
     language: cfg.lang || "en",
     items: rssItems,

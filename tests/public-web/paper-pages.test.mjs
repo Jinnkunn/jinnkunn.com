@@ -37,7 +37,7 @@ const DRIFT = {
 let saved = Date.now() / 1000;
 
 /** Content with these papers, which the pages are then built from. */
-function useContent(t, papers, { frontmatter = "", protect = [], written = {} } = {}) {
+function useContent(t, papers, { frontmatter = "", protect = [], written = {}, posts = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "paper-pages-"));
   const cwd = process.cwd();
   t.after(() => {
@@ -59,6 +59,7 @@ function useContent(t, papers, { frontmatter = "", protect = [], written = {} } 
     protect.map((route) => ({ id: route, path: route, mode: "exact", token: "test", auth: "password" })),
   ));
   for (const [slug, source] of Object.entries(written)) write(`pages/${slug}.mdx`, source);
+  for (const [slug, source] of Object.entries(posts)) write(`posts/${slug}.mdx`, source);
   process.chdir(root);
 }
 
@@ -177,11 +178,45 @@ test("paper page: shows the abstract with its formulas and links, and the list d
   const article = data.find((node) => node["@type"] === "ScholarlyArticle");
   assert.equal(article.abstract, abstract);
   assert.deepEqual(article.sameAs, [REVGUARD.arxivUrl], "the slides are not the paper");
-  assert.equal((await pages.generateMetadata(props("/publications/revguard"))).description, "X. Yu, J. Chen. Findings of Testing, 2026.");
+  assert.equal(
+    (await pages.generateMetadata(props("/publications/revguard"))).description,
+    "It costs $5 and <b>saves</b> $O(n^2)$ steps, about $\\sim$2, for $10-$20. Code: https://code.test/revguard.",
+    "search results show the abstract",
+  );
 
   const list = await visit("/publications");
   assert.equal(lines(list).at(-1), "ConferencearXivSlidesBibTeX");
   assert.doesNotMatch(text(byTag(list, "article")[0]), /Abstract|It costs/);
+});
+
+test("paper page: a long abstract is cut after a word for search results", async (t) => {
+  useContent(t, [{ ...REVGUARD, abstract: `${"Reviews of code take time. ".repeat(20)}End.` }]);
+  const { description, openGraph } = await pages.generateMetadata(props("/publications/revguard"));
+  assert.match(description, /^(?:Reviews of code take time\. ){7}Reviews of…$/);
+  assert.equal(openGraph.description, description);
+});
+
+test("paper page: names the posts that link to the paper, newest first", async (t) => {
+  const post = (date, body, frontmatter = "") => `---\ntitle: Post of ${date}\ndate: ${date}\n${frontmatter}---\n\n${body}\n`;
+  const link = "See [RevGuard](/publications/revguard).";
+  useContent(t, [REVGUARD, DRIFT], {
+    protect: ["/blog/protected"],
+    posts: {
+      older: post("2026-01-02", link),
+      newer: post("2026-03-04", "See [the preprint](https://arxiv.org/pdf/2601.00001v2)."),
+      unrelated: post("2026-03-05", "RevGuard is a review tool."),
+      unfinished: post("2026-03-06", link, "draft: true\n"),
+      protected: post("2026-03-07", link),
+    },
+  });
+  const page = await visit("/publications/revguard");
+  const [posts] = byTag(page, "nav").filter((nav) => attribute(nav, "aria-labelledby") === "paper-posts");
+  assert.deepEqual(texts(byTag(posts, "h2")), ["From the blog"]);
+  assert.deepEqual(byTag(posts, "a").map((item) => [text(item), attribute(item, "href")]), [
+    ["Post of 2026-03-04", "/blog/newer"],
+    ["Post of 2026-01-02", "/blog/older"],
+  ]);
+  assert.doesNotMatch(text(await visit("/publications/measuring-drift-in-long-conversations")), /From the blog/);
 });
 
 test("paper page: a formula with a mistake in it does not break the page", async (t) => {
@@ -204,6 +239,7 @@ test("paper page: what is not known leaves no empty line or heading behind", asy
 test("paper page: a page written by hand supplies the text and keeps its address", async (t) => {
   useContent(t, [REVGUARD, { ...DRIFT, abstract: "We measure drift." }], {
     written: { "publications/my-review-tool": `---\ntitle: "${REVGUARD.title}"\nupdated: 2026-07-02\n---\n\nWritten by hand.\n` },
+    posts: { review: "---\ntitle: On reviews\ndate: 2026-07-03\n---\n\n[The paper](/publications/my-review-tool)\n" },
   });
   assert.deepEqual(await builtPages(), [
     "/publications/measuring-drift-in-long-conversations", "/publications/my-review-tool", "/publications/revguard",
@@ -216,11 +252,12 @@ test("paper page: a page written by hand supplies the text and keeps its address
     const page = await visit(route);
     assert.deepEqual(texts(byClass(page, "mdx-post__body")), ["Written by hand."], route);
     assert.equal(lines(page)[0], "X. Yu, J. Chen", route);
+    assert.match(text(page), /Written by hand\.\s*From the blogOn reviews/, route);
     const { alternates } = await pages.generateMetadata(props(route));
     assert.equal(new URL(alternates.canonical, "https://site.test").pathname, "/publications/my-review-tool", route);
   }
   const { routes } = buildContentIndexes();
-  assert.deepEqual(routes.map(({ routePath, kind }) => [routePath, kind]), [
+  assert.deepEqual(routes.filter(({ routePath }) => !routePath.startsWith("/blog")).map(({ routePath, kind }) => [routePath, kind]), [
     ["/publications", "page"],
     ["/publications/measuring-drift-in-long-conversations", "paper"],
     ["/publications/my-review-tool", "page"],
@@ -277,6 +314,25 @@ test("paper page: a protected address gets no public page, and nothing leads the
     assert.equal(attribute(byClass(row, "pub-title-link")[0], "href"), "/publications/revguard");
     assert.doesNotMatch(text(await visit("/publications/revguard")), /For reviewers only/);
     assert.doesNotMatch(JSON.stringify(buildContentIndexes().searchIndex), /For reviewers only|for-reviewers/);
+  });
+});
+
+test("bio: leads to the pages of the papers it recommends, and describes the person", async (t) => {
+  const reading = { ...DRIFT, entryId: "reading", title: "Explaining Models", arxivUrl: "https://arxiv.org/abs/2506.07517" };
+  const written = { bio: "---\ntitle: BIO\ndescription: A researcher.\n---\n\nI study language models.\n" };
+  const links = (page) => byTag(byClass(page, "bio-research-reading")[0], "a").map((link) => attribute(link, "href"));
+  await t.test("public paper", async (t) => {
+    useContent(t, [reading], { written });
+    const page = await visit("/bio");
+    assert.deepEqual(links(page), ["/publications/explaining-models"]);
+    const [data] = byTag(page, "script").map((script) => JSON.parse(text(script)));
+    const profile = data.find((node) => node["@type"] === "ProfilePage");
+    assert.equal(new URL(profile.url).pathname, "/bio");
+    assert.equal(profile.mainEntity.description, "A researcher.");
+  });
+  await t.test("paper whose page is protected", async (t) => {
+    useContent(t, [reading], { written, protect: ["/publications/explaining-models"] });
+    assert.deepEqual(links(await visit("/bio")), [`/publications#${publicationAnchorId("reading")}`]);
   });
 });
 

@@ -291,13 +291,15 @@ async function main() {
       await page.goto(`${origin}/bio`);
       const reading = page.getByRole("region", { name: "Selected research reading" });
       const readingLink = reading.getByRole("link", { name: paperTitle, exact: true });
-      assert.equal(await readingLink.getAttribute("href"), `/publications#${anchor}`);
+      assert.equal(await readingLink.getAttribute("href"), href);
       const latestTermLink = page.getByRole("link", { name: "Latest term", exact: true });
       assert.equal(await latestTermLink.getAttribute("href"), "/teaching#latest-term");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await reading.screenshot({ path: `/tmp/public-acceptance-bio-reading-${viewport.width}.png`, animations: "disabled" });
       await readingLink.click();
-      await page.waitForURL(`${origin}/publications#${anchor}`);
+      await page.waitForURL(`${origin}${href}`);
+      // News and older posts lead to a paper's place in the list.
+      await page.goto(`${origin}/publications#${anchor}`);
       await page.waitForFunction((id) => {
         const box = document.getElementById(id)?.getBoundingClientRect();
         return box && box.top >= -4 && box.top < window.innerHeight / 2;
@@ -388,6 +390,7 @@ async function main() {
     await checkCalendarInViewport(narrowViewport);
     const missing = await page.goto(`${origin}/qa-page-that-does-not-exist-291837`);
     assert.equal(missing.status(), 404);
+    assert.equal(await page.locator('link[rel="canonical"]').count(), 0, "A missing page is not another address of the home page");
     await page.getByRole("heading", { name: /not found/i }).waitFor();
     await page.getByRole("link", { name: "Back home", exact: true }).click();
     await page.waitForURL(`${origin}/`);
