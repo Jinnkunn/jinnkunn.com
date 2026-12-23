@@ -687,6 +687,8 @@ export function SiteAdminWebConsole({
     const focusFirst = () =>
       panel.querySelector<HTMLElement>("[data-inspector-close]")?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
+      // A window opened from the panel handles its own keys.
+      if ((event.target as HTMLElement).closest("dialog")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         setInspectorOpen(false);

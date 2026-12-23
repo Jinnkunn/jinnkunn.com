@@ -143,6 +143,10 @@ export interface DocumentRepository {
     target: string,
     options?: DocumentWriteOptions,
   ): Promise<DocumentWriteResult>;
+  /**
+   * Newest first, at most 500. `Infinity` asks for every version; a repository
+   * that is read over HTTP still returns at most 500.
+   */
   listHistory(path: string, limit?: number): Promise<DocumentRevision[]>;
   readRevision(path: string, version: DocumentVersion): Promise<TextDocument | null>;
   /** Documents under `prefix` that were deleted, not moved. Latest first. */

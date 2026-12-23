@@ -165,6 +165,31 @@ test("versions beyond the first page can be requested", async () => {
   assert.equal((await history("content/components/news.mdx", 62)).length, 60);
 });
 
+test("a long edit is listed whole, followed by the version before it", async () => {
+  const start = Date.UTC(2026, 10, 26, 14);
+  // An hour before the edit, then 600 saves five seconds apart.
+  const times = [start - 60 * 60_000, ...Array.from({ length: 600 }, (_, index) => start + index * 5000)];
+  const sha = (time) => createHash("sha1").update(`${time}`).digest("hex");
+  await client.batch(times.map((time) => ({
+    sql: `INSERT INTO content_files_history (rel_path, body, sha, size, updated_at, updated_by)
+          VALUES ('components/teaching.mdx', ?, ?, 1, ?, ?)`,
+    args: [`${time}`, sha(time), time, ADMIN],
+  })));
+  const path = "content/components/teaching.mdx";
+  const list = async (sessions) => (await call(versions.GET, `versions?path=${path}&sessions=${sessions}`)).data;
+
+  const { sessions: [edit, before, ...others], hasOlder } = await list(12);
+  assert.deepEqual([edit.length, before.length, others.length, hasOlder], [600, 1, 0, false]);
+  assert.equal(edit[0].commitSha, sha(times.at(-1)));
+  assert.equal(edit.at(-1).committedAt, new Date(start).toISOString());
+  assert.equal(before[0].commitSha, sha(times[0]));
+
+  const first = await list(1);
+  assert.deepEqual([first.sessions.map((saves) => saves.length), first.hasOlder], [[600], true]);
+  assert.equal((await list("")).sessions.length, 2);
+  assert.equal((await history(path, 5000)).length, 500);
+});
+
 test("a deleted announcement comes back with an earlier version of the list", async () => {
   const send = (body) => call(announcements.POST, "announcements", { body });
   const kept = await send({ announcement: { id: "kept", title: "Kept" }, expectedFileSha: "" });

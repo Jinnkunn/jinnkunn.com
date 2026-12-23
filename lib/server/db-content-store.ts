@@ -431,7 +431,8 @@ export function createDbDocumentRepository(
                  WHERE sha IS NOT previous_sha
                  ORDER BY updated_at DESC, id DESC
                  LIMIT ?`,
-          args: [documentPath, clampHistoryLimit(limit)],
+          // SQLite reads a negative limit as no limit.
+          args: [documentPath, limit === Infinity ? -1 : clampHistoryLimit(limit)],
         });
         return result.rows.map((row) => {
           const version = String(row.sha || "");

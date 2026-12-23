@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -117,6 +118,28 @@ test("filesystem document repository satisfies the storage contract", async () =
   const rootDir = await mkdtemp(path.join(tmpdir(), "document-repository-"));
   try {
     await exerciseRepository(createLocalDocumentRepository({ rootDir }));
+  } finally {
+    await rm(rootDir, { recursive: true, force: true });
+  }
+});
+
+test("filesystem document repository lists some or all of a file's commits", async () => {
+  const rootDir = await mkdtemp(path.join(tmpdir(), "document-history-"));
+  const git = (...args) => execFileSync("git", [
+    "-c", "user.name=Owner", "-c", "user.email=owner@example.test", "-c", "commit.gpgsign=false", ...args,
+  ], { cwd: rootDir });
+  try {
+    git("init", "--quiet");
+    const repository = createLocalDocumentRepository({ rootDir, gitRootDir: rootDir });
+    for (const text of ["first", "second", "third"]) {
+      await repository.writeText("pages/about.mdx", text);
+      git("add", ".");
+      git("commit", "--quiet", "--message", text);
+    }
+    const messages = async (limit) =>
+      (await repository.listHistory("pages/about.mdx", limit)).map((revision) => revision.message);
+    assert.deepEqual(await messages(2), ["third", "second"]);
+    assert.deepEqual(await messages(Infinity), ["third", "second", "first"]);
   } finally {
     await rm(rootDir, { recursive: true, force: true });
   }
