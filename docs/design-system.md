@@ -98,6 +98,8 @@ Preview draft renders the public document layout and loads its built stylesheets
   - dark-mode navigation, search, mobile menu, and site-admin shell
 - Accessibility regression stays on [`scripts/qa/a11y-check.mjs`](/Users/jinnkunn/Desktop/jinnkunn.com/scripts/qa/a11y-check.mjs) and audits representative light/dark pages through the same theme contract.
 - Token leakage hard gate is [`scripts/qa/check-design-system.mjs`](/Users/jinnkunn/Desktop/jinnkunn.com/scripts/qa/check-design-system.mjs), exposed as `npm run check:design-system`.
+  It also fails on a `var(--ds-*)` without a fallback whose name nothing defines:
+  the browser drops such a line silently.
 - Live staging visual parity is checked by `npm run check:staging-visual`, which
   compares authenticated staging public pages against production using the same
   typography, layout, link, and Notion structure contracts as local regression.

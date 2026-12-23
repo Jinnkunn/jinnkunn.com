@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { createRequire } from "node:module";
 import { chooseEditorMode } from "./site-admin-editor-options.mjs";
 
 const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+const axeSource = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+
+async function checkDarkSourceContrast(page) {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator('html[data-theme="dark"]').waitFor();
+  await page.evaluate(axeSource);
+  const { passes, violations } = await page.evaluate(() => globalThis.axe.run(".cm-content", { runOnly: ["color-contrast"] }));
+  const messages = results => results.flatMap(({ nodes }) => nodes.map(({ any: [check] }) => check.message));
+  assert.deepEqual(messages(violations), [], "Source code stays readable on the dark theme");
+  assert.ok(messages(passes).length, "The contrast check should measure the source code");
+  await page.emulateMedia({ colorScheme: null });
+}
 
 export async function checkParagraphSpacing(root) {
   const gap = await root.evaluate(container => {
@@ -129,6 +143,7 @@ export async function checkDocumentAuthoring({ page, writes, docs, eventually })
   await eventually(() => assert.equal(docs.get("pages/bio.mdx"), original.replace("Original introduction", "Revised biography&#33;").replace('href="/paper"', 'href="/papers"')), "Bio saves only the text and link ranges, preserving unknown JSX");
   await chooseEditorMode(page, "Source");
   assert.match(await page.locator(".cm-content").innerText(), /<BioExperienceBlock/);
+  await checkDarkSourceContrast(page);
   await page.getByRole("button", { name: "Back to pages", exact: true }).click();
   await page.getByRole("button", { name: "News", exact: true }).click();
   await page.getByRole("button", { name: "Add update", exact: true }).waitFor();

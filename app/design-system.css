@@ -121,8 +121,10 @@ html[data-theme="light"] {
 
   --ds-text-primary: #37352f;
   --ds-text-secondary: rgba(55, 53, 47, 0.82);
-  --ds-text-muted: rgba(55, 53, 47, 0.68);
-  --ds-text-faint: rgba(55, 53, 47, 0.56);
+  /* The lightest grey that still reads: 4.8:1 on white, 4.7:1 on a soft surface.
+   * There is no room for a second step below it, so muted and faint match here. */
+  --ds-text-muted: rgba(55, 53, 47, 0.7);
+  --ds-text-faint: rgba(55, 53, 47, 0.7);
   --ds-text-subtle: rgba(55, 53, 47, 0.4);
   --ds-text-inverse: #ffffff;
 

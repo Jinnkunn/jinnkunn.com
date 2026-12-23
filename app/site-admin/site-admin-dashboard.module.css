@@ -291,7 +291,6 @@ button.statusPill:disabled {
   border-color: var(--ds-border-strong);
   background: var(--ds-surface-elevated);
   color: var(--ds-text-primary);
-  box-shadow: var(--ds-shadow-hairline);
 }
 
 .workspaceGrid {
@@ -571,7 +570,6 @@ button.statusPill:disabled {
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-elevated);
-  box-shadow: var(--ds-shadow-hairline);
 }
 
 .markdownEditor[data-prose-density="compact"] {
@@ -926,7 +924,7 @@ button.statusPill:disabled {
   --crepe-font-title: var(--ds-font-heading);
   --crepe-font-default: var(--ds-font-body);
   --crepe-font-code: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --crepe-shadow-1: var(--ds-shadow-hairline);
+  --crepe-shadow-1: var(--ds-shadow-soft);
   --crepe-shadow-2: var(--ds-shadow-overlay);
   min-height: inherit;
   background: transparent;
@@ -2261,13 +2259,11 @@ button.statusPill:disabled {
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-soft);
-  opacity: 0.66;
 }
 
 .releaseSteps div[data-active="true"] {
   border-color: var(--ds-success-border);
   background: var(--ds-success-bg);
-  opacity: 1;
 }
 
 .releaseSteps span {
@@ -2291,9 +2287,13 @@ button.statusPill:disabled {
 
 .releaseSteps strong {
   margin-top: 10px;
-  color: var(--ds-text-primary);
+  color: var(--ds-text-muted);
   font-size: 14px;
   font-weight: 780;
+}
+
+.releaseSteps div[data-active="true"] strong {
+  color: var(--ds-text-primary);
 }
 
 .releaseSteps small {
@@ -3335,7 +3335,6 @@ button.statusPill:disabled {
   gap: 10px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--ds-border-subtle);
-  background: var(--ds-surface-page);
   box-shadow: none;
 }
 
@@ -3705,7 +3704,6 @@ button.statusPill:disabled {
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-elevated);
-  box-shadow: var(--ds-shadow-hairline);
 }
 
 .releaseDisclosure > summary {

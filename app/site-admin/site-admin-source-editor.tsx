@@ -3,6 +3,7 @@
 import { basicSetup } from "codemirror";
 import { defaultKeymap, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { defaultHighlightStyle, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, placeholder as editorPlaceholder } from "@codemirror/view";
 import {
@@ -26,6 +27,25 @@ type SiteAdminSourceEditorProps = {
   disabled?: boolean;
   allowImageUpload?: boolean;
 };
+
+/* CodeMirror's colours are made for a white page: on the dark theme its links and
+ * strings nearly disappear, and its caret stays black. This keeps each colour's
+ * hue, mixed with enough white to read, and turns on CodeMirror's dark caret and
+ * menus. */
+const darkSourceTheme = [
+  EditorView.theme({
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
+      backgroundColor: "var(--ds-selection-bg)",
+    },
+  }, { dark: true }),
+  syntaxHighlighting(HighlightStyle.define(defaultHighlightStyle.specs.map((spec) => (
+    spec.color ? { ...spec, color: `color-mix(in srgb, ${spec.color} 45%, white)` } : spec
+  )))),
+];
+
+function sourceTheme() {
+  return document.documentElement.dataset.theme === "dark" ? darkSourceTheme : [];
+}
 
 function findUpload(files: FileList): File | undefined {
   return Array.from(files).find((file) => file.type.startsWith("image/") || isPdfFile(file));
@@ -84,6 +104,7 @@ export function SiteAdminSourceEditor({
     const initialMinHeight = minHeightRef.current;
     const initialPlaceholder = placeholderRef.current;
     const editableCompartment = editableCompartmentRef.current;
+    const themeCompartment = new Compartment();
 
     const view = new EditorView({
       parent: hostRef.current,
@@ -94,6 +115,7 @@ export function SiteAdminSourceEditor({
           markdown({ base: markdownLanguage }),
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           EditorView.lineWrapping,
+          themeCompartment.of(sourceTheme()),
           editableCompartment.of([
             EditorState.readOnly.of(disabledRef.current),
             EditorView.editable.of(!disabledRef.current),
@@ -145,7 +167,12 @@ export function SiteAdminSourceEditor({
     });
 
     viewRef.current = view;
+    const themeObserver = new MutationObserver(() => {
+      view.dispatch({ effects: themeCompartment.reconfigure(sourceTheme()) });
+    });
+    themeObserver.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     return () => {
+      themeObserver.disconnect();
       view.destroy();
       viewRef.current = null;
     };

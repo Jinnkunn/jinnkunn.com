@@ -18,11 +18,13 @@
 
 .panel :global(.site-admin-card) {
   display: grid;
+  /* Cards in a row share one height; keep the rows together at the top. */
+  align-content: start;
   gap: 8px;
-  padding: 16px 18px;
-  border: 1px solid var(--ds-border-soft);
+  padding: 16px;
+  border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md, 12px);
-  background: var(--ds-surface);
+  background: var(--ds-surface-elevated);
   min-width: 0;
 }
 
@@ -70,13 +72,13 @@
   gap: 6px;
   padding: 14px 16px;
   border-radius: var(--ds-radius-md, 12px);
-  border: 1px solid var(--ds-border-soft);
+  border: 1px solid var(--ds-border-subtle);
   background: var(--ds-surface-soft);
 }
 
 .panel :global(.site-admin-status__banner--warn) {
-  border-color: var(--ds-warning-border, var(--ds-border-soft));
-  background: var(--ds-warning-surface, var(--ds-surface-soft));
+  border-color: var(--ds-warning-border);
+  background: var(--ds-warning-bg);
 }
 
 .panel :global(.site-admin-status__banner-title) {

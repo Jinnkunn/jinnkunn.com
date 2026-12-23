@@ -7,6 +7,9 @@ const TARGET_DIRS = [
   path.join(ROOT, "public", "styles"),
 ];
 
+// Where `--ds-*` names are defined and used, for the undefined-name check.
+const TOKEN_DIRS = [path.join(ROOT, "app"), path.join(ROOT, "components")];
+
 const EXCEPTION_FILES = new Set([
   "app/design-system.css",
   "app/(classic)/notion-blocks.css",
@@ -20,7 +23,7 @@ function rel(absPath) {
   return path.relative(ROOT, absPath).replace(/\\/g, "/");
 }
 
-function walk(dirAbs, out) {
+function walk(dirAbs, out, extension = /\.css$/) {
   let entries = [];
   try {
     entries = fs.readdirSync(dirAbs, { withFileTypes: true });
@@ -31,10 +34,10 @@ function walk(dirAbs, out) {
   for (const entry of entries) {
     const abs = path.join(dirAbs, entry.name);
     if (entry.isDirectory()) {
-      walk(abs, out);
+      walk(abs, out, extension);
       continue;
     }
-    if (entry.isFile() && abs.endsWith(".css")) out.push(abs);
+    if (entry.isFile() && extension.test(abs)) out.push(abs);
   }
 }
 
@@ -61,7 +64,30 @@ function collectColorLiteralViolations(source, relPath) {
   return out;
 }
 
+/* The browser silently drops a declaration that uses a name nobody defines, so a
+ * border or a background just goes missing. A use with a fallback is fine. */
+function collectUndefinedTokens() {
+  const files = [];
+  for (const dir of TOKEN_DIRS) walk(dir, files, /\.(css|tsx?)$/);
+  const sources = files.sort().map((file) => [rel(file), fs.readFileSync(file, "utf8")]);
+  const defined = new Set(
+    sources.flatMap(([, source]) => source.match(/--ds-[\w-]+(?=["']?\]?\s*:)/g) ?? []),
+  );
+  return sources.flatMap(([file, source]) =>
+    source.split(/\r?\n/).flatMap((line, index) =>
+      [...line.matchAll(/var\(\s*(--ds-[\w-]+)\s*\)/g)]
+        .filter(([, name]) => !defined.has(name))
+        .map(([snippet]) => ({ file, line: index + 1, snippet }))));
+}
+
 function main() {
+  const undefinedTokens = collectUndefinedTokens();
+  if (undefinedTokens.length > 0) {
+    console.error("[design-system] These --ds-* names are not defined in app/ or components/:");
+    for (const use of undefinedTokens) console.error(`- ${use.file}:${use.line} ${use.snippet}`);
+    process.exit(1);
+  }
+
   const cssFiles = [];
   for (const targetDir of TARGET_DIRS) walk(targetDir, cssFiles);
 
