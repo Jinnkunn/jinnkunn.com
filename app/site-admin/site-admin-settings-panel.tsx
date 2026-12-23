@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { MutableRefObject } from "react";
 import type { SiteAdminNavigationActions } from "./use-site-admin-navigation-guard";
 
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { StatusNotice } from "@/components/ui/status-notice";
@@ -171,14 +172,9 @@ export function SiteAdminSettingsPanel({
                   >
                     Add more
                   </Button>
-                  <Button
-                    onClick={() => void saveAllNavRows()}
-                    tone="accent"
-                    size="sm"
-                    disabled={busy || pendingNavCount === 0}
-                  >
+                  <SaveButton onClick={() => void saveAllNavRows()} pending={pendingNavCount > 0} disabled={busy}>
                     Save all
-                  </Button>
+                  </SaveButton>
                 </div>
               </div>
               {(["top", "more"] as const).map((group) => {

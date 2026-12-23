@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ChangeEvent, DragEvent, KeyboardEvent, ReactNode } from "react";
 
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { SiteAdminActionDialog } from "./site-admin-action-dialog";
@@ -513,7 +514,7 @@ export function StructuredCollectionEntry({
               <footer className={styles.collectionEntryDrawerFooter}>
                 {footerStatus ? <small className={styles.collectionPanelStatus} role="status">{footerStatus}</small> : null}
                 {panel.compact && panel.showSave ? (
-                  <Button onClick={panel.onSave} disabled={panel.saveDisabled} variant="ghost" size="sm">Save draft</Button>
+                  <SaveButton onClick={panel.onSave} pending disabled={panel.saveDisabled}>Save draft</SaveButton>
                 ) : null}
                 {publication ? (
                   <SiteAdminEditorPublicationControl action={publication} disabled={panel.reviewDisabled} onReview={panel.onReviewPublication} />
@@ -773,7 +774,7 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
           >
             {field.label}
             {field.control === "textarea" ? (
-              <textarea {...common} />
+              <textarea rows={8} {...common} />
             ) : field.control === "select" ? (
               <select {...common}>
                 {fieldOptions.map((option) => (
@@ -815,10 +816,10 @@ function CollectionSourceEditor({ source }: { source: StructuredCollectionEditor
   return <div>
     <div className={styles.collectionSourceActions}>
       <Button variant="subtle" size="sm" disabled={!dirty || source.disabled} onClick={() => setPending({ base: source.value, value: source.value })}>Discard source edits</Button>
-      <Button tone="accent" size="sm" disabled={!dirty || source.disabled} onClick={() => {
+      <SaveButton pending={dirty} disabled={source.disabled} onClick={() => {
         source.onChange(value);
         setPending({ base: value, value });
-      }}>Apply source</Button>
+      }}>Apply source</SaveButton>
     </div>
     <SiteAdminMarkdownEditor label={source.label} value={value} onChange={(next) => setPending({ base: source.value, value: next })} minHeight={320} size="large" blocking={source.disabled} initialMode="source" visualEditing={false} allowImageUpload={false} />
   </div>;

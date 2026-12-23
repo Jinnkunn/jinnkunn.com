@@ -75,6 +75,14 @@ Publications, Works, Teaching, and Blog are one pattern. Use it for a new list t
 - `npm run check:classic-style` measures the title gap, the heading sizes, and the text
   column on desktop and phone.
 
+## Site Admin
+
+- Text fields and selects look the same in every editor: 42px high, 14px type.
+- `SaveButton` saves a draft or starts a review. It is filled only while there is
+  something to do.
+- Keyboard focus has one ring, the same as on the public pages. Do not add one to a
+  single control.
+
 ## Theme Behavior
 
 - Theme is resolved in this order:

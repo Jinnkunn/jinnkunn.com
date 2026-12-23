@@ -1,4 +1,5 @@
 import type { SiteAdminReleaseJobLike, SiteAdminReleaseProgress } from "@/lib/site-admin/release-progress";
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import type { ReleaseJobOutcome } from "./site-admin-console-model";
 import type { EditorPublicationAction } from "./site-admin-editor-publication";
@@ -19,7 +20,7 @@ export function SiteAdminEditorPublicationControl({ action, disabled, onReview }
 }) {
   return action.kind === "live"
     ? <Button href={action.href} external variant="subtle" size="sm">View live</Button>
-    : <Button onClick={() => onReview(action.scope)} tone="accent" size="sm" disabled={disabled}>{action.label}</Button>;
+    : <SaveButton onClick={() => onReview(action.scope)} pending={!disabled}>{action.label}</SaveButton>;
 }
 
 export function SiteAdminPublicationStatus({ draftVersion, liveVersion, attempt, progress, onReview, onActivity }: {

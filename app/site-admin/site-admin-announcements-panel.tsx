@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import type { SiteAdminNavigationActions } from "./use-site-admin-navigation-guard";
 
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -69,7 +70,7 @@ function RoutesField({ routes, invalid, update }: { routes: string[]; invalid: b
   const [text, setText] = useState(routes.join("\n"));
   const canonical = routes.join("\n");
   if (routesFromText(text).join("\n") !== canonical) setText(canonical);
-  return <textarea data-announcement-field="routes" aria-invalid={invalid} value={text}
+  return <textarea className={dashboardStyles.textArea} data-announcement-field="routes" aria-invalid={invalid} value={text}
     onChange={event => { setText(event.target.value); update(routesFromText(event.target.value)); }}
     onBlur={() => setText(canonical)} placeholder={"/news\n/blog"} rows={3} />;
 }
@@ -392,9 +393,9 @@ export function SiteAdminAnnouncementsPanel({
             <div className={styles.actions}>
               <Button variant="subtle" size="sm" onClick={() => setPreviewOpen("route")}>Preview draft</Button>
               <Button onClick={() => void remove()} variant="ghost" size="sm" disabled={saving}>Delete</Button>
-              <Button onClick={() => void persistence.save()} tone="accent" size="sm" disabled={saving || !dirty}>
+              <SaveButton onClick={() => void persistence.save()} pending={dirty} disabled={saving}>
                 {saving ? "Saving draft" : "Save draft"}
-              </Button>
+              </SaveButton>
             </div>
           </header>
 
@@ -403,57 +404,57 @@ export function SiteAdminAnnouncementsPanel({
             <SiteAdminDraftStatus {...persistence} dirty={dirty} saving={saving} pending={pending} live={live} onRetry={() => void persistence.save()} onRestore={persistence.restore} onDismiss={persistence.dismiss} onReview={onReview} />}
           {issues.length ? <section><p>Drafts can be saved. Review these fields before publication.</p><ul aria-label="Announcement fields needing attention" className={styles.issues}>{issues.map((issue) => <li key={issue.field}><button type="button" onClick={() => focusIssue(issue.field)}>{issue.message}</button></li>)}</ul></section> : null}
           <div className={styles.fieldGrid}>
-            <label>
+            <label className={dashboardStyles.fieldLabel}>
               Title
-              <input data-announcement-field="title" aria-invalid={issues.some((issue) => issue.field === "title")} value={draft.title} onChange={(event) => update("title", event.target.value)} />
+              <input className={dashboardStyles.textField} data-announcement-field="title" aria-invalid={issues.some((issue) => issue.field === "title")} value={draft.title} onChange={(event) => update("title", event.target.value)} />
             </label>
-            <label>
+            <label className={dashboardStyles.fieldLabel}>
               Visibility on publish
-              <select value={draft.status} onChange={(event) => update("status", event.target.value as SiteAnnouncement["status"])}>
+              <select className={dashboardStyles.textField} value={draft.status} onChange={(event) => update("status", event.target.value as SiteAnnouncement["status"])}>
                 <option value="draft">Hidden</option>
                 <option value="published">Visible</option>
                 <option value="archived">Archived</option>
               </select>
             </label>
-            <label>
+            <label className={dashboardStyles.fieldLabel}>
               Scope
-              <select value={draft.scope} onChange={(event) => update("scope", event.target.value as SiteAnnouncement["scope"])}>
+              <select className={dashboardStyles.textField} value={draft.scope} onChange={(event) => update("scope", event.target.value as SiteAnnouncement["scope"])}>
                 <option value="all-public">All public pages</option>
                 <option value="home">Home only</option>
                 <option value="paths">Selected paths</option>
               </select>
             </label>
-            <label>
+            <label className={dashboardStyles.fieldLabel}>
               Layout
-              <select value={draft.layout} onChange={(event) => update("layout", event.target.value as SiteAnnouncement["layout"])}>
+              <select className={dashboardStyles.textField} value={draft.layout} onChange={(event) => update("layout", event.target.value as SiteAnnouncement["layout"])}>
                 <option value="prose">Single flexible flow</option>
                 <option value="columns">Two columns</option>
               </select>
             </label>
-            <label>
+            <label className={dashboardStyles.fieldLabel}>
               Initial display
-              <select value={draft.initialState} onChange={(event) => update("initialState", event.target.value as SiteAnnouncement["initialState"])}>
+              <select className={dashboardStyles.textField} value={draft.initialState} onChange={(event) => update("initialState", event.target.value as SiteAnnouncement["initialState"])}>
                 <option value="route-aware">Expanded on home, compact elsewhere</option>
                 <option value="expanded">Always expanded</option>
                 <option value="compact">Always compact</option>
               </select>
             </label>
-            <label className={styles.checkbox}>
+            <label className={dashboardStyles.checkField}>
               <input type="checkbox" checked={draft.collapsible} onChange={(event) => update("collapsible", event.target.checked)} />
               Allow visitors to collapse it
             </label>
-            <label>
+            <label className={dashboardStyles.fieldLabel}>
               Starts
-              <input type="date" data-announcement-field="startsAt" aria-invalid={issues.some((issue) => issue.field === "startsAt")} value={draft.startsAt} onChange={(event) => update("startsAt", event.target.value)} />
+              <input className={dashboardStyles.textField} type="date" data-announcement-field="startsAt" aria-invalid={issues.some((issue) => issue.field === "startsAt")} value={draft.startsAt} onChange={(event) => update("startsAt", event.target.value)} />
             </label>
-            <label>
+            <label className={dashboardStyles.fieldLabel}>
               Ends (optional)
-              <input type="date" data-announcement-field="endsAt" aria-invalid={issues.some((issue) => issue.field === "endsAt")} value={draft.endsAt} onChange={(event) => update("endsAt", event.target.value)} />
+              <input className={dashboardStyles.textField} type="date" data-announcement-field="endsAt" aria-invalid={issues.some((issue) => issue.field === "endsAt")} value={draft.endsAt} onChange={(event) => update("endsAt", event.target.value)} />
             </label>
           </div>
 
           {draft.scope === "paths" ? (
-            <label className={styles.field}>
+            <label className={dashboardStyles.fieldLabel}>
               Paths
               <RoutesField key={draft.id} routes={draft.routes} invalid={issues.some(issue => issue.field === "routes")} update={next => update("routes", next)} />
             </label>

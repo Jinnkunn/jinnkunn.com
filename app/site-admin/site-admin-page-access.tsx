@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { SiteAdminRoutesGetPayload } from "@jinnkunn/contracts/api";
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { StatusNotice } from "@/components/ui/status-notice";
 import { findProtectedMatch } from "@/lib/routes/strategy";
@@ -133,9 +134,9 @@ export function SiteAdminPageAccess({ href, disabled, onSaved }: {
             </label>
           ) : null}
           <div className={styles.inspectorActions}>
-            <Button type="submit" variant="subtle" size="sm" disabled={!canSave}>
+            <SaveButton type="submit" pending={canSave || saving} disabled={saving}>
               {saving ? "Saving…" : auth === "public" && rule ? "Remove protection" : "Save access"}
-            </Button>
+            </SaveButton>
           </div>
           <p className={styles.editorHint}>{auth === "github"
             ? "GitHub sign-in changes take effect after publication and a Worker release."

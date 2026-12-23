@@ -2,6 +2,7 @@
 
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/field";
 import { normalizeDepthString } from "@/lib/shared/depth";
@@ -315,16 +316,9 @@ export function SiteAdminSettingsForm({
 
       <div className="site-admin-form__actions">
         <span>{busy ? "Saving…" : dirty ? "Changes are ready to save" : "No changes"}</span>
-        <Button
-          type="button"
-          className="site-admin-form__btn"
-          variant={dirty ? "solid" : "subtle"}
-          tone={dirty ? "accent" : "neutral"}
-          disabled={busy || !dirty}
-          onClick={onSaveSettings}
-        >
+        <SaveButton onClick={onSaveSettings} pending={dirty} disabled={busy}>
           {busy ? "Saving" : "Save settings"}
-        </Button>
+        </SaveButton>
       </div>
     </div>
   );

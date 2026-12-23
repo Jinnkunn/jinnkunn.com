@@ -53,8 +53,25 @@
   grid-column: 1 / -1;
 }
 
+/* The fields look like those of the other editors (.textField and .textArea in
+ * site-admin-dashboard.module.css). */
+.host :global(.ds-field),
+.host :global(.ds-textarea) {
+  border-color: var(--ds-border-subtle);
+  background: var(--ds-surface-elevated);
+  font-size: var(--ds-text-md);
+}
+
+.host :global(.ds-field) {
+  height: 42px;
+  padding: 0 12px;
+}
+
+.host :global(.ds-textarea) {
+  padding: 10px 12px;
+}
+
 .host :global(.site-admin-form__select) {
-  width: 100%;
   appearance: auto;
 }
 
@@ -153,12 +170,12 @@
 
 .host :global(.site-admin-form__row) {
   display: grid;
-  gap: 6px;
+  gap: 7px;
 }
 
 .host :global(.site-admin-form__label) {
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ds-text-secondary);
 }
 

@@ -1,7 +1,7 @@
 "use client";
 import type { Dispatch, SetStateAction } from "react";
 import type { SiteAdminHomeData } from "@jinnkunn/contracts/api";
-import { Button } from "@/components/ui/button";
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Card } from "@/components/ui/card";
 import { SiteAdminDraftStatus } from "./site-admin-draft-status";
 import { SiteAdminVersionHistory } from "./site-admin-version-history";
@@ -29,13 +29,9 @@ export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeT
               <p className={styles.cardLabel}>Home</p>
               <h2 className={styles.panelTitle}>Landing page</h2>
             </div>
-            <Button
-              onClick={() => void homePersistence.save()}
-              tone="accent"
-              disabled={!home || saving || !homeDirty}
-            >
+            <SaveButton onClick={() => void homePersistence.save()} pending={homeDirty} disabled={!home || saving}>
               {saving ? "Saving draft" : "Save draft"}
-            </Button>
+            </SaveButton>
           </div>
           <SiteAdminDraftStatus {...homePersistence} {...publicationState("home.json")} dirty={homeDirty} saving={saving} onRetry={() => void homePersistence.save()} onRestore={homePersistence.restore} onDismiss={homePersistence.dismiss} onReview={onReview} />
           <label className={styles.fieldLabel}>

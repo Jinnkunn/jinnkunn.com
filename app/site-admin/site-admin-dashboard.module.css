@@ -9,6 +9,12 @@
   box-sizing: border-box;
 }
 
+/* The focus ring of the public pages (app/globals.css). */
+:where(.shell) :where(a, button, select, summary, input, textarea, .bioTextRun):focus-visible {
+  outline: var(--ds-focus-ring-width) solid var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-ring-offset);
+}
+
 .hero {
   display: flex;
   justify-content: space-between;
@@ -501,68 +507,34 @@ button.statusPill:disabled {
   font-weight: 600;
 }
 
-.codeEditor,
-.createEditor,
-.largeEditor,
-.nowEditor,
-.historyEditor,
-.textField {
+/* Every field of the admin looks the same: one line, several lines or a choice.
+ * settings-form.module.css repeats this for the fields it shares with the workspace. */
+.textField,
+.textArea {
   width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px;
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-elevated);
   color: var(--ds-text-primary);
   font: inherit;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ds-surface-elevated) 52%, transparent);
-}
-
-.codeEditor,
-.createEditor,
-.largeEditor {
-  resize: vertical;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.58;
-  tab-size: 2;
-}
-
-.codeEditor {
-  min-height: 520px;
-  flex: 1;
-  padding: 16px;
-}
-
-.createEditor {
-  min-height: 260px;
-  padding: 13px;
-}
-
-.largeEditor {
-  min-height: 620px;
-  padding: 16px;
-}
-
-.nowEditor,
-.historyEditor {
-  resize: vertical;
-  min-height: 112px;
-  padding: 12px;
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.historyEditor {
-  min-height: 92px;
-}
-
-.textField {
-  min-height: 42px;
-  padding: 0 12px;
   font-size: 14px;
+  font-weight: 400;
+}
+
+/* `rows` sets the height. */
+.textArea {
+  padding-block: 10px;
+  line-height: 1.5;
+  resize: vertical;
 }
 
 .markdownEditor {
   --editor-block-gap: var(--ds-prose-paragraph-gap);
+  /* Not the weight of the label around it. */
+  font-weight: 400;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -621,7 +593,6 @@ button.statusPill:disabled {
 .titleEditor > * { grid-area: 1 / 1; }
 .titleMeasure { visibility: hidden; overflow-wrap: anywhere; white-space: pre-wrap; padding: 3px 0; font-size: 22px; font-weight: 700; line-height: 1.32; }
 .titleEditor textarea { height: 100%; overflow: hidden; }
-.editableTitle:focus-visible, .bioTextRun:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
 .bioEditor { display: grid; gap: 10px; width: min(100%, 76ch); margin: 0 auto; padding: 20px; }
 .bioField { line-height: 1.65; overflow-wrap: anywhere; }
 .bioField[data-kind="heading"] { margin-top: 12px; font-size: 19px; font-weight: 700; }
@@ -1454,8 +1425,7 @@ button.statusPill:disabled {
 .previewControls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .previewControls > div { display: flex; gap: 4px; }
 .previewControls label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.previewControls select { max-width: 160px; padding: 6px; border: 1px solid var(--ds-border-subtle); border-radius: 4px; background: var(--ds-surface-page); color: inherit; }
-.previewControls button { padding: 8px 12px; border: 1px solid var(--ds-border-subtle); border-radius: 4px; background: transparent; color: inherit; }
+.previewControls select { max-width: 160px; }
 .previewControls button[aria-pressed="true"] { background: var(--ds-surface-soft-strong); }
 .pagePreviewFrame { display: block; width: 100%; height: min(65vh, 680px); margin: 16px auto 0; border: 1px solid var(--ds-border-subtle); }
 .pagePreviewFrame[data-mobile="true"] { width: min(100%, 390px); }
@@ -1549,21 +1519,6 @@ button.statusPill:disabled {
   color: var(--ds-text-primary);
   font-size: 13px;
   font-weight: 760;
-}
-
-.inspectorTextarea {
-  width: 100%;
-  min-height: 90px;
-  resize: vertical;
-  border: 1px solid var(--ds-border-subtle);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-surface-elevated);
-  color: var(--ds-text-primary);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.5;
-  padding: 10px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ds-surface-elevated) 52%, transparent);
 }
 
 .emptyInspector {
@@ -1829,9 +1784,11 @@ button.statusPill:disabled {
   gap: 4px;
 }
 
+/* The small controls above a list or a preview. */
+.previewControls :is(select, button),
 .componentViewControls select {
   min-height: 30px;
-  padding: 0 26px 0 9px;
+  padding: 0 9px;
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-elevated);
@@ -2103,21 +2060,6 @@ button.statusPill:disabled {
   font-weight: 650;
 }
 
-.textArea {
-  width: 100%;
-  min-height: 200px;
-  resize: vertical;
-  border: 1px solid var(--ds-border-subtle);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-surface-elevated);
-  color: var(--ds-text-primary);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.58;
-  padding: 12px;
-}
-
 .newsDividerRow {
   align-items: center;
   padding: 10px 12px;
@@ -2314,7 +2256,7 @@ button.statusPill:disabled {
   background: var(--ds-surface-elevated);
   color: var(--ds-text-secondary);
   font-size: 13px;
-  font-weight: 760;
+  font-weight: 700;
 }
 
 .checkField input {
@@ -2841,11 +2783,6 @@ button.statusPill:disabled {
   color: var(--ds-accent);
 }
 
-.versionToggle:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
-}
-
 .versionToggle span {
   display: inline-block;
   width: 12px;
@@ -3019,9 +2956,9 @@ button.statusPill:disabled {
   color: var(--ds-accent);
 }
 
+/* The rows touch, so the ring is drawn inside. */
 .contentIndexRow:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: -2px;
+  outline-offset: calc(-1 * var(--ds-focus-ring-width));
 }
 
 .contentIndexPrimary,
@@ -3135,12 +3072,6 @@ button.statusPill:disabled {
 .pageTreeDisclosure:hover,
 .pageTreeDisclosure:focus-visible {
   color: var(--ds-text-primary);
-}
-
-.pageTreeDisclosure:focus-visible,
-.pageTreeSelect:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
 }
 
 .pageTreeSelect,
@@ -3443,11 +3374,6 @@ button.statusPill:disabled {
   background: var(--ds-surface-elevated);
 }
 
-.collectionEntryTrigger:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 1px;
-}
-
 .collectionEntryTrigger strong {
   min-width: 0;
   overflow: hidden;
@@ -3630,10 +3556,8 @@ button.statusPill:disabled {
 .publicationLookupResult { display: grid; gap: 6px; margin: 12px 0; overflow-wrap: anywhere; }
 .reviewHeading { margin: 20px 0 8px; font-size: 13px; }
 .publicationScope { display: grid; gap: 6px; max-width: 100%; font-weight: 600; }
-.publicationScope select { width: 100%; min-width: 0; min-height: 36px; padding-inline: 8px; }
 .reviewIssueList { margin: 8px 0 16px; padding-inline-start: 18px; }
 .reviewIssueList button { display: inline-flex; border: 0; padding: 4px 0; background: transparent; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; }
-.reviewIssueList button:focus-visible { outline: 2px solid var(--ds-text-primary); outline-offset: 3px; }
 .publishReviewList { list-style: none; margin: 0; padding: 0; }
 .publishReviewList > li { display: grid; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; min-width: 0; }
 .publishReviewList .editorHint { overflow-wrap: anywhere; }
@@ -4341,11 +4265,6 @@ button.statusPill:disabled {
     justify-content: flex-start;
   }
 
-  .codeEditor,
-  .largeEditor {
-    min-height: 420px;
-  }
-
   .editorPanel {
     min-height: calc(100vh - 110px);
     padding: 14px;
@@ -4399,8 +4318,4 @@ button.statusPill:disabled {
 
 .assetReferences code {
   overflow-wrap: anywhere;
-}
-
-.assetReferences input {
-  font-weight: 400;
 }

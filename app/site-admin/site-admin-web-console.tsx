@@ -6,6 +6,7 @@ import type { DragEvent } from "react";
 import { EMPTY_CONTENT_FORM, formFromEditablePayload, sourceForEditedContent, frontmatterString, publishedDocumentHref, restoreDocumentForm, type EditableContentForm, type EditableKind } from "./site-admin-document-model";
 
 import { SiteAdminStatusPanel } from "@/components/site-admin/status/panel";
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Card } from "@/components/ui/card";
@@ -2706,16 +2707,15 @@ export function SiteAdminWebConsole({
                     >
                       Inspector
                     </Button>
-                    <Button
+                    <SaveButton
                       onClick={() => void saveSelectedContent()}
                       className={styles.editorSaveButton}
-                      variant="ghost"
-                      size="sm"
                       aria-busy={saving}
-                      disabled={saving || !selectedDirty || componentSaveBlocked || Boolean(conflict)}
+                      pending={selectedDirty}
+                      disabled={saving || componentSaveBlocked || Boolean(conflict)}
                     >
                       {saving && !selectedIsStructured ? "Saving draft" : "Save draft"}
-                    </Button>
+                    </SaveButton>
                   </div>
                 </div>
                 {selectedComponentDefinition && pages?.pages.some(page => findManagedComponentForPage(page, [selectedComponentDefinition])) ? (
@@ -3016,7 +3016,8 @@ export function SiteAdminWebConsole({
                     <label className={styles.fieldLabel}>
                       Description
                       <textarea
-                        className={styles.inspectorTextarea}
+                        className={styles.textArea}
+                        rows={3}
                         value={contentForm.description}
                         onChange={(event) => updateContentField("description", event.target.value)}
                         placeholder="Optional"

@@ -46,7 +46,7 @@ export function SiteAdminPublicationReviewDialog({ review, loading, error, busy,
     <p className={styles.cardText}>Target: <strong>{target}</strong></p>
     <div className={styles.publicationScope}>
       <label htmlFor={scopeId}>Changes to publish</label>
-      <select id={scopeId} value={scope} disabled={busy || loading} onChange={(event) => { setLoaded(undefined); setScope(event.target.value); }}>
+      <select id={scopeId} className={styles.textField} value={scope} disabled={busy || loading} onChange={(event) => { setLoaded(undefined); setScope(event.target.value); }}>
         {!scope ? <option value="">Choose an update</option> : null}
         {scoped && !canReadScope ? <option value={scope}>Current edit</option> : null}
         {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}

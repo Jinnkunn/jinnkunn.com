@@ -1,6 +1,7 @@
 "use client";
 import type { Dispatch, SetStateAction } from "react";
 import type { SiteAdminNowData, SiteAdminNowUpdate } from "@jinnkunn/contracts/api";
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SiteAdminDraftStatus } from "./site-admin-draft-status";
@@ -35,15 +36,16 @@ export function SiteAdminNowEditor({ now, nowPersistence, nowText, setNowText, n
                 <p className={styles.cardLabel}>Now</p>
                 <h2 className={styles.panelTitle}>Current status</h2>
               </div>
-              <Button onClick={() => void nowPersistence.save()} tone="accent" disabled={!now || saving || !nowDirty}>
+              <SaveButton onClick={() => void nowPersistence.save()} pending={nowDirty} disabled={!now || saving}>
                 {saving ? "Saving draft" : "Save draft"}
-              </Button>
+              </SaveButton>
             </div>
             <SiteAdminDraftStatus {...nowPersistence} {...publicationState("now.json")} dirty={nowDirty} saving={saving} onRetry={() => void nowPersistence.save()} onRestore={nowPersistence.restore} onDismiss={nowPersistence.dismiss} onReview={onReview} />
             <label className={styles.fieldLabel}>
               Status
               <textarea
-                className={styles.nowEditor}
+                className={styles.textArea}
+                rows={4}
                 value={nowText}
                 onChange={(event) => setNowText(event.target.value)}
               />
@@ -106,7 +108,8 @@ export function SiteAdminNowEditor({ now, nowPersistence, nowText, setNowText, n
                   {editingHistoryId === item.id ? (
                     <>
                       <textarea
-                        className={styles.historyEditor}
+                        className={styles.textArea}
+                        rows={3}
                         value={historyText}
                         onChange={(event) => setHistoryText(event.target.value)}
                       />
@@ -117,14 +120,7 @@ export function SiteAdminNowEditor({ now, nowPersistence, nowText, setNowText, n
                           value={historyDate}
                           onChange={(event) => setHistoryDate(event.target.value)}
                         />
-                        <Button
-                          onClick={() => void saveHistoryEdit()}
-                          tone="accent"
-                          size="sm"
-                          disabled={saving}
-                        >
-                          Save
-                        </Button>
+                        <SaveButton onClick={() => void saveHistoryEdit()} pending disabled={saving}>Save</SaveButton>
                         <Button
                           onClick={() => setEditingHistoryId("")}
                           variant="ghost"
