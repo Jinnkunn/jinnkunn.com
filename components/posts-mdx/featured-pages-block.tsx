@@ -63,7 +63,7 @@ export function FeaturedPagesBlock({
         {list.map((item, index) => (
           <article
             className="home-preview-featured__item"
-            key={`${item.href}-${index}`}
+            key={index}
           >
             <ClassicLink
               href={item.href}

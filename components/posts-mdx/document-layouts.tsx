@@ -15,7 +15,7 @@ export type AdjacentPost = { href: string; title: string };
 function Breadcrumbs({ trail }: { trail: DocumentBreadcrumb[] }) {
   return <div className="super-navbar__breadcrumbs"><div className="notion-breadcrumb">
     <a href="/" className="notion-link notion-breadcrumb__item"><div className="notion-navbar__title notion-breadcrumb__title">Home</div></a>
-    {trail.map((item, index) => <Fragment key={`${item.href ?? "noref"}-${index}`}>
+    {trail.map((item, index) => <Fragment key={index}>
       <span className="notion-breadcrumb__divider">/</span>
       {item.href ? <a href={item.href} className="notion-link notion-breadcrumb__item"><div className="notion-navbar__title notion-breadcrumb__title">{item.label}</div></a>
         : <div className="notion-breadcrumb__item notion-breadcrumb__item--placeholder"><div className="notion-navbar__title notion-breadcrumb__title">{item.label}</div></div>}

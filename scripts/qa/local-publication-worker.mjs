@@ -38,15 +38,10 @@ function rssPostSource(title) {
   return ["---", `title: ${title}`, "date: 2026-04-22", "draft: false", "---", "", "Local release QA article.", ""].join("\n");
 }
 
-function profileSource(title, url, draft = false) {
-  return ["---", `title: ${title}`, `draft: ${draft}`, "---", "", `[GitHub](${url})`, ""].join("\n");
-}
-
 function fixture(announcement, text, {
-  passwordRule, additionalRules = [], monochrome = false, documents = {}, bundledBuild = false, cvUrl,
+  passwordRule, additionalRules = [], monochrome = false, cvUrl,
 } = {}) {
   const sources = {
-    ...documents,
     [rssPostPath]: rssPostSource(text),
     "filesystem/announcements.json": JSON.stringify({ version: 1, items: announcement ? [announcement] : [] }),
     "filesystem/site-config.json": JSON.stringify({ cvUrl, appearance: { monochrome: { enabled: monochrome, scope: "all-public" } } }),
@@ -68,7 +63,6 @@ function fixture(announcement, text, {
   const assets = [
     ["/__static/index.html", `<h1>${text}</h1><script src="${assetPath}"></script>`, "text/html"],
     ["/__static/news.html", `<h1>${text}</h1>`, "text/html"],
-    ...(bundledBuild ? [["/__static/blog.html", "<main>Published blog</main>", "text/html"]] : []),
     [assetPath, `/* ${text} */`, "text/javascript"],
     passwordRule
       ? [privatePasswordShellPath(guidePath), `<h1>${privateGuide}</h1>`, "text/html"]
@@ -79,7 +73,7 @@ function fixture(announcement, text, {
     ...assets,
     [PUBLICATION_BASELINE_PATH, JSON.stringify({ ...baseline, search: publicationSearchSnapshot(baseline, index) }), "application/json"],
     ["/__static/content-overlay-status.json", JSON.stringify({ ok: true, env, workerCodeSha: code.sha, fileCount: assets.length,
-      snapshotSha: "b".repeat(40), publicationSnapshotSha: baseline.sha, bundledBuild }), "application/json"],
+      snapshotSha: "b".repeat(40), publicationSnapshotSha: baseline.sha }), "application/json"],
   ].map(([asset_path, body, content_type]) => ({ asset_path, body, content_type, updated_at: Date.now(), content_sha: createHash("sha1").update(body).digest("hex") }));
   return { rows, baseline, assetPath, paperRoute, rssTitle: text, status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
 }
@@ -135,6 +129,7 @@ async function main() {
     const anonymous = await request("/", false);
     assert.equal(anonymous.status, 302, `Anonymous staging request: ${(await anonymous.text()).slice(0, 480)}`);
     assert.match(anonymous.headers.get("location") || "", /\/api\/auth\/signin/);
+    assert.equal(anonymous.headers.get("x-robots-tag"), "noindex, nofollow");
     assert.equal((await request("/api/site-admin/status", false)).status, 401);
     assert.equal((await request("/__static/index.html")).status, 404);
     assert.equal((await request("/api/site-announcement", false)).status, 401);
@@ -196,6 +191,7 @@ async function main() {
     assert.ok(earlierEtag);
     assert.equal(versionedHome.headers.get("last-modified"), null);
     await versionedHome.body?.cancel();
+    assert.equal((await request("/", true, { rsc: "1" })).status, 409);
     const unchangedHome = await request("/", true, { "if-none-match": earlierEtag });
     assert.equal(unchangedHome.status, 304);
     const savedArticle = rssPostSource(unpublishedHeadline);
@@ -365,40 +361,6 @@ async function main() {
     const publicFeed = await request("/rss.xml");
     assert.equal(publicFeed.status, 200);
     assert.ok(!(await publicFeed.text()).includes(restricted.rssTitle));
-    const publishedProfile = "https://github.com/fixture-published-profile";
-    const savedProfile = "https://github.com/fixture-saved-profile";
-    const protectedProfile = "https://github.com/fixture-protected-profile";
-    const documents = {
-      "pages/connect.mdx": profileSource("Connect", publishedProfile),
-      "pages/publications.mdx": profileSource("Publications", protectedProfile),
-    };
-    const savedConnect = profileSource("Connect", savedProfile, true);
-    await db.prepare(`INSERT INTO content_files (rel_path, body, sha, size, updated_at)
-      VALUES (?, CAST(? AS BLOB), ?, ?, ?)`)
-      .bind("pages/connect.mdx", savedConnect, createHash("sha1").update(savedConnect).digest("hex"), Buffer.byteLength(savedConnect), Date.now()).run();
-    async function getBlogNavigation() {
-      const headers = { rsc: "1" };
-      let response = await request("/blog", true, headers);
-      if (response.status === 307) {
-        const target = new URL(response.headers.get("location"), origin);
-        assert.equal(target.origin, origin);
-        assert.equal(target.pathname, "/blog");
-        response = await request(target.pathname + target.search, true, headers);
-      }
-      assert.equal(response.status, 200);
-      assert.match(response.headers.get("content-type"), /^text\/x-component/);
-      return response.text();
-    }
-    const profilePublication = fixture(null, "Published profile links", {
-      documents, bundledBuild: true,
-      additionalRules: [{ ...savedRule, id: "fixture-profile-rule", path: "/publications", mode: "prefix" }],
-    });
-    const profileCandidate = await prepareOverlayGeneration({ query, env, git: code, ...profilePublication, note: "fixture published profile" });
-    await switchOverlayPointer({ query, env, workerVersionId, expectedId: restrictedCandidate.id, nextId: profileCandidate.id });
-    const navigation = await getBlogNavigation();
-    assert.ok(navigation.includes(publishedProfile));
-    assert.ok(!navigation.includes(savedProfile));
-    assert.ok(!navigation.includes(protectedProfile));
 
     const cvFile = (digit) => `https://cdn.jinkunchen.com/uploads/2026/12/${digit.repeat(64)}.pdf`;
     const savedSettings = JSON.stringify({ cvUrl: cvFile("a") });
@@ -410,7 +372,7 @@ async function main() {
     assert.match(await missingCv.text(), /<title>Page not found/);
     const cvPublication = fixture(null, "Published CV", { cvUrl: cvFile("b") });
     const cvCandidate = await prepareOverlayGeneration({ query, env, git: code, ...cvPublication, note: "fixture CV" });
-    await switchOverlayPointer({ query, env, workerVersionId, expectedId: profileCandidate.id, nextId: cvCandidate.id });
+    await switchOverlayPointer({ query, env, workerVersionId, expectedId: restrictedCandidate.id, nextId: cvCandidate.id });
     const cv = await request("/cv");
     assert.equal(cv.status, 302);
     assert.equal(cv.headers.get("location"), cvFile("b"));
@@ -432,7 +394,7 @@ async function main() {
     assert.equal(storedPdf.httpMetadata.contentType, PDF_MIME_TYPE);
     assert.ok(pdf.equals(Buffer.from(await storedPdf.arrayBuffer())), "The stored PDF differs from the uploaded one.");
     assert.equal((await uploadPdf(Buffer.concat([pdf, Buffer.of(0)]))).status, 413);
-    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, paper sitemap, SEO profiles, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
+    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, paper sitemap, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });

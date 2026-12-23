@@ -981,7 +981,6 @@ function buildStatusOverlayRow({
   targetBuildId,
   updatedAt,
   workerCodeSha,
-  bundledBuild,
 }) {
   const body = `${JSON.stringify(
     {
@@ -991,7 +990,6 @@ function buildStatusOverlayRow({
       sourceBranch: git.branch,
       workerCodeSha,
       targetBuildId,
-      bundledBuild: Boolean(bundledBuild),
       contentInputSha,
       publicationSnapshotSha,
       searchVersion: 1,
@@ -1025,7 +1023,6 @@ async function prepareOverlayDiff({
   targetBuildId,
   workerCodeSha,
   overlayKey,
-  bundledBuild,
 }) {
   const updatedAt = Date.now();
   const existing = await readOverlayMeta(env, overlayKey);
@@ -1053,7 +1050,6 @@ async function prepareOverlayDiff({
     targetBuildId,
     updatedAt,
     workerCodeSha,
-    bundledBuild,
   });
   const statusCurrent = existing.get(statusRow.asset_path);
   const statusChanged = !statusCurrent ||
@@ -1599,7 +1595,7 @@ async function copyStagingOverlayToProduction({ git, confirmation, dryRun, skipV
 
 let heldReleaseLock = null;
 
-async function buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId, bundledBuild = false }) {
+async function buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId }) {
   const shellFiles = walkStaticOverlayFiles(staticRootFor(releaseRoot));
   if (shellFiles.length === 0) throw new Error("No static shell files found to publish.");
   if (targetWorker.overlayKey) {
@@ -1628,7 +1624,6 @@ async function buildOverlayCandidate({ env, releaseRoot, git, publicationBaselin
     targetBuildId: liveBuildId,
     workerCodeSha: targetWorker.workerCodeSha,
     overlayKey: targetWorker.overlayKey,
-    bundledBuild,
   });
   const status = validateOverlayCandidate(diff.candidateRows, {
     env, workerCodeSha: targetWorker.workerCodeSha, publicationSha: publicationBaseline.sha,
@@ -1723,7 +1718,7 @@ export async function prepareCodeOverlay({ env, releaseRoot, git, versionId, pub
   assertPublicationSnapshot(publicationBaseline, publicationSha);
   const liveBuildId = fs.readFileSync(path.join(releaseRoot, ".next/BUILD_ID"), "utf8").trim();
   if (!liveBuildId) throw new Error("Release artifact is missing its Next build ID.");
-  const { diff, files, shellFiles, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId, bundledBuild: true });
+  const { diff, files, shellFiles, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId });
   assertPackagedReleaseAssets({ releaseRoot, shellFiles, files });
   await ensureOverlayTable(env);
   const prepared = await prepareOverlayGeneration({ query: cfD1Query, env, rows: diff.candidateRows, status, git, note: `prepared Worker ${versionId}` });

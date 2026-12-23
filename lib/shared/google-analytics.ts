@@ -11,13 +11,24 @@ export function isGoogleAnalyticsId(input: unknown): boolean {
   return Boolean(normalized);
 }
 
-export function buildGoogleAnalyticsInitScript(input: unknown): string {
+/**
+ * Loads Google Analytics for visits to the public pages on `siteHost`. The
+ * staging site, local previews, and the admin render the same layout, so the
+ * browser decides: nothing is loaded or counted anywhere else.
+ */
+export function buildGoogleAnalyticsInitScript(input: unknown, siteHost: string): string {
   const measurementId = normalizeGoogleAnalyticsId(input);
-  if (!measurementId) return "";
+  if (!measurementId || !siteHost) return "";
   return [
-    "window.dataLayer = window.dataLayer || [];",
-    "function gtag(){dataLayer.push(arguments);}",
-    "gtag('js', new Date());",
-    `gtag('config', ${JSON.stringify(measurementId)}, { anonymize_ip: true });`,
+    `if (location.hostname === ${JSON.stringify(siteHost)} && !/^\\/(site-admin|auth)(\\/|$)/.test(location.pathname)) {`,
+    "  window.dataLayer = window.dataLayer || [];",
+    "  window.gtag = function(){dataLayer.push(arguments);};",
+    "  gtag('js', new Date());",
+    `  gtag('config', ${JSON.stringify(measurementId)}, { anonymize_ip: true });`,
+    "  const script = document.createElement('script');",
+    "  script.async = true;",
+    `  script.src = ${JSON.stringify(`https://www.googletagmanager.com/gtag/js?id=${measurementId}`)};`,
+    "  document.head.append(script);",
+    "}",
   ].join("\n");
 }

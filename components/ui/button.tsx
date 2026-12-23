@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 
 import {
@@ -35,10 +34,6 @@ type NativeButtonProps = ButtonBaseProps &
 
 export type ButtonProps = LinkButtonProps | NativeButtonProps;
 
-function isInternalHref(href: string): boolean {
-  return href.startsWith("/") && !href.startsWith("//");
-}
-
 function buttonClassName(
   input: Pick<ButtonBaseProps, "className" | "variant" | "tone" | "size" | "density" | "surface">,
 ) {
@@ -62,6 +57,7 @@ export function Button(props: ButtonProps) {
     density = BUTTON_DEFAULTS.density,
     surface = BUTTON_DEFAULTS.surface,
     href,
+    external,
     children,
     ...rest
   } = props;
@@ -75,24 +71,17 @@ export function Button(props: ButtonProps) {
     surface,
   });
 
+  // Not next/link: it would load the pages it leads to ahead of time, and the
+  // site can only send them as whole documents.
   if (href) {
-    if (isInternalHref(href) && !props.external) {
-      const linkProps = rest as Omit<LinkButtonProps, keyof ButtonBaseProps>;
-      return (
-        <Link href={href} className={classes} {...linkProps}>
-          {children}
-        </Link>
-      );
-    }
-
     const linkProps = rest as Omit<LinkButtonProps, keyof ButtonBaseProps>;
     return (
       <a
         href={href}
         className={classes}
         {...linkProps}
-        target={linkProps.target || (props.external ? "_blank" : undefined)}
-        rel={linkProps.rel || (props.external ? "noreferrer" : undefined)}
+        target={linkProps.target || (external ? "_blank" : undefined)}
+        rel={linkProps.rel || (external ? "noreferrer" : undefined)}
       >
         {children}
       </a>

@@ -138,10 +138,23 @@ test("public-web-style-guardrails: static public navigation uses document reques
     read("components/classic/classic-breadcrumbs.tsx"),
     read("components/posts-mdx/post-view.tsx"),
     read("components/posts-mdx/page-view.tsx"),
+    // The links of the not-found, error, and password pages.
+    read("components/ui/button.tsx"),
   ]);
 
   for (const source of sources) {
     assertExcludes(source, 'from "next/link"', "Public static navigation");
+  }
+});
+
+test("public-web-style-guardrails: no key adds something to an address", async () => {
+  // The HTML repeats the keys of server components, and Google visits whatever
+  // looks like an address there: "/now-0" and "/blog:1" were reported as missing.
+  const files = await Promise.all(["components", "app"].map((dir) => fs.readdir(path.join(ROOT, dir), { recursive: true })
+    .then((names) => names.filter((name) => name.endsWith(".tsx")).map((name) => path.join(dir, name)))));
+  for (const file of files.flat()) {
+    if (file.includes("site-admin")) continue;
+    assert.doesNotMatch(await read(file), /\bkey=\{`\$\{[^}]*\b(?:href|url|route|path|pathname)\b[^}]*\}[^`]/i, file);
   }
 });
 

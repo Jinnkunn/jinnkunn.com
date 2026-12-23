@@ -3,12 +3,9 @@ import Script from "next/script";
 import { GeistMono, GeistSans } from "./fonts";
 import { designViewportThemeColors } from "@/lib/design-system/tokens";
 import { getDesignThemeInitScript } from "@/lib/design-system/theme";
-import {
-  buildGoogleAnalyticsInitScript,
-  normalizeGoogleAnalyticsId,
-} from "@/lib/shared/google-analytics";
+import { buildGoogleAnalyticsInitScript } from "@/lib/shared/google-analytics";
 import { getSiteConfig } from "@/lib/site-config";
-import { buildRootMetadata } from "@/lib/seo/metadata";
+import { buildRootMetadata, getMetadataBase } from "@/lib/seo/metadata";
 import Providers from "@/components/providers";
 import "./design-system.css";
 import "./globals.css";
@@ -29,8 +26,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const cfg = getSiteConfig();
-  const gaId = normalizeGoogleAnalyticsId(cfg.integrations?.googleAnalyticsId) || "";
-  const gaInitScript = buildGoogleAnalyticsInitScript(gaId);
+  const gaInitScript = buildGoogleAnalyticsInitScript(
+    cfg.integrations?.googleAnalyticsId,
+    getMetadataBase().hostname,
+  );
   return (
     <html
       lang={cfg.lang || "en"}
@@ -55,22 +54,14 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: getDesignThemeInitScript() }}
         />
         <Providers>{children}</Providers>
-        {/* `lazyOnload`: gtag.js is ~170 KB, the largest script on the page, and
-         * it was preloaded and run right after hydration. Loading it once the
-         * browser is idle keeps it off the critical path; gtag's dataLayer
-         * queue still records the page view when it arrives. */}
-        {gaId ? (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(
-                gaId,
-              )}`}
-              strategy="lazyOnload"
-            />
-            <Script id="gtag-init" strategy="lazyOnload">
-              {gaInitScript}
-            </Script>
-          </>
+        {/* `lazyOnload`: the script loads gtag.js, which is ~170 KB, the largest
+         * script on the page. Starting once the browser is idle keeps it off
+         * the critical path; gtag's dataLayer queue still records the page view
+         * when it arrives. */}
+        {gaInitScript ? (
+          <Script id="gtag-init" strategy="lazyOnload">
+            {gaInitScript}
+          </Script>
         ) : null}
       </body>
     </html>

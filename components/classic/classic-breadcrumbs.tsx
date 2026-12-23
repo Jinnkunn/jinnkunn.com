@@ -16,7 +16,7 @@ export function ClassicBreadcrumbs({
     <div className="super-navbar__breadcrumbs" aria-label="Breadcrumb">
       <div className="notion-breadcrumb">
         {crumbs.map((crumb, index) => (
-          <Fragment key={`${crumb.href}:${index}`}>
+          <Fragment key={index}>
             <a href={crumb.href} className="notion-link notion-breadcrumb__item">
               <div className="notion-navbar__title notion-breadcrumb__title">
                 {crumb.label}

@@ -33,9 +33,9 @@ export function isInternalStaticAssetPath(pathname) {
 
 // React Server Component payload requests share the page's pathname and are
 // distinguished only by the `RSC` header / `_rsc` query param. Answering them
-// with the prerendered HTML shell makes the router fall back to a hard
-// navigation and makes every <Link> prefetch download a whole document, so
-// these must always reach the OpenNext runtime.
+// with the prerendered HTML shell would make every <Link> prefetch download a
+// whole document. A page of the active publication answers with a short 409,
+// everything else reaches the OpenNext runtime.
 export function isRscRequest(request) {
   if (!request) return false;
   const headers = request.headers;

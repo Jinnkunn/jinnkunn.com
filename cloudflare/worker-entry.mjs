@@ -50,6 +50,10 @@ let staticOverlayManifestLoadedAt = 0;
 const STATIC_OVERLAY_MANIFEST_TTL_MS = 5_000;
 const RSC_VARY = "RSC, Next-Router-Prefetch, Next-Router-State-Tree";
 
+function stagingGateEnabled(env) {
+  return String(env?.STAGING_GATE || "") === "1";
+}
+
 function staticOverlayEnabled(env) {
   return String(env?.STATIC_SHELL_OVERLAY || "") === "1";
 }
@@ -271,11 +275,10 @@ async function tryServeVersionedShell(request, env, key, pathname) {
   }
   const [html, index, raw] = staticAssetPathForRoute(pathname);
   const passwordAsset = privatePasswordShellPath(pathname);
-  // One statement pins policy, route HTML, and bundled compatibility to the
-  // same generation, even if a publication activates during this request.
+  // One statement pins the policy and the route HTML to the same generation,
+  // even if a publication activates during this request.
   const row = await staticOverlayDb(env).prepare(`SELECT route.asset_path, route.body, route.content_type, route.content_sha,
-    policy.body AS policy, json_extract(status.body, '$.bundledBuild') AS bundled_build,
-    json_extract(status.body, '$.publicationSnapshotSha') AS publication_sha
+    policy.body AS policy, json_extract(status.body, '$.publicationSnapshotSha') AS publication_sha
     FROM static_shell_overlay_active a
     LEFT JOIN static_shell_overlay_versions policy ON policy.snapshot_id = a.snapshot_id AND policy.asset_path = ?
     LEFT JOIN static_shell_overlay_versions status ON status.snapshot_id = a.snapshot_id AND status.asset_path = '/__static/content-overlay-status.json'
@@ -298,12 +301,10 @@ async function tryServeVersionedShell(request, env, key, pathname) {
     }
     return null;
   }
-  if (isRscRequest(request)) {
-    if (row.bundled_build) return null;
-    // A content-only publication has no corresponding runtime RSC tree.
-    // A non-RSC response makes Next fall back to a fresh document navigation.
-    return requireDocumentNavigation();
-  }
+  // A publication holds HTML only, and the runtime cannot render these pages:
+  // their sources are not in the bundle. A non-RSC response makes Next fall
+  // back to a fresh document navigation.
+  if (isRscRequest(request)) return requireDocumentNavigation();
   return overlayShellResponse(request, row, Boolean(rule));
 }
 
@@ -442,10 +443,9 @@ async function respondAtEdge(request, env) {
   // anonymous request flows through OpenNext and hits the Next.js
   // middleware. Authenticated public-page requests may still use the
   // static shell, which skips the OpenNext runtime.
-  const gateEnabled = String(env?.STAGING_GATE || "") === "1";
   if (method === "GET" || method === "HEAD") {
     try {
-      if (!gateEnabled || (await isStagingStaticShellAuthorized(request, env))) {
+      if (!stagingGateEnabled(env) || (await isStagingStaticShellAuthorized(request, env))) {
         const staticRes = overlayKey
           ? await tryServeVersionedShell(request, env, overlayKey, normalizePathname(url.pathname))
           : await tryServeStaticShell(request, env);
@@ -466,7 +466,7 @@ async function feedPublicationFor(request, env) {
   if (!EDGE_CACHED_FEED_PATHS.includes(pathname)) return null;
   const workerVersion = workerOverlayKey(env);
   if (!workerVersion) return null;
-  const stagingGate = String(env?.STAGING_GATE || "") === "1";
+  const stagingGate = stagingGateEnabled(env);
   try {
     if (stagingGate && !(await isStagingStaticShellAuthorized(request, env))) {
       return { requiresPrivateResponse: true };
@@ -532,16 +532,25 @@ async function renderWithOpenNext(request, env, ctx) {
   return response;
 }
 
+async function answer(request, env, ctx) {
+  const edgeResponse = await respondAtEdge(request, env);
+  // Responses built here never pass through next.config.mjs `headers()`, and
+  // overlay HTML does not come from the asset server's `_headers` either, so
+  // production public pages shipped with no HSTS/nosniff/Referrer-Policy/
+  // X-Frame-Options/Permissions-Policy. Every edge response leaves through
+  // this one exit, which adds whichever baseline headers are missing.
+  if (edgeResponse) return withBaselineSecurityHeaders(edgeResponse);
+  return renderWithOpenNext(request, env, ctx);
+}
+
 const worker = {
   async fetch(request, env, ctx) {
-    const edgeResponse = await respondAtEdge(request, env);
-    // Responses built here never pass through next.config.mjs `headers()`, and
-    // overlay HTML does not come from the asset server's `_headers` either, so
-    // production public pages shipped with no HSTS/nosniff/Referrer-Policy/
-    // X-Frame-Options/Permissions-Policy. Every edge response leaves through
-    // this one exit, which adds whichever baseline headers are missing.
-    if (edgeResponse) return withBaselineSecurityHeaders(edgeResponse);
-    return renderWithOpenNext(request, env, ctx);
+    const response = await answer(request, env, ctx);
+    if (!stagingGateEnabled(env)) return response;
+    // Search engines found the staging address and kept its sign-in page.
+    const unlisted = new Response(response.body, response);
+    unlisted.headers.set("x-robots-tag", "noindex, nofollow");
+    return unlisted;
   },
 
   // Only production has a schedule, see [env.production.triggers] in wrangler.toml.

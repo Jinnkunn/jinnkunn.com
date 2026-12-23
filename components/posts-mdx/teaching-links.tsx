@@ -59,7 +59,7 @@ export function TeachingLinks({
         {items.map((link, index) => {
           const isExternal = /^https?:\/\//.test(link.href);
           return (
-            <Fragment key={`${link.href}-${index}`}>
+            <Fragment key={index}>
               {index > 0 && <span className="teaching-link-divider"> · </span>}
               <span data-link-style="icon">
                 <ClassicLink
@@ -82,7 +82,7 @@ export function TeachingLinks({
       {items.map((link, index) => {
         const isExternal = /^https?:\/\//.test(link.href);
         return (
-          <Fragment key={`${link.href}-${index}`}>
+          <Fragment key={index}>
             {index > 0 && <strong className="teaching-link-divider"> | </strong>}
             <strong>
               <span data-link-style="icon">

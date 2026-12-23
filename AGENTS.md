@@ -108,6 +108,9 @@ path for public pages, and it is what keeps saved drafts out of them.
   - A page the publication leaves out returns `404` if the build still has it. The
     older bundled copy is never served in its place.
   - If the publication cannot be read, public pages return `503`.
+  - A publication holds HTML only, so the data requests of in-site navigation
+    (`RSC: 1`) get `409`, and Next then loads the whole page. Public components
+    link with a plain `<a>`, not `next/link`, to avoid such requests.
 - Without that setting, the HTML comes from the build's own `/__static/*` assets
   through `env.ASSETS.fetch()`, with header `x-static-shell: 1`.
 - `/cv` has no HTML. The Worker reads the CV file chosen in Settings from the same
@@ -115,6 +118,8 @@ path for public pages, and it is what keeps saved drafts out of them.
   `docs/runbooks/media-assets-r2.md`.
 - The OpenNext runtime handles the rest: pages with no prerendered HTML, pages
   behind GitHub sign-in, and signed-out requests to staging.
+- Every answer from staging carries `x-robots-tag: noindex, nofollow`, which keeps
+  its address out of search results.
 - `scripts/build/export-static-shell-assets.mjs` exports the HTML from the Next build
   output. Both `npm run build:cf` and content publishing run it.
 

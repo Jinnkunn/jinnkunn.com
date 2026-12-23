@@ -66,7 +66,7 @@ export function LinkListBlock({
       ) : null}
       <ul className="home-preview-links__items">
         {list.map((item, index) => (
-          <li key={`${item.href}-${index}`}>
+          <li key={index}>
             <ClassicLink
               href={item.href}
               {...(isExternal(item.href)
