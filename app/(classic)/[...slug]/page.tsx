@@ -11,6 +11,7 @@ import { buildPageMetadata } from "@/lib/seo/metadata";
 import { loadPersonProfile } from "@/lib/seo/person-profile";
 import { profileFacts } from "@/lib/seo/profile-page";
 import { citationMetaTags, publicationDescription } from "@/lib/seo/publication-page";
+import { paperSharePicture } from "@/lib/seo/share-picture";
 import { buildProfilePageStructuredData, buildPublicationPageStructuredData } from "@/lib/seo/structured-data";
 import { getSiteConfig } from "@/lib/site-config";
 
@@ -91,6 +92,7 @@ export async function generateMetadata({
         description: entry.description || (publication && publicationDescription(publication)) || cfg.seo.description,
         pathname,
         type: "website",
+        sharePicture: publication && paperSharePicture(cfg, pathname, { ...publication, title: entry.title }),
         modifiedTime: entry.updatedIso || undefined,
       }),
       other: publication && citationMetaTags(publication),

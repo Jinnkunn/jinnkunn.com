@@ -21,7 +21,7 @@ export type PersonProfile = {
   sameAs?: string[];
 };
 
-function personName(cfg: SiteConfig): string {
+export function personName(cfg: SiteConfig): string {
   const site = String(cfg.siteName || "").trim();
   if (!site) return "Jinkun Chen";
   return site.replace(/\s*\.+\s*$/, "") || "Jinkun Chen";

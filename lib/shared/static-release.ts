@@ -6,6 +6,12 @@ export function privatePasswordShellPath(pathname: string) {
   return `${PRIVATE_PASSWORD_SHELL_PREFIX}${pathname}.html`;
 }
 
+/** Where the publication keeps the picture that `/share/<page>.jpg` answers with. */
+export function sharePictureAssetPath(pathname: string) {
+  const page = /^\/share\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)\.jpg$/.exec(pathname)?.[1];
+  return page ? `/__static/share/${page}.json` : "";
+}
+
 export function versionedOverlay(message: unknown) {
   return String(message || "").split(/\s+/).includes(VERSIONED_OVERLAY_TAG);
 }

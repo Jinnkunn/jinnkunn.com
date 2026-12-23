@@ -63,6 +63,13 @@ function extractCanonicalHref(htmlText) {
   return "";
 }
 
+/** The picture that other sites show for a link to this page. */
+function extractShareImage(htmlText) {
+  const tags = String(htmlText || "").match(/<meta\b[^>]*>/gi) || [];
+  const tag = tags.find((meta) => extractAttr(meta, "property") === "og:image");
+  return extractAttr(tag, "content").replaceAll("&amp;", "&");
+}
+
 function extractLinks(htmlText, origin) {
   const internal = new Set();
   const external = new Set();
@@ -300,6 +307,7 @@ async function main() {
 
   const discoveredInternalLinks = new Map();
   const discoveredExternalLinks = new Map();
+  const shareImages = new Map();
 
   await mapLimit(sampledPaths, concurrency, async (routePath) => {
     const url = `${origin}${routePath}`;
@@ -349,6 +357,21 @@ async function main() {
       addLinkSource(discoveredInternalLinks, canonicalizeExpectedPath(p), routePath);
     }
     for (const externalUrl of links.external) addLinkSource(discoveredExternalLinks, externalUrl, routePath);
+    const shareImage = extractShareImage(fetched.text);
+    if (shareImage.startsWith(`${origin}/`)) addLinkSource(shareImages, shareImage, routePath);
+  });
+
+  // The Worker redirects to the portrait where the picture of a page is missing.
+  await mapLimit(Array.from(shareImages.keys()), concurrency, async (url) => {
+    const res = await fetchWithTimeout(url, timeoutMs, { redirect: "manual" });
+    await res.body?.cancel();
+    if (res.status === 200 && res.headers.get("content-type")?.startsWith("image/")) return;
+    report.issues.push({
+      type: "broken-share-image",
+      url,
+      status: res.status,
+      pages: Array.from(shareImages.get(url)).sort(),
+    });
   });
 
   const linkCache = new Map();
@@ -434,7 +457,7 @@ async function main() {
   console.log(`Report: ${resultFile}`);
   console.log(`Latest: ${latestFile}`);
   console.log(
-    `[quality-prod] sampled=${sampledPaths.length} links=${linksToCheck.length} external=${externalUrls.length} unverified=${report.externalLinks.unverified.length} issues=${report.summary.issues} warnings=${report.summary.warnings}`,
+    `[quality-prod] sampled=${sampledPaths.length} links=${linksToCheck.length} images=${shareImages.size} external=${externalUrls.length} unverified=${report.externalLinks.unverified.length} issues=${report.summary.issues} warnings=${report.summary.warnings}`,
   );
 
   if (report.summary.issues > 0) {

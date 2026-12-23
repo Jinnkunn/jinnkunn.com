@@ -9,6 +9,7 @@ import { getPostEntry, getPostSlugs, readPostSource } from "@/lib/posts/index";
 import { parsePostFile } from "@/lib/posts/meta";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { loadPersonProfile } from "@/lib/seo/person-profile";
+import { articleSharePicture } from "@/lib/seo/share-picture";
 import { buildBlogPostStructuredData } from "@/lib/seo/structured-data";
 import { loadPublishedSources, publicationStoreContext } from "@/lib/server/active-publication";
 import { getSiteConfig } from "@/lib/site-config";
@@ -62,6 +63,7 @@ export async function generateMetadata({
     pathname: `/blog/${slug}`,
     type: "article",
     articleImages: await loadArticleImages(slug),
+    sharePicture: articleSharePicture(cfg, entry),
     publishedTime: entry.dateIso || undefined,
     modifiedTime: entry.dateIso || undefined,
   });

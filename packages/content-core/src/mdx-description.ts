@@ -36,9 +36,9 @@ function plainText(line: string): string {
 }
 
 /** Shortens a text to the length of a description, after a whole word. */
-export function clipDescription(text: string): string {
-  if (text.length <= DESC_MAX_LEN) return text;
-  const slice = text.slice(0, DESC_MAX_LEN);
+export function clipDescription(text: string, maxLength = DESC_MAX_LEN): string {
+  if (text.length <= maxLength) return text;
+  const slice = text.slice(0, maxLength);
   const lastSpace = slice.lastIndexOf(" ");
   const trimmed = (lastSpace > DESC_MIN_LEN ? slice.slice(0, lastSpace) : slice).replace(
     /[,;:\s]+$/,

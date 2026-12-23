@@ -11,8 +11,9 @@ import { handleMobileSummaryRequest } from "./mobile-summary-direct.mjs";
 import { runOwnerAlerts } from "./owner-alerts.mjs";
 import { CV_PATH, SITE_CONFIG_SOURCE, cvUrlFromSiteConfig } from "../lib/shared/cv-link.ts";
 import { PUBLICATION_BASELINE_PATH } from "../lib/shared/publication-snapshot.mjs";
-import { privatePasswordShellPath, workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
+import { privatePasswordShellPath, sharePictureAssetPath, workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
 import { withBaselineSecurityHeaders } from "../lib/shared/security-headers.mjs";
+import { PUBLIC_ASSET_CACHE } from "../lib/shared/static-asset-cache.mjs";
 import {
   EDGE_CACHED_FEED_PATHS,
   PUBLISHED_FEED_PATHS,
@@ -267,6 +268,32 @@ async function tryRedirectToCv(request, env, key) {
   } });
 }
 
+// The picture that other sites show for a link belongs to the same publication
+// as its page. Only public pages have one.
+async function serveSharePicture(request, env, key, assetPath) {
+  let picture;
+  if (key) {
+    picture = await staticOverlayDb(env).prepare(`SELECT v.body, v.content_sha FROM static_shell_overlay_active a
+      LEFT JOIN static_shell_overlay_versions v ON v.snapshot_id = a.snapshot_id AND v.asset_path = ?
+      WHERE a.worker_version_id = ? LIMIT 1`).bind(assetPath, key).first();
+    if (!picture) throw new Error("Active publication is unavailable.");
+  } else {
+    const bundled = await fetchStaticAssetWithRedirects(request, env, assetPath);
+    picture = { body: bundled?.ok ? await bundled.text() : null };
+  }
+  if (!picture.body) {
+    // Old addresses stay in posts elsewhere, and a picture may not have been drawn.
+    return new Response(null, { status: 302, headers: {
+      location: new URL("/assets/profile.png", request.url).toString(), "cache-control": "no-store",
+    } });
+  }
+  const headers = { "cache-control": PUBLIC_ASSET_CACHE };
+  if (picture.content_sha) headers.etag = `"${picture.content_sha}"`;
+  if (isNotModified(request, { etag: headers.etag })) return new Response(null, { status: 304, headers });
+  const jpeg = Uint8Array.from(atob(JSON.parse(picture.body)), (char) => char.charCodeAt(0));
+  return new Response(request.method === "HEAD" ? null : jpeg, { headers: { "content-type": "image/jpeg", ...headers } });
+}
+
 async function tryServeVersionedShell(request, env, key, pathname) {
   if (shouldBypassStatic(pathname)) return null;
   if (pathname === CV_PATH) {
@@ -446,6 +473,8 @@ async function respondAtEdge(request, env) {
   if (method === "GET" || method === "HEAD") {
     try {
       if (!stagingGateEnabled(env) || (await isStagingStaticShellAuthorized(request, env))) {
+        const sharePicture = sharePictureAssetPath(url.pathname);
+        if (sharePicture) return await serveSharePicture(request, env, overlayKey, sharePicture);
         const staticRes = overlayKey
           ? await tryServeVersionedShell(request, env, overlayKey, normalizePathname(url.pathname))
           : await tryServeStaticShell(request, env);

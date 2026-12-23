@@ -22,7 +22,8 @@ async function listen(t, handler) {
 
 // Runs the check on a local site. `buildPages` gets the origin of a second
 // server, which stands in for every other website, and returns { path: hrefs }.
-async function checkSite(t, { buildPages, externalStatus }) {
+// `images` has the share picture of a page, and `pictures` the addresses that answer with one.
+async function checkSite(t, { buildPages, externalStatus = () => 200, images = {}, pictures = [] }) {
   const cwd = await mkdtemp(path.join(os.tmpdir(), "quality-prod-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
 
@@ -37,9 +38,12 @@ async function checkSite(t, { buildPages, externalStatus }) {
     const sitemap = (paths) => res.end(paths.map((p) => `<loc>${site}${p}</loc>`).join(""));
     if (req.url === "/sitemap.xml") return sitemap(["/sitemap-pages.xml"]);
     if (req.url === "/sitemap-pages.xml") return sitemap(Object.keys(pages));
+    if (pictures.includes(req.url)) return res.writeHead(200, { "content-type": "image/jpeg" }).end("JPEG");
+    if (req.url.startsWith("/share/")) return res.writeHead(302, { location: "/portrait.png" }).end();
     if (!pages[req.url]) return res.writeHead(404).end();
     const links = pages[req.url].map((href) => `<a href="${href}">link</a>`).join("");
-    return res.end(`<link rel="canonical" href="${req.url}">${links}`);
+    const image = images[req.url] ? `<meta property="og:image" content="${site}${images[req.url]}"/>` : "";
+    return res.end(`<link rel="canonical" href="${req.url}">${image}${links}`);
   });
 
   // A scheduled run has no inputs, so max pages reaches the script empty.
@@ -48,7 +52,7 @@ async function checkSite(t, { buildPages, externalStatus }) {
     execFile(process.execPath, [SCRIPT], { cwd, env }, (error) => resolve(error ? error.code : 0));
   });
   const report = JSON.parse(await readFile(path.join(cwd, "output/quality-prod/latest.json"), "utf8"));
-  return { exitCode, external, report };
+  return { exitCode, external, report, site };
 }
 
 test("quality-prod: a dead link fails the run and names the pages that carry it", async (t) => {
@@ -95,4 +99,17 @@ test("quality-prod: a site that refuses, fails or briefly loses a page is not a 
     ...refusals.map((status) => ({ url: `${external}/${status}`, status })),
   ]);
   assert.equal(report.config.maxPages, 120);
+});
+
+test("quality-prod: a page whose share picture is missing fails the run", async (t) => {
+  const { exitCode, report, site } = await checkSite(t, {
+    buildPages: () => ({ "/": [], "/blog/drawn": [], "/blog/lost": [] }),
+    images: { "/": "/portrait.png", "/blog/drawn": "/share/blog/drawn.jpg?v=1&amp;w=2", "/blog/lost": "/share/blog/lost.jpg?v=1" },
+    pictures: ["/portrait.png", "/share/blog/drawn.jpg?v=1&w=2"],
+  });
+
+  assert.deepEqual(report.issues, [
+    { type: "broken-share-image", url: `${site}/share/blog/lost.jpg?v=1`, status: 302, pages: ["/blog/lost"] },
+  ]);
+  assert.equal(exitCode, 1);
 });

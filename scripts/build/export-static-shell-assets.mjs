@@ -156,7 +156,7 @@ export function publishableProtectedPolicy(policy) {
   return { ...policy, rules: stripRuleVerifiers(policy.rules) };
 }
 
-function main() {
+async function main() {
   if (!fs.existsSync(appHtmlRoot)) {
     throw new Error(`Missing Next app html root: ${appHtmlRoot}`);
   }
@@ -164,6 +164,7 @@ function main() {
 
   const policy = buildProtectedPolicy();
   const routes = [];
+  const exported = [];
   const skippedProtected = [];
 
   for (const { abs: src, rel, route } of prerenderedPages(appHtmlRoot)) {
@@ -179,7 +180,14 @@ function main() {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
     routes.push(route);
+    exported.push(dst);
   }
+
+  // The Worker shows the portrait in place of a missing picture, so a problem
+  // here is reported but does not hold up the publication.
+  const sharePictures = await import("./share-pictures.mjs")
+    .then(({ writeSharePictures }) => writeSharePictures(exported, assetsRoot))
+    .catch((error) => ({ drawn: 0, problems: [error.message] }));
 
   const uniqRoutes = [...new Set(routes)].sort((a, b) => a.localeCompare(b));
   const payload = {
@@ -203,6 +211,7 @@ function main() {
         ok: true,
         copiedHtml: uniqRoutes.length,
         skippedProtected: uniqSkipped,
+        sharePictures,
         outDir: path.relative(cwd, outRoot),
         manifest: path.relative(cwd, manifestPath),
         protectedPolicy: path.relative(cwd, protectedPolicyPath),
@@ -216,5 +225,5 @@ function main() {
 
 // Only run when invoked directly, so tests can import the pure helpers above.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  await main();
 }

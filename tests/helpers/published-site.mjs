@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { DatabaseSync } from "node:sqlite";
@@ -38,14 +39,17 @@ export function publishedSite(t, { sources = {}, rules = [], bundledRules = [], 
   for (const file of ["004_static_shell_overlays.sql", "010_static_shell_overlay_active.sql"]) {
     db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), "utf8"));
   }
-  const publish = (snapshotId, published, policy = { rules }) => {
+  const publish = (snapshotId, published, policy = { rules }, files = {}) => {
     const baseline = publicationSnapshot(published);
     const insert = db.prepare(`INSERT INTO static_shell_overlay_versions
-      (snapshot_id, asset_path, body, content_type, content_sha, updated_at) VALUES (?, ?, ?, 'text/plain', '', 1)`);
-    insert.run(snapshotId, "/__static/index.html", "<h1>Home</h1>");
-    insert.run(snapshotId, STATIC_POLICY_PATH, JSON.stringify(policy));
-    insert.run(snapshotId, PUBLICATION_BASELINE_PATH, JSON.stringify(baseline));
-    insert.run(snapshotId, "/__static/content-overlay-status.json", JSON.stringify({ publicationSnapshotSha: baseline.sha }));
+      (snapshot_id, asset_path, body, content_type, content_sha, updated_at) VALUES (?, ?, ?, 'text/plain', ?, 1)`);
+    for (const [assetPath, body] of Object.entries({
+      "/__static/index.html": "<h1>Home</h1>",
+      [STATIC_POLICY_PATH]: JSON.stringify(policy),
+      [PUBLICATION_BASELINE_PATH]: JSON.stringify(baseline),
+      "/__static/content-overlay-status.json": JSON.stringify({ publicationSnapshotSha: baseline.sha }),
+      ...files,
+    })) insert.run(snapshotId, assetPath, body, createHash("sha1").update(body).digest("hex"));
     db.prepare("INSERT OR REPLACE INTO static_shell_overlay_active VALUES (?, ?, NULL, 1)").run(workerVersion, snapshotId);
   };
   publish("first", sources);

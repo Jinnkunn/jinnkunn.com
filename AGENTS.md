@@ -116,6 +116,10 @@ path for public pages, and it is what keeps saved drafts out of them.
 - `/cv` has no HTML. The Worker reads the CV file chosen in Settings from the same
   publication, applies the access rules, and redirects to it. See
   `docs/runbooks/media-assets-r2.md`.
+- `/share/<page>.jpg` is the picture other sites show for a link to an article or a
+  paper. The HTML export draws it from the page's `og:image:alt`
+  (`scripts/build/share-pictures.mjs`), and the publication stores it with the page.
+  Where a picture is missing, the Worker redirects to the portrait.
 - The OpenNext runtime handles the rest: pages with no prerendered HTML, pages
   behind GitHub sign-in, and signed-out requests to staging.
 - Every answer from staging carries `x-robots-tag: noindex, nofollow`, which keeps

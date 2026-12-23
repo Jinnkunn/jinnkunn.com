@@ -5,6 +5,7 @@ import type { SiteConfig } from "../site-config.ts";
 import { canonicalizePublicRoute } from "../routes/strategy.ts";
 import { normalizeRoutePath } from "../shared/route-utils.ts";
 import type { SeoPageOverride } from "../shared/seo-page-overrides.ts";
+import type { SharePicture } from "./share-picture.ts";
 
 const FALLBACK_SITE_ORIGIN = "https://jinkunchen.com";
 
@@ -130,6 +131,8 @@ type BuildPageMetadataInput = {
   pathname: string;
   type?: "website" | "article";
   articleImages?: ArticleImages;
+  /** Stands in when nobody chose an image for the page. */
+  sharePicture?: SharePicture;
   publishedTime?: string;
   modifiedTime?: string;
 };
@@ -150,8 +153,8 @@ export function buildPageMetadata(input: BuildPageMetadataInput): Metadata {
     : canonicalPath(input.pathname);
   const siteName = cfg.siteName || cfg.seo.title || title;
   const ogType = input.type === "article" ? "article" : "website";
-  const socialImage = resolvePageImage(cfg, input.pathname, input.articleImages) || defaultSocialImage(cfg);
-  const openGraphImages = [{ url: socialImage }];
+  const chosenImage = resolvePageImage(cfg, input.pathname, input.articleImages);
+  const socialImage = chosenImage || input.sharePicture || defaultSocialImage(cfg);
 
   const openGraphBase = {
     type: ogType,
@@ -160,7 +163,7 @@ export function buildPageMetadata(input: BuildPageMetadataInput): Metadata {
     description,
     locale: localeFromLang(cfg.lang || "en"),
     url: canonical,
-    images: openGraphImages,
+    images: [typeof socialImage === "string" ? { url: socialImage } : socialImage],
   };
 
   return {
@@ -180,7 +183,7 @@ export function buildPageMetadata(input: BuildPageMetadataInput): Metadata {
       card: "summary_large_image",
       title,
       description,
-      images: [socialImage],
+      images: [typeof socialImage === "string" ? socialImage : { url: socialImage.url, alt: socialImage.alt }],
     },
     robots: pageOverride?.noindex ? { index: false, follow: false } : undefined,
     icons: cfg.seo.favicon ? [{ rel: "icon", url: cfg.seo.favicon }] : undefined,
