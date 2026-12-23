@@ -19,6 +19,11 @@
   margin: 0 0 18px;
 }
 
+/* A paragraph after the three columns gets the space the columns have above. */
+.bio-page > .bio-focus-grid + p {
+  margin-top: 30px;
+}
+
 .bio-intro {
   display: grid;
   grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
@@ -270,7 +275,9 @@
   text-decoration-color: currentColor;
 }
 
-.bio-experience__list {
+/* The extra class outranks the list indent in posts-mdx.css, which put the rows
+ * and their rules 28px to the right of the heading above. */
+.bio-page .bio-experience .bio-experience__list {
   margin: 0;
   padding: 0;
   border-bottom: 1px solid var(--bio-rule);
@@ -307,6 +314,11 @@
   color: var(--ds-text-muted);
   font-size: 13px !important;
   line-height: 1.45 !important;
+}
+
+/* Links are drawn at 70% opacity, which is too faint on top of the muted grey. */
+.bio-experience__entry-meta a.notion-link.link {
+  color: var(--ds-text-primary);
 }
 
 .bio-experience__entry-period {

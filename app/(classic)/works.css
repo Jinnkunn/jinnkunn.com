@@ -31,10 +31,13 @@
  * carries over untouched. Three of the element's own classes are stacked here
  * so this beats `h2.notion-heading:not(.toggle) { margin-top: 1rem }` on
  * specificity rather than on stylesheet order. Keeping font-size at 30px also
- * keeps the em-based --ds-tracking-tight letter-spacing identical. */
+ * keeps the em-based --ds-tracking-tight letter-spacing identical.
+ *
+ * On phones the page title is 30px too, so there these shrink to the size of
+ * every other h2. They are back at 30px from 750px up. */
 .notion-heading.notion-semantic-string.works-block__heading {
   margin-top: 0.67em;
-  font-size: var(--heading1-size);
+  font-size: clamp(var(--heading2-size), 4vw, var(--heading1-size));
 }
 
 /* Body-less entries (see works-entry.tsx) drop `notion-toggle` and

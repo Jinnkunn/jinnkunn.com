@@ -8,6 +8,29 @@
   color: var(--ds-danger-text) !important;
 }
 
+/* A formula wider than its column scrolls in its own box instead of pushing the
+ * page sideways. */
+.mdx-post__body .katex-display {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+}
+
+/* A numbered formula stays on one line with its numbers. notion.css lets
+ * formulas wrap, which dropped the numbers onto the paragraph below. Equal
+ * padding keeps the formula centred while leaving room for the numbers. */
+.mdx-post__body .katex-display .katex-html:has(> .tag) {
+  width: max-content;
+  min-width: 100%;
+  padding-inline: 3em;
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .mdx-post__body .katex-display .katex-html:has(> .tag) {
+    padding-inline-start: 0;
+  }
+}
+
 .mdx-callout {
   display: flex;
   flex-direction: column;
@@ -205,7 +228,9 @@
   font-weight: var(--heading-weight);
 }
 
-.mdx-post__body h1 { font-size: var(--heading1-size); }
+/* The page title shrinks to 30px on phones (design-system-bridge.css), which is
+ * also --heading1-size. This steps down with it, and is unchanged from 667px. */
+.mdx-post__body h1 { font-size: clamp(27px, 4.5vw, var(--heading1-size)); }
 .mdx-post__body h2 { font-size: var(--heading2-size); }
 .mdx-post__body h3 { font-size: var(--heading3-size); }
 .mdx-post__body h4 { font-size: var(--heading4-size); }
