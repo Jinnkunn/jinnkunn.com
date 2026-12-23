@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { StatusNotice } from "@/components/ui/status-notice";
 import { SiteAdminActionDialog } from "./site-admin-action-dialog";
 import { SiteAdminPublicationChanges } from "./site-admin-publication-changes";
-import { describeVersionRestore, formatVersionTime } from "./site-admin-version-model";
+import { describeVersionRestore, formatVersionRange, formatVersionTime } from "./site-admin-version-model";
 import styles from "./site-admin-dashboard.module.css";
 
 type VersionEntry = {
@@ -20,7 +20,9 @@ type VersionEntry = {
 type VersionPayload = {
   path: string;
   sourceVersion: { fileSha: string };
-  history: VersionEntry[];
+  /** The saves of each edit. Both the edits and their saves are newest first. */
+  sessions?: VersionEntry[][];
+  hasOlder?: boolean;
   version?: { content: string; sha: string; commitSha: string } | null;
 };
 
@@ -54,8 +56,17 @@ async function versionRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return unwrap<T>(raw);
 }
 
-const FIRST_VERSIONS = 12;
-const OLDER_VERSIONS = 50;
+const FIRST_SESSIONS = 12;
+const OLDER_SESSIONS = 50;
+
+function versionKey(entry: VersionEntry): string {
+  return `${entry.commitSha}-${entry.committedAt || "unknown"}`;
+}
+
+/** "Show older versions" can go away when it is used, and the focus with it. */
+function focusFirstButton(row: HTMLElement | null) {
+  row?.querySelector("button")?.focus();
+}
 
 export function SiteAdminVersionHistory({
   path,
@@ -72,33 +83,37 @@ export function SiteAdminVersionHistory({
   beforeRestore?: () => Promise<boolean>;
   onRestoringChange?: (saving: boolean) => void;
 }) {
-  const [loaded, setLoaded] = useState({ path: "", limit: 0, history: [] as VersionEntry[] });
-  const [compare, setCompare] = useState<{ entry: VersionEntry; content: string } | null>(null);
+  const [loaded, setLoaded] = useState({ path: "", sessions: [] as VersionEntry[][], hasOlder: false, firstNew: -1 });
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [compared, setCompared] = useState<{ row: string; content: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [restoreTarget, setRestoreTarget] = useState<{ entry: VersionEntry; content: string; version: string } | null>(null);
+  const [restoreTarget, setRestoreTarget] = useState<{ entry: VersionEntry; time: string; content: string; version: string } | null>(null);
   const latest = useRef({ path, currentVersion, onRestored });
   useLayoutEffect(() => { latest.current = { path, currentVersion, onRestored }; });
-  const request = useRef<AbortController | null>(null);
+  const listing = useRef<AbortController | null>(null);
+  const reading = useRef<AbortController | null>(null);
 
-  const history = loaded.path === path ? loaded.history : [];
-  const mayHaveOlder = history.length > 0 && history.length === loaded.limit;
+  const ready = loaded.path === path;
+  const sessions = ready ? loaded.sessions : [];
+  const blocked = busy || loading;
 
-  const loadHistory = useCallback(async (limit = FIRST_VERSIONS) => {
+  const loadHistory = useCallback(async (count = FIRST_SESSIONS, firstNew = -1) => {
     if (!path) return;
     setLoading(true);
     setBusy(false);
     setError("");
     const controller = new AbortController();
-    request.current?.abort(); request.current = controller;
+    reading.current?.abort();
+    listing.current?.abort(); listing.current = controller;
     try {
       const payload = await versionRequest<VersionPayload>(
-        `/api/site-admin/versions?path=${encodeURIComponent(path)}&limit=${limit}`,
+        `/api/site-admin/versions?path=${encodeURIComponent(path)}&sessions=${count}`,
         { signal: controller.signal },
       );
       if (controller.signal.aborted) return;
-      setLoaded({ path, limit, history: payload.history || [] });
+      setLoaded({ path, sessions: payload.sessions || [], hasOlder: payload.hasOlder === true, firstNew });
     } catch (err) {
       if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : String(err));
@@ -108,19 +123,18 @@ export function SiteAdminVersionHistory({
   }, [path]);
 
   useEffect(() => {
-    setCompare(null);
+    setCompared([]);
     setRestoreTarget(null);
     void loadHistory();
-    return () => { request.current?.abort(); };
+    return () => { listing.current?.abort(); reading.current?.abort(); };
   }, [loadHistory, currentVersion]);
 
-  async function compareVersion(entry: VersionEntry, restore = false) {
-    if (restore && beforeRestore && !await beforeRestore()) return;
-    if (latest.current.path !== path) return;
+  async function readVersion(entry: VersionEntry, onRead: (content: string) => void) {
     setBusy(true);
     setError("");
     const controller = new AbortController();
-    request.current?.abort(); request.current = controller;
+    // The list may still be loading: saving a draft before a restore reloads it.
+    reading.current?.abort(); reading.current = controller;
     try {
       const payload = await versionRequest<VersionPayload>(
         `/api/site-admin/versions?path=${encodeURIComponent(path)}&commitSha=${encodeURIComponent(entry.commitSha)}`,
@@ -128,14 +142,19 @@ export function SiteAdminVersionHistory({
       );
       if (controller.signal.aborted) return;
       if (!payload.version) throw new Error("Version content is unavailable.");
-      setCompare({ entry, content: payload.version.content });
-      if (restore) setRestoreTarget({ entry, content: payload.version.content, version: latest.current.currentVersion });
+      onRead(payload.version.content);
     } catch (err) {
       if (controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
+  }
+
+  async function askToRestore(entry: VersionEntry, time: string) {
+    if (beforeRestore && !await beforeRestore()) return;
+    if (latest.current.path !== path) return;
+    await readVersion(entry, (content) => setRestoreTarget({ entry, time, content, version: latest.current.currentVersion }));
   }
 
   async function restoreVersion() {
@@ -157,7 +176,7 @@ export function SiteAdminVersionHistory({
           expectedFileSha: restoreTarget.version,
         }),
       });
-      setCompare(null);
+      setCompared([]);
       setRestoreTarget(null);
       await latest.current.onRestored();
       await loadHistory();
@@ -169,68 +188,109 @@ export function SiteAdminVersionHistory({
     }
   }
 
+  function renderVersion(row: string, entry: VersionEntry, time: string, heading: ReactNode) {
+    const comparison = compared.find((item) => item.row === row);
+    // Not `disabled`: a button that is disabled while it loads loses the focus.
+    return (
+      <>
+        <div className={styles.versionRow}>
+          {heading}
+          <div className={styles.versionActions}>
+            <Button
+              onClick={blocked ? undefined : () => comparison
+                ? setCompared(compared.filter((item) => item !== comparison))
+                : void readVersion(entry, (content) => setCompared((shown) => [...shown, { row, content }]))}
+              variant="subtle"
+              size="sm"
+              aria-disabled={blocked}
+              aria-expanded={Boolean(comparison)}
+              aria-label={`${comparison ? "Hide" : "Compare"} ${time}`}
+            >
+              {comparison ? "Hide" : "Compare"}
+            </Button>
+            <Button
+              onClick={blocked ? undefined : () => void askToRestore(entry, time)}
+              variant="ghost"
+              size="sm"
+              aria-disabled={blocked}
+              aria-label={`Restore ${time}`}
+            >
+              Restore
+            </Button>
+          </div>
+        </div>
+        {comparison ? (
+          <div className={styles.versionCompare}>
+            <SiteAdminPublicationChanges changes={describeVersionRestore(path, currentSource, comparison.content)} beforeLabel="Current editor" afterLabel={`Earlier · ${time}`} />
+            {currentSource === comparison.content ? <p>No content changes.</p> : null}
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
+  function renderSession(saves: VersionEntry[], index: number) {
+    const last = saves[0];
+    const first = saves[saves.length - 1];
+    // New saves join at the other end, so an open edit stays open as it grows.
+    const key = versionKey(first);
+    const open = expanded.includes(key);
+    const listId = `site-admin-saves-${key}`;
+    const time = <strong>{formatVersionRange(first.committedAt, last.committedAt)}</strong>;
+    const summary = `${saves.length} ${saves.length === 1 ? "save" : "saves"} · ${last.authorName || "Site Admin"}`;
+    return (
+      <li key={key} ref={index === loaded.firstNew ? focusFirstButton : undefined} className={styles.versionSession}>
+        {renderVersion(`edit-${key}`, last, formatVersionTime(last.committedAt), saves.length === 1 ? (
+          <div>{time}<small>{summary}</small></div>
+        ) : (
+          <button
+            type="button"
+            className={styles.versionToggle}
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setExpanded(open ? expanded.filter((item) => item !== key) : [...expanded, key])}
+          >
+            {time}
+            <small><span aria-hidden="true">›</span>{summary}</small>
+          </button>
+        ))}
+        {open ? (
+          <ul id={listId} className={styles.versionSaves}>
+            {saves.map((entry) => {
+              const savedAt = formatVersionTime(entry.committedAt, true);
+              return (
+                <li key={versionKey(entry)}>
+                  {renderVersion(versionKey(entry), entry, savedAt, (
+                    <div><strong>{savedAt}</strong><small>{entry.commitShort}</small></div>
+                  ))}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </li>
+    );
+  }
+
   return (
     <div className={styles.versionHistory}>
       {error ? <StatusNotice tone="danger">{error}</StatusNotice> : null}
-      {loading ? <p className={styles.editorHint}>Loading history…</p> : null}
-      {!loading && history.length === 0 ? (
-        <p className={styles.editorHint}>No earlier versions yet.</p>
+      {sessions.length ? <ul className={styles.versionList}>{sessions.map(renderSession)}</ul> : null}
+      {!sessions.length && !error ? (
+        <p className={styles.editorHint}>{ready ? "No earlier versions yet." : "Loading history…"}</p>
       ) : null}
-      <div className={styles.versionList}>
-        {history.map((entry) => (
-          <div key={`${entry.commitSha}-${entry.committedAt || "unknown"}`} className={styles.versionRow}>
-            <div>
-              <strong>{formatVersionTime(entry.committedAt)}</strong>
-              <small>
-                {entry.authorName || "Site Admin"} · {entry.commitShort}
-              </small>
-            </div>
-            <div className={styles.versionActions}>
-              <Button
-                onClick={() => void compareVersion(entry)}
-                variant="subtle"
-                size="sm"
-                disabled={busy || loading}
-              >
-                Compare
-              </Button>
-              <Button
-                onClick={() => void compareVersion(entry, true)}
-                variant="ghost"
-                size="sm"
-                disabled={busy || loading}
-              >
-                Restore
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-      {mayHaveOlder ? (
+      {ready && loaded.hasOlder ? (
         <Button
-          onClick={() => void loadHistory(history.length + OLDER_VERSIONS)}
+          onClick={blocked ? undefined : () => void loadHistory(sessions.length + OLDER_SESSIONS, sessions.length)}
           variant="ghost"
           size="sm"
-          disabled={busy || loading}
+          aria-disabled={blocked}
         >
           Show older versions
         </Button>
       ) : null}
-
-      {compare ? (
-        <div className={styles.versionCompare}>
-          <div className={styles.versionCompareHeader}>
-            <strong>Version comparison</strong>
-            <Button onClick={() => setCompare(null)} variant="ghost" size="sm">
-              Close
-            </Button>
-          </div>
-          <SiteAdminPublicationChanges changes={describeVersionRestore(path, currentSource, compare.content)} beforeLabel="Current editor" afterLabel={`Earlier · ${compare.entry.commitShort}`} />
-          {currentSource === compare.content ? <p>No content changes.</p> : null}
-        </div>
-      ) : null}
       {restoreTarget ? <SiteAdminActionDialog title="Restore earlier draft?" onClose={() => setRestoreTarget(null)} busy={busy}>
-        <p>This replaces the saved draft with the version from {formatVersionTime(restoreTarget.entry.committedAt)}. The public site will not change until you publish.</p>
+        <p>This replaces the saved draft with the version from {restoreTarget.time}. The public site will not change until you publish.</p>
         <SiteAdminPublicationChanges changes={describeVersionRestore(path, currentSource, restoreTarget.content)} beforeLabel="Current editor" afterLabel="Restored draft" />
         {error ? <StatusNotice tone="danger">{error}</StatusNotice> : null}
         <div className={styles.conflictActions}>

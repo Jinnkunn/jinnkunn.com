@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeVersionRestore, formatVersionTime } from "../../app/site-admin/site-admin-version-model.ts";
+import { describeVersionRestore, formatVersionRange, formatVersionTime } from "../../app/site-admin/site-admin-version-model.ts";
 
 test("version restore shows semantic fields from current editor to earlier draft", () => {
   const current = '---\ntitle: Current\ndescription: ""\ncustom: retained\n---\nCurrent body.';
@@ -35,5 +35,19 @@ test("version times show the year unless it is this year", () => {
   const year = new Date().getFullYear();
   assert.equal(formatVersionTime(`${year - 1}-04-02T12:00:00`), `Apr 2, ${year - 1}, 12:00 PM`);
   assert.equal(formatVersionTime(`${year}-04-02T12:00:00`), "Apr 2, 12:00 PM");
+  assert.equal(formatVersionTime(`${year}-04-02T12:00:07`, true), "Apr 2, 12:00:07 PM");
   assert.equal(formatVersionTime(null), "Unknown time");
+});
+
+test("an edit shows when it started and ended", () => {
+  const year = new Date().getFullYear();
+  // Ranges use several kinds of space.
+  const range = (first, last) => formatVersionRange(first, last).replace(/\s/g, " ");
+  assert.equal(range(`${year}-04-02T09:02:11`, `${year}-04-02T09:07:10`), "Apr 2, 9:02 – 9:07 AM");
+  assert.equal(range(`${year}-04-02T11:38:00`, `${year}-04-02T12:30:00`), "Apr 2, 11:38 AM – 12:30 PM");
+  assert.equal(range(`${year}-04-02T23:41:00`, `${year}-04-03T00:12:00`), "Apr 2, 11:41 PM – Apr 3, 12:12 AM");
+  assert.equal(range(`${year - 1}-12-31T23:50:00`, `${year}-01-01T00:20:00`), `Dec 31, ${year - 1}, 11:50 PM – Jan 1, ${year}, 12:20 AM`);
+  assert.equal(range(`${year}-04-02T09:02:11`, `${year}-04-02T09:02:50`), "Apr 2, 9:02 AM");
+  assert.equal(range(`${year}-04-02T09:02:11`, `${year}-04-02T09:02:11`), "Apr 2, 9:02 AM");
+  assert.equal(range(null, null), "Unknown time");
 });

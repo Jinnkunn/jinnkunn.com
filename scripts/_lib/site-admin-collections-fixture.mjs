@@ -104,7 +104,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
       if (path === "/api/site-admin/pages/tree") return json({ slugs: [], sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/routes") return json({ protectedRoutes: [], sourceVersion: { protectedRoutesSha: "fixture" } });
       if (path === "/api/site-admin/assets") return json({ assets: FILES });
-      if (path === "/api/site-admin/versions") return json({ path: url.searchParams.get("path"), sourceVersion: { fileSha: "fixture" }, history: [] });
+      if (path === "/api/site-admin/versions") return json({ path: url.searchParams.get("path"), sourceVersion: { fileSha: "fixture" }, sessions: [], hasOlder: false });
       if (path === "/api/site-admin/components") return json({ components: SITE_COMPONENT_DEFINITIONS, summaries: summaries(), usage: {} });
       const name = path.match(/^\/api\/site-admin\/components\/([^/]+)$/)?.[1];
       if (saved.has(name)) return json(detail(name));

@@ -50,8 +50,15 @@ async function main() {
     const versions = new Map([...docs.keys()].map((path) => [path, 1]));
     const deleted = new Map();
     let notice = { id: "qa-notice", title: "Draft notice", status: "draft", scope: "all-public", routes: [], layout: "columns", initialState: "route-aware", collapsible: true, compactMdx: "Short notice", bodyMdx: "## English notice\n\nHello from the draft.\n\n---\n\n## 中文公告\n\n这是一条草稿。", startsAt: "", endsAt: "", updatedAt: "" };
-    let noticeVersion = 1, previewFailure = false, documentFailure = false, documentDelay = 0;
+    let noticeVersion = 1, previewFailure = false, documentFailure = false, documentDelay = 0, versionListDelay = 0;
     const historySource = '---\ntitle: Earlier post\ndate: 2026-10-24\ndescription: ""\n---\nEarlier body.';
+    const save = (commitSha, committedAt) => ({ commitSha, commitShort: commitSha.slice(0, 7), committedAt, authorName: "QA", message: "" });
+    // The current edit, the one before it, and more than the list first shows.
+    const edits = [
+      [save("current-end", "2026-10-24T14:05:20Z"), save("current-middle", "2026-10-24T14:03:17Z"), save("current-start", "2026-10-24T14:02:10Z")],
+      [save("earlier-commit", "2026-10-24T12:00:00Z"), save("earlier-start", "2026-10-24T11:58:00Z")],
+      ...Array.from({ length: 12 }, (_, index) => [save(`older-${index}`, `2026-09-${20 - index}T12:00:00Z`)]),
+    ];
     const writes = [], previews = [], blocked = [], errors = [], consoleWarnings = [];
     let protectionVersion = 0;
     let protectionRules = [];
@@ -102,12 +109,17 @@ async function main() {
         if (req.method() === "POST") {
           const body = req.postDataJSON();
           assert.equal(body.path, "content/posts/old.mdx");
+          assert.equal(body.commitSha, "earlier-commit", "Restoring an edit restores its last save");
           assert.equal(body.expectedFileSha, String(versions.get("posts/old.mdx")));
           writes.push({ restore: true, ...body });
           docs.set("posts/old.mdx", historySource); versions.set("posts/old.mdx", versions.get("posts/old.mdx") + 1);
           return json({ path: body.path, history: [], sourceVersion: { fileSha: String(versions.get("posts/old.mdx")) } });
         }
-        return json({ path: "content/posts/old.mdx", history: [{ commitSha: "earlier-commit", commitShort: "earlier", committedAt: "2026-10-24T12:00:00Z", authorName: "QA", message: "Earlier draft" }], ...(url.searchParams.has("commitSha") ? { version: { content: historySource, sha: "earlier-source", commitSha: "earlier-commit" } } : {}) });
+        const commitSha = url.searchParams.get("commitSha"), shown = Number(url.searchParams.get("sessions"));
+        if (!commitSha) await new Promise((resolve) => setTimeout(resolve, versionListDelay));
+        return json({ path: "content/posts/old.mdx", ...(commitSha
+          ? { version: { content: commitSha === "earlier-commit" ? historySource : historySource.replace("Earlier post", `Title of ${commitSha}`), sha: commitSha, commitSha } }
+          : { sessions: edits.slice(0, shown), hasOlder: edits.length > shown }) });
       }
       if (url.pathname === "/api/site-admin/publication-review") {
         const saved = publicationSnapshot(sources()), scope = url.searchParams.get("scope") || "all";
@@ -256,14 +268,48 @@ async function main() {
     await page.reload(); await titleField().waitFor();
     await page.getByRole("button", { name: "Inspector", exact: true }).click();
     assert.equal(await page.getByLabel("Description", { exact: true }).inputValue(), "");
+    log("Version history: one row for each edit, comparisons in place and a keyboard that keeps its focus");
+    const inspector = page.locator("#site-admin-inspector");
+    const edit = (saves) => inspector.getByRole("listitem").filter({ has: page.getByRole("button", { name: new RegExp(`${saves} saves · QA$`) }) });
+    const isFocused = (locator, label) => eventually(async () => assert.ok(await locator.evaluate((node) => node === document.activeElement)), label);
+    const currentEdit = edit(3).getByRole("button", { name: /saves · QA$/ });
+    await currentEdit.focus();
+    assert.equal(await inspector.getByRole("button", { name: /^Restore / }).count(), 12, "The list starts with the last 12 edits");
+    await page.keyboard.press("Enter");
+    assert.equal(await currentEdit.getAttribute("aria-expanded"), "true");
+    assert.equal(await edit(3).getByRole("button", { name: /^Restore / }).count(), 4, "An open edit adds a row for each save");
+    const compareSave = inspector.getByRole("button", { name: /^(Compare|Hide) .+:17 [AP]M$/ });
+    await compareSave.focus(); await page.keyboard.press("Enter");
+    const changedTitle = inspector.getByText("Title of current-middle", { exact: true });
+    await changedTitle.waitFor(); await isFocused(compareSave, "Comparing keeps the focus");
+    const nextSave = inspector.getByRole("button", { name: /^Compare .+:10 [AP]M$/ });
+    const [comparedAt, changesAt, nextAt] = await Promise.all([compareSave, changedTitle, nextSave].map(async (locator) => (await locator.boundingBox()).y));
+    assert.ok(comparedAt < changesAt && changesAt < nextAt, "The changes appear below the save they belong to");
+    await page.keyboard.press("Enter"); await changedTitle.waitFor({ state: "detached" });
+    await currentEdit.click(); assert.equal(await compareSave.count(), 0);
+    const older = inspector.getByRole("button", { name: "Show older versions", exact: true });
+    await older.focus(); await page.keyboard.press("Enter"); await older.waitFor({ state: "detached" });
+    await isFocused(inspector.getByRole("button", { name: /^Compare Sep 10,/ }), "Older edits receive the focus");
     log("Version restore: semantic comparison, explicit confirmation and no publication");
-    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    const restoreEdit = edit(2).getByRole("button", { name: /^Restore / });
+    await restoreEdit.focus(); await page.keyboard.press("Enter");
     const restore = page.getByRole("dialog", { name: "Restore earlier draft?", exact: true });
     await restore.getByText("Restored draft", { exact: true }).first().waitFor();
     assert.equal(writes.some((write) => write.restore), false);
+    await page.keyboard.press("Escape"); await restore.waitFor({ state: "detached" });
+    await isFocused(restoreEdit, "Escape goes back to the list");
+    assert.equal(await inspector.getAttribute("data-open"), "true", "Escape leaves the Inspector open");
+    // Saving first reloads the list, which is still loading when the confirmation opens.
+    versionListDelay = 1_500;
+    await page.getByLabel("Description", { exact: true }).fill("Saved before restoring");
+    await restoreEdit.click(); await unsaved().getByRole("button", { name: "Save and continue", exact: true }).click();
     await restore.getByRole("button", { name: "Cancel", exact: true }).click();
-    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    versionListDelay = 0;
+    await eventually(async () => assert.equal(await restoreEdit.getAttribute("aria-disabled"), "false"), "The version list finishes loading after a canceled restore");
     await page.setViewportSize({ width: 390, height: 844 });
+    await currentEdit.click();
+    assert.ok(await currentEdit.evaluate((node) => { const list = node.closest("ul"); return list.scrollWidth <= list.clientWidth; }), "The version list fits a phone");
+    await restoreEdit.click();
     const restoreBox = await restore.boundingBox();
     assert.ok(restoreBox && restoreBox.x >= 0 && restoreBox.x + restoreBox.width <= 391 && restoreBox.y >= 0 && restoreBox.y + restoreBox.height <= 845, "Mobile restore confirmation fits the viewport");
     await page.screenshot({ path: "/tmp/next-four-restore-mobile.png" });

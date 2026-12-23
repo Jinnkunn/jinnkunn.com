@@ -107,7 +107,8 @@ export function createLocalDocumentRepository(
 
   async function listHistory(input: string, limit = 12): Promise<DocumentRevision[]> {
     if (!gitRootDir) return [];
-    const maxCount = clampHistoryLimit(limit);
+    // Git reads a negative count as no limit.
+    const maxCount = limit === Infinity ? -1 : clampHistoryLimit(limit);
     try {
       const { stdout } = await execFileAsync(
         "git",
@@ -118,7 +119,7 @@ export function createLocalDocumentRepository(
           "--",
           gitPath(input),
         ],
-        { cwd: gitRootDir, maxBuffer: 1024 * 1024 },
+        { cwd: gitRootDir, maxBuffer: 8 * 1024 * 1024 },
       );
       return stdout
         .split("\n")

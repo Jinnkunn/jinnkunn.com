@@ -12,6 +12,7 @@ import {
   isSiteAdminSourceConflictError,
 } from "@/lib/server/site-admin-source-store";
 import { writeSiteAdminAuditLog } from "@/lib/server/site-admin-audit-log";
+import { groupEditingSessions } from "@/lib/site-admin/editing-sessions";
 import type { ParseResult } from "@/lib/site-admin/request-types";
 import { normalizeSiteAdminVersionPath } from "@/lib/site-admin/version-path";
 import { keepPublishedAddresses } from "@/lib/publications/saved-source";
@@ -50,6 +51,7 @@ export async function GET(req: NextRequest) {
       const commitSha = String(url.searchParams.get("commitSha") || "").trim();
       const limitRaw = Number(url.searchParams.get("limit") || "12");
       const limit = Number.isFinite(limitRaw) ? clampHistoryLimit(limitRaw) : 12;
+      const sessionsRaw = url.searchParams.get("sessions");
       if (!path) {
         return apiError("unsupported content path", {
           status: 400,
@@ -62,13 +64,20 @@ export async function GET(req: NextRequest) {
       }
       const [current, history, version] = await Promise.all([
         store.readTextFile(path),
-        store.listTextFileHistory(path, limit),
+        // A long edit can hold more saves than any page, so whole edits need
+        // every version.
+        store.listTextFileHistory(path, sessionsRaw === null ? limit : Infinity),
         commitSha ? store.readTextFileAtCommit(path, commitSha) : Promise.resolve(null),
       ]);
+      const sourceVersion = { fileSha: current?.sha ?? "" };
+      if (sessionsRaw === null) return apiPayloadOk({ path, sourceVersion, history, version });
+      const sessions = groupEditingSessions(history);
+      const count = Math.max(1, Math.floor(Number(sessionsRaw)) || 12);
       return apiPayloadOk({
         path,
-        sourceVersion: { fileSha: current?.sha ?? "" },
-        history,
+        sourceVersion,
+        sessions: sessions.slice(0, count),
+        hasOlder: sessions.length > count,
         version,
       });
     },

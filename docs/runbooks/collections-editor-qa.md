@@ -33,8 +33,9 @@ Screenshots are written to `/tmp/collections-workflow-desktop.png` and `/tmp/col
 
 The follow-up workflow also covers byte-preserving document round trips, unknown
 frontmatter and comments, empty descriptions, Save/Discard/Stay navigation,
-failed and in-flight saves, semantic version comparisons and explicit restore
-confirmation on desktop and mobile. Restoring a revision must not queue a release.
+failed and in-flight saves, one row per edit in the version list, semantic
+version comparisons, keyboard focus, and explicit restore confirmation on desktop
+and mobile. Restoring a revision must not queue a release.
 
 It also starts a bilingual draft, switches its type, dismisses and reloads the
 composer, and verifies that only an explicit Create writes a server document.
