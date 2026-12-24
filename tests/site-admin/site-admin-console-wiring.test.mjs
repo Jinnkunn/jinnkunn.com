@@ -148,7 +148,7 @@ test("publication is confirmed and conflicts no longer publish implicitly", () =
   const dialog = readFileSync(new URL("../../app/site-admin/site-admin-publication-review-dialog.tsx", import.meta.url), "utf8");
   const reviewHook = readFileSync(new URL("../../app/site-admin/use-site-admin-publication-review.ts", import.meta.url), "utf8");
   assert.match(CONSOLE, /SiteAdminPublicationReviewDialog/);
-  assert.match(dialog, /title="Review publication"/);
+  assert.match(dialog, /title=\{target \? `Publish to \$\{target\}` : "Publish"\}/);
   assert.match(dialog, /Other drafts stay saved/);
   assert.match(CONSOLE, /reviewBaselineSha: reviewed\.baselineSha/);
   assert.match(CONSOLE, /reviewScope: reviewed\.scope/);

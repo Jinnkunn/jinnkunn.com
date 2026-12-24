@@ -18,7 +18,7 @@ type Props = {
   actions: ReturnType<typeof createCollectionActions>;
   collectionEditorActions: Pick<ComponentProps<typeof StructuredCollectionEditor>,
     "canUndo" | "canRedo" | "onUndo" | "onRedo" | "onCheckpoint" | "draftStatus" |
-    "onSave" | "saveDisabled" | "showSave" | "publicationActionForEntry" | "onReviewPublication" | "reviewDisabled" | "dragProps">;
+    "onSave" | "saveDisabled" | "showSave" | "publicationActionForEntry" | "onPublish" | "publishUnsaved" | "publishDisabled" | "dragProps">;
   componentSearch: string; setComponentSearch: (value: string) => void;
   componentGrouping: ComponentGrouping; setComponentGrouping: (value: ComponentGrouping) => void;
   componentExpandedIds: string[]; setComponentExpandedIds: (ids: string[]) => void;

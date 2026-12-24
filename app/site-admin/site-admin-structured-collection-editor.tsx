@@ -8,7 +8,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { SiteAdminActionDialog } from "./site-admin-action-dialog";
 import { SiteAdminMarkdownEditor } from "./site-admin-markdown-editor";
 import { SiteAdminMediaLibrary } from "./site-admin-media-library";
-import { SiteAdminEditorPublicationControl } from "./site-admin-publication-status";
+import { SiteAdminPublishButton } from "./site-admin-publication-status";
 import type { EditorPublicationAction } from "./site-admin-editor-publication";
 import { CollectionListField, CollectionTermField } from "./site-admin-collection-fields";
 import {
@@ -51,8 +51,10 @@ type StructuredCollectionEditorProps = {
   saveDisabled: boolean;
   showSave: boolean;
   publicationActionForEntry: (entryId: string) => EditorPublicationAction | null;
-  onReviewPublication: (scope: string) => void;
-  reviewDisabled: boolean;
+  onPublish: (entryId: string) => void;
+  /** There is something to save first, or the last save is still being compared with the live site. */
+  publishUnsaved: boolean;
+  publishDisabled: boolean;
   issueCount: number;
   onReviewIssues: () => void;
   onReviewPreviousIssue: () => void;
@@ -103,7 +105,7 @@ type StructuredCollectionEntryProps = {
 
 type CollectionPanel = Pick<StructuredCollectionEditorProps,
   "visibleEntryIds" | "onExpandedEntryIdsChange" | "onCheckpoint" | "draftStatus" |
-  "onSave" | "saveDisabled" | "showSave" | "publicationActionForEntry" | "onReviewPublication" | "reviewDisabled"> & {
+  "onSave" | "saveDisabled" | "showSave" | "publicationActionForEntry" | "onPublish" | "publishUnsaved" | "publishDisabled"> & {
     host: HTMLElement | null;
     activeId: string;
     compact: boolean;
@@ -148,8 +150,9 @@ export function StructuredCollectionEditor({
   saveDisabled,
   showSave,
   publicationActionForEntry,
-  onReviewPublication,
-  reviewDisabled,
+  onPublish,
+  publishUnsaved,
+  publishDisabled,
   issueCount,
   onReviewIssues,
   onReviewPreviousIssue,
@@ -176,7 +179,7 @@ export function StructuredCollectionEditor({
   }, [activeId, compact]);
   const panel: CollectionPanel = {
     host, activeId, compact, visibleEntryIds, onExpandedEntryIdsChange, onCheckpoint,
-    draftStatus, onSave, saveDisabled, showSave, publicationActionForEntry, onReviewPublication, reviewDisabled,
+    draftStatus, onSave, saveDisabled, showSave, publicationActionForEntry, onPublish, publishUnsaved, publishDisabled,
   };
   const handleEditorKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
@@ -210,6 +213,7 @@ export function StructuredCollectionEditor({
             <label>
               <span className={styles.visuallyHidden}>Group entries</span>
               <select
+                className={`${styles.textField} ${styles.contentIndexFilter}`}
                 value={grouping}
                 onChange={(event) =>
                   onGroupingChange(event.target.value === "none" ? "none" : "auto")
@@ -373,8 +377,6 @@ export function StructuredCollectionEntry({
   const panel = useContext(CollectionPanelContext);
   expanded = expanded && panel?.activeId === id;
   const publication = expanded ? panel?.publicationActionForEntry(id) : null;
-  const publicationDetail = publication?.kind === "review" ? publication.detail : undefined;
-  const footerStatus = publicationDetail || (panel?.draftStatus ? `Collection: ${panel.draftStatus}` : "");
   const wasExpandedRef = useRef(false);
   const drawerId = `${componentEntryDomId(id)}-drawer`;
 
@@ -544,13 +546,13 @@ export function StructuredCollectionEntry({
                 </details>
               </div>
               <footer className={styles.collectionEntryDrawerFooter}>
-                {footerStatus ? <small className={styles.collectionPanelStatus} role="status">{footerStatus}</small> : null}
+                {panel.draftStatus ? <small className={styles.collectionPanelStatus} role="status">Collection: {panel.draftStatus}</small> : null}
                 {panel.showSave ? (
                   <SaveButton onClick={panel.onSave} pending disabled={panel.saveDisabled}>Save draft</SaveButton>
                 ) : null}
-                {publication ? (
-                  <SiteAdminEditorPublicationControl action={publication} disabled={panel.reviewDisabled} onReview={panel.onReviewPublication} />
-                ) : null}
+                {publication?.kind === "live" && !panel.publishUnsaved
+                  ? <Button href={publication.href} external variant="subtle" size="sm">View live</Button>
+                  : <SiteAdminPublishButton waiting={publication?.kind === "review"} detail={publication?.kind === "review" ? publication.detail : undefined} unsaved={panel.publishUnsaved} disabled={panel.publishDisabled} onPublish={() => panel.onPublish(id)} />}
                 {!panel.compact ? (
                   <Button onClick={onToggle} variant="subtle" size="sm">Back to list</Button>
                 ) : null}

@@ -172,18 +172,19 @@ operation with its own confirmation; see
    staging only. Production content does not have to go through staging.
 2. Edit and save. A save is a draft in that environment's D1, and visitors do
    not see it.
-3. Click **Review publication** in the editor, or **Publish live** on the
-   **Publish** tab. Check the **Target** line, choose one update or **All saved
-   changes**, and read the listed changes. Fix anything under **Needs attention
-   before publishing**. **Worth checking** lists formulas that visitors would
-   see as red source code. They do not stop you from publishing.
-4. Click **Publish selection** or **Publish all changes**. This queues a job for
-   the Mac mini runner, which checks the reviewed content again, builds it
-   against the active Worker's code, and verifies the public site. It does not
-   deploy a Worker.
+3. Click **Publish…** in the editor or on the **Publish** tab. The title of the
+   window names the site. Choose one change or **All saved changes**, and read
+   what changes. Fix anything under **Needs attention before publishing**.
+   **Worth checking** lists, for example, formulas that visitors would see as
+   red source code. It does not stop you from publishing. Notes about content
+   that is not going out now are folded below it.
+4. Click **Publish** or **Publish all changes**. This queues a job for the Mac
+   mini runner, which checks the reviewed content again, builds it against the
+   active Worker's code, and verifies the public site. It does not deploy a
+   Worker.
 5. Wait for the message **Published.** If the job fails, the drafts are still
-   saved: use **Review and retry**. **Publish → Publishing history** shows the
-   Mac mini, the recent jobs, and the backup.
+   saved: use **Try again…**. **Publish → Publishing history** shows the Mac
+   mini, the recent jobs, and the backup.
 
 [Content Draft/Live](./content-draft-live.md) has the scope rules and the CLI
 commands.
@@ -324,8 +325,9 @@ a disposable page:
   - Rename the page in the inspector, reload, and confirm that the page list
     follows.
 - Publishing:
-  - **Review publication** names staging as the target and lists only the changes
-    you made. Publish them and wait for the message **Published.**
+  - The window of **Publish…** is called **Publish to the test site** and lists
+    only the changes you made. Publish them and wait for the message
+    **Published.**
   - Compare the public page's typography and links with the production style.
   - Delete the page, restore it from **Deleted pages**, then delete it again and
     publish the removal.

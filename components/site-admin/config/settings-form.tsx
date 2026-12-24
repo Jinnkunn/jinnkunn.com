@@ -2,7 +2,6 @@
 
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 
-import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/field";
 import { normalizeDepthString } from "@/lib/shared/depth";
@@ -23,14 +22,11 @@ import type { SiteSettings } from "./types";
 
 type SiteAdminSettingsFormProps = {
   draftSettings: SiteSettings | null;
-  busy: boolean;
-  dirty: boolean;
   view?: "site" | "appearance";
   /** Name of the chosen CV file, when it was picked during this visit. */
   cvFilename: string;
   setDraftSettings: Dispatch<SetStateAction<SiteSettings | null>>;
   onChooseCv: () => void;
-  onSaveSettings: () => void;
 };
 
 function SettingsGroup({
@@ -55,13 +51,10 @@ function SettingsGroup({
 
 export function SiteAdminSettingsForm({
   draftSettings,
-  busy,
-  dirty,
   view = "site",
   cvFilename,
   setDraftSettings,
   onChooseCv,
-  onSaveSettings,
 }: SiteAdminSettingsFormProps) {
   if (!draftSettings) {
     return (
@@ -299,13 +292,6 @@ export function SiteAdminSettingsForm({
         </div>
       </details>
       ) : null}
-
-      <div className="site-admin-form__actions">
-        <span>{busy ? "Saving…" : dirty ? "Changes are ready to save" : "No changes"}</span>
-        <SaveButton onClick={onSaveSettings} pending={dirty} disabled={busy}>
-          {busy ? "Saving" : "Save settings"}
-        </SaveButton>
-      </div>
     </div>
   );
 }

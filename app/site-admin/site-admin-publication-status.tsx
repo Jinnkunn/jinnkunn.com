@@ -1,8 +1,6 @@
 import type { SiteAdminReleaseJobLike, SiteAdminReleaseProgress } from "@/lib/site-admin/release-progress";
-import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import type { ReleaseJobOutcome } from "./site-admin-console-model";
-import type { EditorPublicationAction } from "./site-admin-editor-publication";
 import { SiteAdminPublishingProgress } from "./site-admin-publishing-progress";
 import styles from "./site-admin-dashboard.module.css";
 
@@ -13,14 +11,18 @@ export type PublicationAttempt = {
   outcome?: Exclude<ReleaseJobOutcome, { state: "active" }>;
 };
 
-export function SiteAdminEditorPublicationControl({ action, disabled, onReview }: {
-  action: EditorPublicationAction;
+/** Has the same name everywhere: the window it opens tells what goes live, and asks before anything does.
+ * It can also be pressed while something is unsaved, which is then saved first. */
+export function SiteAdminPublishButton({ waiting, detail, unsaved = false, disabled, onPublish }: {
+  /** Something here is saved and not on the public site. */
+  waiting: boolean;
+  detail?: string;
+  unsaved?: boolean;
   disabled: boolean;
-  onReview: (scope: string) => void;
+  onPublish: () => void;
 }) {
-  return action.kind === "live"
-    ? <Button href={action.href} external variant="subtle" size="sm">View live</Button>
-    : <SaveButton onClick={() => onReview(action.scope)} pending={!disabled}>{action.label}</SaveButton>;
+  return <Button onClick={onPublish} size="sm" variant={waiting ? "solid" : "subtle"} tone={waiting ? "accent" : "neutral"}
+    disabled={disabled || !(waiting || unsaved)} title={detail}>Publish…</Button>;
 }
 
 /** How the last publication is doing, or why it failed. That it worked is an ordinary message. */
@@ -42,7 +44,7 @@ export function SiteAdminPublicationStatus({ progress, outcome, onRetry, onDetai
           <p>Your saved changes are safe. The public site has not changed.</p>
         </div>
         <div className={styles.panelActions}>
-          <Button onClick={onRetry} variant="subtle" size="sm">Review and retry</Button>
+          <Button onClick={onRetry} variant="subtle" size="sm">Try again…</Button>
           {details}
           <Button onClick={onDismiss} variant="ghost" size="sm">Dismiss</Button>
         </div>

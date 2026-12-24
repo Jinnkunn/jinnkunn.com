@@ -20,6 +20,16 @@ test("publication review includes cross-session edits, additions, deletions, and
   assert.equal(review.changes.find((change) => change.kind === "moved").oldPath, "pages/old.mdx");
   assert.equal(publicationReview(after, after).changes.length, 0);
 });
+test("a change is named by its title, and a draft without one by the title that is published", () => {
+  const named = (title, before = "Published title") => publicationReview(
+    publicationSnapshot({ "posts/a.mdx": `---\ntitle:${title}\ndate: 2026-01-02\n---\nNew text.` }),
+    publicationSnapshot(before ? { "posts/a.mdx": `---\ntitle: ${before}\n---\nText.` } : {}),
+  ).changes[0].title;
+  assert.equal(named(' "New title"'), "New title");
+  assert.equal(named(' ""'), "Published title");
+  assert.equal(named(""), "Published title");
+  assert.equal(named("", ""), "posts/a.mdx");
+});
 test("a queued publication cannot publish content added after confirmation", () => {
   const review = publicationSnapshot({ "home.json": "reviewed" });
   assertPublicationSnapshot(review, review.sha);

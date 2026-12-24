@@ -15,20 +15,6 @@
   outline-offset: var(--ds-focus-ring-offset);
 }
 
-.hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 24px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--ds-border-subtle);
-}
-
-.heroCopy {
-  max-width: 720px;
-}
-
-.eyebrow,
 .cardLabel {
   margin: 0;
   color: var(--ds-text-faint);
@@ -38,28 +24,6 @@
   text-transform: uppercase;
 }
 
-.title {
-  margin: 10px 0 0;
-  color: var(--ds-text-primary);
-  font-size: clamp(40px, 7vw, 74px);
-  line-height: 0.96;
-  letter-spacing: -0.02em;
-}
-
-.description {
-  margin: 16px 0 0;
-  max-width: 62ch;
-  color: var(--ds-text-muted);
-  font-size: clamp(16px, 2vw, 19px);
-  line-height: 1.55;
-}
-
-.description strong {
-  color: var(--ds-text-primary);
-  font-weight: 680;
-}
-
-.heroActions,
 .linkRow {
   display: flex;
   align-items: center;
@@ -276,47 +240,11 @@ button.statusPill:disabled {
   line-height: 1.4;
 }
 
-.adminTabs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 20px;
-  padding-bottom: 2px;
-  overflow-x: auto;
-}
-
-.adminTab,
-.segmented button {
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--ds-border-subtle);
-  border-radius: var(--ds-radius-pill);
-  background: var(--ds-surface-soft);
-  color: var(--ds-text-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.adminTab[data-active="true"],
-.segmented button[data-active="true"] {
-  border-color: var(--ds-border-strong);
-  background: var(--ds-surface-elevated);
-  color: var(--ds-text-primary);
-}
-
 .workspaceGrid {
   display: grid;
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  gap: 18px;
-  margin-top: 18px;
-  align-items: start;
-}
-
-.contentWorkspace {
-  grid-template-columns: minmax(250px, 310px) minmax(680px, 1fr);
+  /* The names in the sidebar need no more; the rest is for the text. */
+  grid-template-columns: 212px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
@@ -328,7 +256,8 @@ button.statusPill:disabled {
 .historyPanel {
   min-width: 0;
   padding: 18px;
-  overflow: hidden;
+  /* Unlike "hidden", this lets a line inside stay in view. */
+  overflow: clip;
 }
 
 .sidePanel,
@@ -341,13 +270,19 @@ button.statusPill:disabled {
   gap: 14px;
 }
 
+.formPanel,
+.historyPanel {
+  gap: 16px;
+  padding: clamp(18px, 2.2vw, 28px);
+}
+
 .sidePanel {
   position: sticky;
-  top: 18px;
-  max-height: calc(100vh - 36px);
+  top: calc(var(--admin-chrome-height, 57px) + 16px);
+  max-height: calc(100dvh - var(--admin-chrome-height, 57px) - 32px);
+  padding: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
 
 .mobileContentPicker {
@@ -378,7 +313,7 @@ button.statusPill:disabled {
   flex-direction: column;
   gap: 16px;
   padding: clamp(18px, 2.2vw, 28px);
-  scroll-margin-top: calc(var(--admin-chrome-height, 154px) + 16px);
+  scroll-margin-top: calc(var(--admin-chrome-height, 57px) + 16px);
 }
 
 .createPanel {
@@ -411,14 +346,29 @@ button.statusPill:disabled {
 
 .segmented {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 1px solid var(--ds-border-subtle);
+  border-radius: var(--ds-radius-pill);
 }
 
 .segmented button {
-  min-height: 34px;
+  min-height: 28px;
   padding: 0 11px;
+  border: 0;
+  border-radius: var(--ds-radius-pill);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font: inherit;
   font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segmented button[data-active="true"] {
+  background: var(--ds-surface-soft);
+  color: var(--ds-text-primary);
 }
 
 .itemList {
@@ -592,10 +542,8 @@ button.statusPill:disabled {
 .markdownEditor[data-size="compact"] .editorModeBar { min-height: 34px; padding-block: 2px; }
 .markdownEditor[data-size="compact"] .visualEditor :global(.milkdown .ProseMirror) { max-width: none; padding: 14px 18px 22px; }
 .composerFields { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.composerFooter, .managedSectionNav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.composerFooter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .composerFooter > span { margin-right: auto; color: var(--ds-text-secondary); font-size: 13px; }
-.managedSectionNav { padding: 5px 0; color: var(--ds-text-secondary); font-size: 13px; }
-.managedSectionNav button { padding: 4px 8px; border: 0; background: none; color: var(--ds-link, var(--ds-accent)); cursor: pointer; }
 .editableTitle { display: block; field-sizing: content; width: 100%; min-width: 0; resize: none; margin: 0; padding: 3px 0; border: 0; border-radius: 3px; background: transparent; color: var(--ds-text-primary); font: inherit; font-size: 22px; font-weight: 700; line-height: 1.32; }
 .editableTitle:hover { background: var(--ds-surface-soft); }
 .titleEditor { display: grid; min-width: 0; margin: 0; }
@@ -612,8 +560,12 @@ button.statusPill:disabled {
 .bioTextRun[data-bold="true"] { font-weight: 700; }
 .bioTextRun[data-italic="true"] { font-style: italic; }
 .bioTextRun[data-link="true"] { text-decoration: underline; text-underline-offset: 3px; }
-.bioField summary, .bioLinkTarget { color: var(--ds-text-secondary); font-size: 13px; }
-.bioField summary { width: fit-content; cursor: pointer; }
+.bioLinkTarget { color: var(--ds-text-secondary); font-size: 13px; }
+.bioLinkToggle { margin-inline-start: 8px; padding: 0; border: 0; background: none; color: var(--ds-text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
+.bioLinkToggle:hover { color: var(--ds-accent); }
+@media (hover: hover) {
+  .bioField:not(:hover, :focus-within) .bioLinkToggle[aria-expanded="false"] { opacity: 0; }
+}
 .bioLinkTarget { display: grid; gap: 3px; margin-block: 6px; }
 
 .editorModeMeta {
@@ -1278,41 +1230,6 @@ button.statusPill:disabled {
   align-items: end;
 }
 
-.editorStatusBar {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 10px;
-  border: 1px solid var(--ds-border-subtle);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-surface-soft);
-}
-
-.editorStatusBar .editorHint {
-  flex: 1 1 220px;
-}
-
-.editorStatusActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-wrap: wrap;
-}
-
-.editorPublicationAction {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.editorPublicationAction small {
-  color: var(--ds-text-secondary);
-}
-
 .messages {
   position: fixed;
   z-index: 50;
@@ -1659,6 +1576,10 @@ button.statusPill:disabled {
   color: var(--ds-text-faint);
 }
 
+.editorDetails > summary > span:first-child {
+  flex: 0 0 auto;
+}
+
 .editorDetails summary small {
   min-width: 0;
   overflow: hidden;
@@ -1695,10 +1616,7 @@ button.statusPill:disabled {
 .editorSectionHeading { display: grid; gap: 4px; margin-top: 10px; }
 .editorSectionHeading h3 { margin: 0; font-size: 18px; }
 
-.managedPagePanel,
-.newsEditor,
-.newsEntryCard,
-.newsDividerRow {
+.managedPagePanel {
   min-width: 0;
   border: 1px solid var(--ds-border-subtle);
   border-radius: var(--ds-radius-md);
@@ -1795,13 +1713,9 @@ button.statusPill:disabled {
 
 .newsEditor {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 14px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 .componentCollectionHeader,
@@ -1816,8 +1730,6 @@ button.statusPill:disabled {
 }
 
 .componentCollectionHeader {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--ds-border-subtle);
 }
@@ -1858,9 +1770,8 @@ button.statusPill:disabled {
   gap: 4px;
 }
 
-/* The small controls above a list or a preview. */
-.previewControls :is(select, button),
-.componentViewControls select {
+/* The small controls above a preview. */
+.previewControls :is(select, button) {
   min-height: 30px;
   padding: 0 9px;
   border: 1px solid var(--ds-border-subtle);
@@ -1922,19 +1833,12 @@ button.statusPill:disabled {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
 }
 
-.newsEntryCard {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px;
-  background: var(--ds-surface-soft);
-}
-
-.newsEntryCard[data-invalid="true"] {
-  border-color: var(--ds-warning-border);
+.newsEntryCard,
+.newsDividerRow {
+  min-width: 0;
+  border-bottom: 1px solid var(--ds-border-subtle);
 }
 
 .newsEntryCard[data-dragging="true"],
@@ -1946,29 +1850,32 @@ button.statusPill:disabled {
   display: flex;
   min-height: 28px;
   align-items: center;
-  gap: 8px;
-  margin: 6px 0 0;
-  padding: 4px 0;
-  color: var(--ds-text-faint);
-  font-size: 11px;
-  font-weight: 780;
-  text-transform: uppercase;
+  gap: 4px;
+  margin: 16px 0 0;
+  padding: 4px 6px;
+  color: var(--ds-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.collectionGroupHeading::after {
-  height: 1px;
+.collectionGroupHeading:first-child {
+  margin-top: 0;
+}
+
+.collectionGroupHeading > span {
   flex: 1;
-  background: var(--ds-border-subtle);
-  content: "";
+}
+
+.collectionGroupHeading :global(.ds-button) {
+  width: 30px;
+  height: 30px;
+  border-color: transparent;
+  background: transparent;
 }
 
 .collectionGroupHeading[data-drop-target="before"] {
   color: var(--ds-accent);
-}
-
-.collectionGroupHeading[data-drop-target="before"]::after {
-  height: 2px;
-  background: var(--ds-accent);
+  box-shadow: inset 0 3px var(--ds-accent);
 }
 
 .collectionEntryMeta {
@@ -2129,17 +2036,24 @@ button.statusPill:disabled {
 }
 
 .newsDividerRow {
+  min-height: 36px;
   align-items: center;
-  padding: 10px 12px;
-  background: var(--ds-surface-soft);
 }
 
 .newsDividerRow span {
   color: var(--ds-text-faint);
   font-size: 12px;
-  font-weight: 760;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-weight: 650;
+}
+
+.newsDividerRow .historyActions {
+  gap: 2px;
+}
+
+.newsDividerRow :global(.ds-button) {
+  height: 30px;
+  border-color: transparent;
+  background: transparent;
 }
 
 .collectionGrid {
@@ -2214,6 +2128,14 @@ button.statusPill:disabled {
   opacity: 0.45;
 }
 
+/* What moves and removes a row is there when the row is pointed at. */
+@media (hover: hover) {
+  .newsEntryCard:not(:hover) .componentDragHandle,
+  .newsDividerRow:not(:hover, :focus-within) :is(.componentDragHandle, .historyActions) {
+    opacity: 0;
+  }
+}
+
 .fieldError {
   display: block;
   margin-top: 2px;
@@ -2254,63 +2176,6 @@ button.statusPill:disabled {
 
 .releasePrimaryCard {
   min-height: 420px;
-}
-
-.releaseSteps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 6px;
-}
-
-.releaseSteps div {
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--ds-border-subtle);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-surface-soft);
-}
-
-.releaseSteps div[data-active="true"] {
-  border-color: var(--ds-success-border);
-  background: var(--ds-success-bg);
-}
-
-.releaseSteps span {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--ds-radius-pill);
-  background: var(--ds-surface-elevated);
-  color: var(--ds-text-muted);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.releaseSteps strong,
-.releaseSteps small {
-  display: block;
-  min-width: 0;
-}
-
-.releaseSteps strong {
-  margin-top: 10px;
-  color: var(--ds-text-muted);
-  font-size: 14px;
-  font-weight: 780;
-}
-
-.releaseSteps div[data-active="true"] strong {
-  color: var(--ds-text-primary);
-}
-
-.releaseSteps small {
-  margin-top: 4px;
-  color: var(--ds-text-faint);
-  font-size: 12px;
-  line-height: 1.35;
 }
 
 .checkField {
@@ -2412,10 +2277,6 @@ button.statusPill:disabled {
   max-width: 180px;
 }
 
-.contentWorkspaceSimple {
-  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
-}
-
 .nowEditorStack {
   display: grid;
   min-width: 0;
@@ -2425,97 +2286,76 @@ button.statusPill:disabled {
 .contentNavSection {
   display: grid;
   min-width: 0;
-  gap: 7px;
-  padding-top: 12px;
+  gap: 1px;
+}
+
+.contentNavSection + .contentNavSection {
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--ds-border-subtle);
 }
 
-.contentNavSection:first-of-type {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.contentNavSectionHeader {
-  display: grid;
-  gap: 9px;
+.contentNavHeading {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--ds-text-faint);
+  font-size: 12px;
 }
 
 .contentNavButton {
-  display: grid;
+  display: flex;
   width: 100%;
   min-width: 0;
-  gap: 2px;
-  padding: 9px 10px;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--ds-radius-md);
+  border-radius: var(--ds-radius-sm);
   background: transparent;
   color: var(--ds-text-secondary);
   font: inherit;
+  font-size: 13px;
+  font-weight: 650;
   text-align: left;
   cursor: pointer;
 }
 
-.contentNavButton:hover,
-.contentNavButton[data-active="true"] {
+.contentNavButton:hover {
   background: var(--ds-surface-soft);
+}
+
+.contentNavButton[data-active="true"] {
+  background: var(--ds-surface-soft-strong);
   color: var(--ds-text-primary);
 }
 
-.contentNavButton[data-active="true"] {
-  box-shadow: inset 3px 0 0 var(--ds-accent);
+/* The buttons touch, so the ring is drawn inside. */
+.contentNavButton:focus-visible {
+  outline-offset: calc(-1 * var(--ds-focus-ring-width));
 }
 
-.contentNavButton span {
+.contentNavButton > span:first-child {
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 760;
+  flex: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .contentNavButton small {
-  overflow: hidden;
-  color: var(--ds-text-faint);
-  font-size: 11px;
-  font-weight: 620;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.collectionEntrySummary {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-}
-
-.collectionEntrySummary strong,
-.collectionEntrySummary small {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.collectionEntrySummary strong {
-  color: var(--ds-text-primary);
-  font-size: 14px;
-  font-weight: 760;
-}
-
-.collectionEntrySummary small {
   color: var(--ds-text-faint);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
-.newsEntryCard:not([open]) {
-  gap: 0;
-}
-
-.newsEntryCard > .historyActions {
-  padding-top: 12px;
+/* Saved here, not on the public site yet. */
+.pendingDot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ds-warning-text);
 }
 
 .assetField {
@@ -2562,14 +2402,6 @@ button.statusPill:disabled {
   min-width: 0;
   gap: 18px;
   margin-top: 18px;
-}
-
-.mediaHeader,
-.settingsHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
 }
 
 .assetDropZone {
@@ -2923,54 +2755,48 @@ button.statusPill:disabled {
   backdrop-filter: blur(2px);
 }
 
-.backToContentButton {
-  display: inline-flex;
-}
-
 .contentIndexPanel {
   min-height: 0;
 }
 
-.contentTaskToolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px 0; }
-.contentTaskToolbar .fieldLabel { width: min(270px, 100%); margin: 0; }
-.contentTaskToolbar > span { color: var(--ds-text-secondary); font-size: 12px; }
-.contentTaskRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.contentTaskRow { display: flex; align-items: center; min-width: 0; }
 .contentTaskRow > .contentIndexRow { flex: 1; }
 .validationSummary { padding: 12px 0; color: var(--ds-text-primary); border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; }
-.validationSummary ul { margin: 6px 0 0; padding-left: 18px; }
-.validationSummary button { border: 0; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .contentTaskBadges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-.contentTaskBadges [data-problem="true"] { color: var(--ds-text-primary); border-bottom: 1px dotted currentColor; }
+
+.contentIndexHeader,
+.contentIndexTitleLine,
+.contentIndexHeaderActions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
 
 .contentIndexHeader {
-  display: flex;
-  align-items: flex-end;
   justify-content: space-between;
-  gap: 20px;
+  gap: 12px 20px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--ds-border-subtle);
 }
 
-.contentIndexHeading {
-  display: grid;
-  min-width: 0;
-  gap: 7px;
-}
-
-.contentIndexTitleLine,
-.contentIndexHeaderActions {
-  display: flex;
-  align-items: center;
-}
-
 .contentIndexTitleLine {
-  min-width: 0;
-  gap: 11px;
+  gap: 4px 11px;
   flex-wrap: wrap;
 }
 
 .contentIndexTitleLine .panelTitle {
   margin: 0;
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .contentIndexCount {
@@ -2981,19 +2807,43 @@ button.statusPill:disabled {
 }
 
 .contentIndexHeaderActions {
-  min-width: 0;
   flex: 1;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
 }
 
 .contentIndexHeaderActions :global(.ds-button) {
   flex-shrink: 0;
 }
 
+/* As high as the button beside them. */
+.contentIndexHeaderActions .textField,
+.componentCollectionTools .textField {
+  min-height: 34px;
+  font-size: 13px;
+}
+
 .contentIndexSearch {
   min-width: 0;
   flex: 0 1 300px;
+}
+
+.contentIndexFilter {
+  width: auto;
+  max-width: 190px;
+  flex: 0 1 auto;
+}
+
+/* A filter that hides something should not be overlooked. */
+.contentIndexFilter[data-active="true"] {
+  border-color: var(--ds-accent);
+}
+
+.contentIndexDeleted {
+  align-self: flex-start;
+  margin-left: -8px;
+  border-color: transparent;
+  color: var(--ds-text-faint);
 }
 
 .contentIndexList {
@@ -3013,7 +2863,8 @@ button.statusPill:disabled {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 18px;
-  padding: 15px 4px;
+  min-height: 42px;
+  padding: 8px 4px;
   border: 0;
   background: transparent;
   color: var(--ds-text-primary);
@@ -3075,18 +2926,38 @@ button.statusPill:disabled {
 }
 
 .contentStateBadge {
-  padding: 3px 7px;
+  padding: 1px 8px;
   border: 1px solid var(--ds-border-subtle);
-  border-radius: 999px;
-  color: var(--ds-text-secondary);
-  font-size: 10px;
-  font-weight: 760;
-  text-transform: uppercase;
+  border-radius: var(--ds-radius-pill);
+  color: var(--ds-text-muted);
+  font-size: 12px;
+  font-weight: 650;
 }
 
-.contentStateBadge[data-problem="true"] {
+.contentStateBadge[data-state="pending"] {
+  border-color: var(--ds-warning-border);
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning-text);
+}
+
+.contentStateBadge[data-state="problem"] {
   border-color: var(--ds-danger-border);
+  background: var(--ds-danger-bg);
   color: var(--ds-danger-text);
+}
+
+/* The star is there when it is wanted, and stays where it is set. */
+.contentTaskRow > :global(.ds-icon-button),
+.pageTreeRow > :global(.ds-icon-button) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ds-text-faint);
+}
+
+@media (hover: hover) {
+  :is(.contentTaskRow, .pageTreeRow):not(:hover, :focus-within) > :global(.ds-icon-button:not(.is-active)) {
+    opacity: 0;
+  }
 }
 
 .pageTreeList,
@@ -3113,7 +2984,7 @@ button.statusPill:disabled {
   grid-template-columns: 30px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
-  min-height: 52px;
+  min-height: 42px;
   border-bottom: 1px solid var(--ds-border-subtle);
 }
 
@@ -3156,7 +3027,7 @@ button.statusPill:disabled {
   min-width: 0;
   align-items: center;
   align-self: stretch;
-  padding: 11px 6px;
+  padding: 8px 6px;
   color: var(--ds-text-primary);
   text-align: left;
 }
@@ -3209,10 +3080,6 @@ button.statusPill:disabled {
   margin-right: 5px;
   color: var(--ds-border-strong);
   content: "/";
-}
-
-.pageBreadcrumb li[aria-current="page"] {
-  color: var(--ds-text-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3275,53 +3142,92 @@ button.statusPill:disabled {
 
 /* Admin workflow refinements: keep the public site's restrained visual language,
    but make the editing hierarchy denser and the current action easier to scan. */
+/* The browser's own margin above the page would let the header move when an item opens. */
 .shell {
   width: min(1640px, calc(100% - 32px));
-  padding: 20px 0 72px;
+  margin-top: -8px;
+  padding: 0 0 72px;
 }
 
+/* One line, and nothing shines through it. */
 .adminChrome {
   position: sticky;
   z-index: 30;
   top: 0;
-  padding: 12px 0 10px;
-  border-bottom: 1px solid var(--ds-border-subtle);
-  background: color-mix(in srgb, var(--ds-surface-page) 92%, transparent);
-  backdrop-filter: blur(18px);
-}
-
-.adminChrome .hero {
+  display: flex;
+  min-height: 56px;
   align-items: center;
-  padding-bottom: 8px;
-  border-bottom: 0;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--ds-border-subtle);
+  background: var(--ds-surface-page);
 }
 
-.adminChrome .heroCopy {
-  max-width: 780px;
+.adminTabs,
+.adminChromeActions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 4px;
 }
 
-.adminChrome .title {
-  margin: 0;
-  font-size: 28px;
-  line-height: 1.2;
-  letter-spacing: 0;
+.adminTabs {
+  min-width: 0;
 }
 
-.adminChrome .eyebrow { order: 1; font-size: 11px; font-weight: 500; letter-spacing: 0; }
+.adminTab,
+.adminChromeActions :global(.ds-button) {
+  border-color: transparent;
+}
 
-.adminChrome .description {
-  margin-top: 7px;
-  max-width: 70ch;
+.adminTab {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--ds-radius-pill);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font: inherit;
   font-size: 14px;
-  line-height: 1.45;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.adminChrome .adminTabs {
-  margin-top: 8px;
-  padding-bottom: 0;
+.adminTab:hover {
+  background: var(--ds-surface-soft);
+}
+
+.adminTab[data-active="true"] {
+  background: var(--ds-surface-soft-strong);
+  color: var(--ds-text-primary);
+}
+
+.adminTabCount {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning-text);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.adminActionIcon {
+  display: none;
+}
+
+.adminActor {
+  overflow: hidden;
+  max-width: 260px;
+  margin-right: 6px;
+  color: var(--ds-text-faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .workspaceGrid,
@@ -3331,70 +3237,173 @@ button.statusPill:disabled {
   margin-top: 16px;
 }
 
-.sidePanel {
-  top: calc(var(--admin-chrome-height, 154px) + 16px);
-  max-height: calc(100dvh - var(--admin-chrome-height, 154px) - 32px);
-}
-
+/* One line tells where this is, how it stands, and what can be done with it. */
 .editorChrome {
   position: static;
   display: grid;
-  gap: 10px;
+  gap: 12px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--ds-border-subtle);
   box-shadow: none;
+  container: document-chrome / inline-size;
 }
 
-.editorChrome .panelHeader { align-items: center; gap: 14px; }
-.editorChrome .panelHeader > div:first-child { min-width: 0; flex: 1; }
-.editorChrome .panelTitle { font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
-.editorChrome .cardLabel { margin-bottom: 4px; font-size: 10px; }
-.editorChrome .cardText { margin-top: 3px; font-size: 12px; }
-.editorChrome[data-document] { container: document-chrome / inline-size; }
-/* An open entry has these buttons in its own panel. */
-:global(body):has(.collectionEntryDrawer) :is(.editorSaveButton, .editorPublicationAction) { display: none; }
-
-.editorStatusBar {
-  min-height: 38px;
-  padding: 6px 8px;
-  border: 1px solid var(--ds-border-subtle);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-surface-soft);
-}
-
-.editorChrome[data-document] .editorStatusBar {
-  min-height: 48px;
-}
-
-.editorChrome[data-document] .editorStatusBar .editorHint {
-  flex: 1 1 0;
+.editorToolbar {
+  display: flex;
   min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.editorToolbar .panelTitle {
+  min-width: 0;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.backToContentButton {
+  flex: 0 0 auto;
+  gap: 5px;
+  margin-inline-start: -9px;
+}
+
+.backToContentButton > span:last-child {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* It gives way first and never wraps, so nothing below it moves when its words change. */
+.editorStatus {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 8px;
+  margin: -4px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.editorStatus > .statusPill {
+  flex: 0 0 auto;
+}
+
+.editorStatus > .editorHint,
+.editorStatus > .missingFields {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.missingFields {
+  color: var(--ds-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.missingFields button {
+  margin-inline-start: 7px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text-primary);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.editorTools,
+.editorSaving {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.editorToolbar :global(.ds-button--variant-ghost) {
+  padding-inline: 9px;
+  border-color: transparent;
+}
+
+.editorSaving {
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.editorHeading {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.editorHeading .panelTitle {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.editorHeading .cardText {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* An open entry has these buttons in its own panel. */
+:global(body):has(.collectionEntryDrawer) .editorSaving { display: none; }
+
+@media (min-width: 901px) {
+  /* The list beside it leads to every collection. */
+  .backToContentButton[data-overview] { display: none; }
+
+  /* How the draft stands, and the buttons for it, stay in view while writing. A collection has them in its panel. */
+  .editorChrome:not([data-collection]) {
+    position: sticky;
+    z-index: 5;
+    top: var(--admin-chrome-height, 57px);
+    /* A little wider than the fields, whose focus ring would otherwise show beside it. */
+    margin: -12px -4px 0;
+    padding: 12px 4px;
+    /* The color of the card, which lets some of the page through. */
+    background: linear-gradient(var(--ds-surface-panel), var(--ds-surface-panel)) var(--ds-surface-page);
+  }
+
+  /* What the keyboard moves to does not stop behind the lines at the top. */
+  :global(html):has(.shell) {
+    scroll-padding-top: calc(var(--admin-chrome-height, 57px) + 72px);
+  }
+}
+
+@container document-chrome (max-width: 56rem) {
+  .editorTools { margin-inline-start: auto; }
+  .editorStatus:has(~ .editorTools) { order: 1; flex-basis: calc(100% + 8px); }
 }
 
 @container document-chrome (max-width: 34rem) {
-  .editorStatusBar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto minmax(34px, auto);
-    row-gap: 4px;
+  .editorTools { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; margin-inline-end: -6px; }
+  .editorTools :global(.ds-button--variant-ghost) { padding-inline: 6px; }
+  .editorStatus { flex-wrap: wrap; row-gap: 4px; }
+  /* This line is there from the start, so the text stays put when it gets its words. */
+  .editorStatus > .editorHint,
+  .editorStatus > .missingFields { flex: 1 0 100%; }
+  .editorStatus:has(~ .editorTools):not(:has(> .editorHint, > .missingFields))::after { flex: 1 0 100%; font-size: 12px; line-height: 1.5; content: "\00a0"; }
+  .editorSaving { order: 2; flex: 1 0 100%; }
+  .editorSaving > * { flex: 1; }
+
+  /* In Settings the line stays in view on a phone too. The list above it has just named the section. */
+  .settingsContent .editorToolbar .panelTitle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-  .editorStatusBar > [role="status"] {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: start;
-    white-space: normal;
-  }
-  .editorStatusBar > button.statusPill {
-    grid-area: 2 / 1;
-    justify-self: start;
-  }
-  .editorStatusActions {
-    grid-area: 2 / 2;
-    justify-content: flex-end;
-  }
-  .editorStatusBar .editorHint,
-  .editorStatusBar .publishingProgress { grid-column: 1 / -1; }
-  .editorHint[data-save-time] { display: none; }
+  .settingsContent .editorStatus > .editorHint { flex: 0 1 auto; }
 }
 
 .inspectorPanel[aria-hidden="true"] {
@@ -3413,19 +3422,10 @@ button.statusPill:disabled {
   color: var(--ds-danger-text);
 }
 
-.newsEntryCard {
-  gap: 0;
-  padding: 0;
-  overflow: visible;
-}
-
 .collectionEntrySummary {
   display: flex;
-  min-height: 62px;
+  min-height: 42px;
   align-items: center;
-  gap: 9px;
-  padding: 7px 11px;
-  cursor: default;
 }
 
 .collectionEntryTrigger {
@@ -3435,9 +3435,8 @@ button.statusPill:disabled {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
-  padding: 8px 6px;
+  padding: 9px 6px;
   border: 0;
-  border-radius: var(--ds-radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -3445,19 +3444,27 @@ button.statusPill:disabled {
   cursor: pointer;
 }
 
-.collectionEntryTrigger:hover,
-.collectionEntryTrigger:focus-visible {
-  background: var(--ds-surface-elevated);
+.collectionEntryTrigger:hover strong {
+  color: var(--ds-accent);
 }
 
+/* The rows touch, so the ring is drawn inside. */
+.collectionEntryTrigger:focus-visible {
+  outline-offset: calc(-1 * var(--ds-focus-ring-width));
+}
+
+/* Entries of the same kind begin with the same words, so two lines tell more than one. */
 .collectionEntryTrigger strong {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
   color: var(--ds-text-primary);
   font-size: 14px;
   font-weight: 760;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .collectionEntryScrim {
@@ -3474,7 +3481,7 @@ button.statusPill:disabled {
   position: relative;
   display: flex;
   width: 100%;
-  height: var(--collection-panel-height, calc(100dvh - var(--admin-chrome-height, 154px) - 32px));
+  height: var(--collection-panel-height, calc(100dvh - var(--admin-chrome-height, 57px) - 32px));
   min-height: 200px;
   min-width: 0;
   flex-direction: column;
@@ -3579,23 +3586,25 @@ button.statusPill:disabled {
 
 .collectionPanelHost {
   position: sticky;
-  top: calc(var(--admin-chrome-height, 154px) + 16px);
+  top: calc(var(--admin-chrome-height, 57px) + 16px);
   min-width: 0;
   /* Lets a short list scroll far enough for the panel to get the whole window. */
-  min-height: calc(100dvh - var(--admin-chrome-height, 154px) - 32px);
+  min-height: calc(100dvh - var(--admin-chrome-height, 57px) - 32px);
 }
 
 .collectionPanelHost:empty { display: none; }
 
-.collectionEntryTitle { display: grid; min-width: 0; gap: 4px; }
+.collectionEntryTitle { display: grid; min-width: 0; gap: 2px; }
 .collectionEntryTitle small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ds-text-secondary); font-size: 12px; }
-.collectionWorkspace[data-editing="true"] .collectionEntryTrigger { grid-template-columns: 1fr; gap: 5px; }
-.newsEntryCard[data-selected="true"] { border-color: var(--ds-accent); box-shadow: inset 3px 0 var(--ds-accent); }
-.newsEntryCard[data-drop-target="before"], .newsDividerRow[data-drop-target="before"] { border-top-color: var(--ds-accent); box-shadow: inset 0 3px var(--ds-accent); }
-.newsEntryCard[data-drop-target="after"], .newsDividerRow[data-drop-target="after"] { border-bottom-color: var(--ds-accent); box-shadow: inset 0 -3px var(--ds-accent); }
+.collectionEntryMeta small { color: var(--ds-text-faint); font-size: 12px; font-weight: 620; white-space: nowrap; }
+.collectionWorkspace[data-editing="true"] .collectionEntryTrigger { grid-template-columns: 1fr; gap: 3px; }
+.collectionWorkspace[data-editing="true"] .collectionEntryMeta { justify-content: flex-start; }
+.newsEntryCard[data-selected="true"] { background: var(--ds-surface-soft); box-shadow: inset 3px 0 var(--ds-accent); }
+:is(.newsEntryCard, .newsDividerRow)[data-drop-target="before"] { box-shadow: inset 0 3px var(--ds-accent); }
+:is(.newsEntryCard, .newsDividerRow)[data-drop-target="after"] { box-shadow: inset 0 -3px var(--ds-accent); }
 .collectionPanelNav { display: flex; flex: 0 0 auto; gap: 2px; }
 .collectionDeleteEntry { margin-inline-end: auto; }
-.collectionPanelStatus { flex: 1 1 180px; min-width: 0; font-size: 12px; color: var(--ds-text-secondary); line-height: 1.4; }
+.collectionPanelStatus { flex: 1 1 120px; min-width: 0; font-size: 12px; color: var(--ds-text-secondary); line-height: 1.4; }
 .collectionFormSection { display: grid; align-content: start; gap: 14px; min-width: 0; }
 .collectionFormSection:has(> .componentFieldWide) { grid-column: 1 / -1; }
 @container entry-form (min-width: 32rem) {
@@ -3612,14 +3621,10 @@ button.statusPill:disabled {
 .collectionTokenInput { display: flex; align-items: center; gap: 8px; }
 .collectionTokenInput input { flex: 1; min-width: 0; }
 .collectionSourceActions { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
-.componentCollectionHeader { display: block; }
 .componentCollectionIntro { display: contents; }
 .componentCollectionTools { width: 100%; grid-template-columns: minmax(180px, 1fr) auto auto auto; align-items: center; }
 .componentCollectionTools .panelActions { grid-column: auto; }
 .componentViewControls { grid-column: auto; }
-.collectionGroupHeading { display: flex; align-items: center; gap: 10px; }
-.collectionGroupHeading > span { flex: 1; }
-.collectionGroupHeading::after { display: none; }
 .groupCount { margin-left: 8px; font-size: 11px; font-weight: 500; }
 .actionDialog {
   width: min(560px, calc(100vw - 32px));
@@ -3638,28 +3643,36 @@ button.statusPill:disabled {
 .actionDialog .panelTitle { font-size: 20px; letter-spacing: 0; }
 .actionDialog form { display: grid; gap: 16px; }
 .publicationLookupResult { display: grid; gap: 6px; margin: 12px 0; overflow-wrap: anywhere; }
-.reviewHeading { margin: 20px 0 8px; font-size: 13px; }
-.publicationScope { display: grid; gap: 6px; max-width: 100%; font-weight: 600; }
-.reviewIssueList { margin: 8px 0 16px; padding-inline-start: 18px; }
+/* It keeps its place while the changes are read, and its buttons stay in sight. */
+.publicationReview { display: grid; align-content: start; gap: 16px; min-height: min(320px, 40dvh); }
+.publicationReview p { margin: 0; }
+.publicationReview p:not([class]) { font-size: 13px; }
+.publicationActions { position: sticky; bottom: -20px; margin: 16px -20px -20px; padding: 12px 20px; border-top: 1px solid var(--ds-border-subtle); background: var(--ds-surface-page); }
+.reviewHeading { margin: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.reviewHeading small { color: var(--ds-text-secondary); font-size: inherit; font-weight: 500; }
+.publicationScope { display: grid; gap: 6px; max-width: 100%; font-size: 13px; font-weight: 600; }
+.publicationScope .cardText { font-size: 13px; font-weight: 400; }
+.reviewIssueList { margin: 6px 0 0; padding-inline-start: 18px; font-size: 13px; }
+.reviewIssueList strong { font-weight: 600; }
 .reviewIssueList button { display: inline-flex; border: 0; padding: 4px 0; background: transparent; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; }
 .publishReviewList { list-style: none; margin: 0; padding: 0; }
-.publishReviewList > li { display: grid; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; min-width: 0; }
+.publishReviewList > li { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--ds-border-subtle); font-size: 13px; min-width: 0; }
 .publishReviewList .editorHint { overflow-wrap: anywhere; }
 .publishReviewList .editorHint a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .publicationFields { display: grid; gap: 12px; margin: 0; }
+.publicationFields[data-single="true"] > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 2px 14px; }
+.publicationFields[data-single="true"] p { margin: 0; }
 .publicationFields dt { font-weight: 600; margin-bottom: 5px; }
+.publicationFields dt small { font-weight: 400; }
 .publicationFields dd { margin: 0; }
+.publicationFields small { color: var(--ds-text-secondary); font-size: 12px; }
 .publicationFields p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .publicationEntries { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .publicationEntries > li { padding: 8px 0; border-top: 1px solid var(--ds-border-subtle); }
 .publicationEntries summary, .publicationSource summary { cursor: pointer; padding: 4px 0; }
 .publicationEntries .publicationFields { margin-top: 12px; }
-.publicationSource { color: var(--ds-text-secondary); }
-.draftStatus { display: grid; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; min-width: 0; }
-.draftStatusLine { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-.draftStatusLine > button { flex: 0 0 auto; }
-.draftStatus p { margin: 0; overflow-wrap: anywhere; }
-.draftStatus small { display: block; margin-top: 3px; color: var(--ds-text-secondary); }
+.publicationSource { color: var(--ds-text-secondary); font-size: 13px; }
+.hiddenNote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--ds-warning-text); }
 .publishReviewList strong { min-width: 0; overflow-wrap: anywhere; }
 .publishReviewList details { width: 100%; min-width: 0; }
 .publishReviewList span { flex-shrink: 0; color: var(--ds-text-secondary); font-size: 11px; }
@@ -3704,8 +3717,16 @@ button.statusPill:disabled {
   padding: 22px;
 }
 
-.releaseOverview .panelActions {
-  justify-content: flex-start;
+.releaseHeader {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.releaseHeader .panelTitle {
+  margin: 0;
 }
 
 .releaseOverview .kvGrid {
@@ -3735,6 +3756,10 @@ button.statusPill:disabled {
 .releaseDisclosure > summary > span:first-child {
   display: grid;
   gap: 2px;
+}
+
+.releaseDisclosure > summary > :empty {
+  display: none;
 }
 
 .releaseDisclosure > summary strong {
@@ -3781,23 +3806,6 @@ button.statusPill:disabled {
   width: min(100%, 1180px);
   margin-right: auto;
   margin-left: auto;
-}
-
-.mediaToolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.mediaToolbar > select {
-  width: auto;
-  max-width: 100%;
-}
-
-.mediaToolbar .fieldLabel {
-  width: min(420px, 100%);
 }
 
 .assetDropZone {
@@ -3858,7 +3866,7 @@ button.statusPill:disabled {
 
 .settingsSubnav {
   position: sticky;
-  top: calc(var(--admin-chrome-height, 154px) + 16px);
+  top: calc(var(--admin-chrome-height, 57px) + 16px);
   display: grid;
   gap: 5px;
 }
@@ -3906,8 +3914,15 @@ button.statusPill:disabled {
   width: min(100%, 820px);
 }
 
-.settingsContent > .draftStatus {
-  margin-bottom: 18px;
+/* The form is long and not saved by itself, so the way to save it stays in sight. */
+.settingsContent > .editorChrome {
+  position: sticky;
+  z-index: 5;
+  top: var(--admin-chrome-height, 57px);
+  /* A little wider than the fields, whose focus ring would otherwise show beside it. */
+  margin: 0 -4px 18px;
+  padding: 12px 4px;
+  background: var(--ds-surface-page);
 }
 
 .settingsSection {
@@ -3919,15 +3934,21 @@ button.statusPill:disabled {
 .settingsNavGroup {
   display: grid;
   gap: 8px;
+}
+
+.settingsNavGroup + .settingsNavGroup {
   padding-top: 16px;
   border-top: 1px solid var(--ds-border-subtle);
 }
 
 .settingsNavGroupHeader {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
+}
+
+.settingsNavGroupHeader > :global(.ds-button) {
+  margin-inline-start: auto;
 }
 
 .settingsNavGroupHeader strong {
@@ -3961,14 +3982,6 @@ button.statusPill:disabled {
 
   .kvGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .contentWorkspace {
-    grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
-  }
-
-  .contentWorkspaceSimple {
-    grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
   }
 
   .inspectorPanel {
@@ -4009,9 +4022,8 @@ button.statusPill:disabled {
 }
 
 @media (max-width: 900px) {
-  .contentWorkspace,
-  .contentWorkspaceSimple {
-    grid-template-columns: 1fr;
+  .workspaceGrid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .settingsLayout {
@@ -4028,28 +4040,23 @@ button.statusPill:disabled {
     width: 100%;
   }
 
+  /* The picker says what it is, so it needs no card around it. */
   .sidePanel {
     position: static;
-    top: auto;
     max-height: none;
+    padding: 0;
     overflow: visible;
-    overscroll-behavior: auto;
-    scrollbar-gutter: auto;
+    border: 0;
+    background: none;
+    box-shadow: none;
   }
 
-  .sidePanel .contentNavSection {
+  .sidePanel .contentNav {
     display: none;
   }
 
   .mobileContentPicker {
-    display: grid;
-    gap: 6px;
-  }
-
-  .mobileContentPicker > span {
-    color: var(--ds-text-secondary);
-    font-size: 12px;
-    font-weight: 700;
+    display: block;
   }
 
   .contentWorkspace[data-selected="true"] .sidePanel {
@@ -4063,35 +4070,71 @@ button.statusPill:disabled {
 
 @media (max-width: 700px) {
   .shell {
-    width: min(100% - 28px, 1180px);
-    padding-top: 10px;
+    width: calc(100% - 28px);
   }
 
+  /* The tools of the text stay in view there, so the header scrolls away. */
   .adminChrome {
     position: static;
-    padding-top: 8px;
-    background: transparent;
-    backdrop-filter: none;
+    gap: 4px;
   }
 
-  .hero {
-    flex-direction: column;
+  .settingsContent > .editorChrome {
+    top: 0;
   }
 
-  .heroActions {
-    width: auto;
+  .adminTabs {
+    margin-inline: -6px;
+    overflow-x: auto;
+    gap: 0;
   }
 
-  .heroActions :global(.ds-button) {
-    flex: 1 1 auto;
+  .adminTab {
+    position: relative;
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 13px;
   }
 
-  .adminChrome .hero { flex-direction: row; flex-wrap: wrap; gap: 8px; }
-  .adminChrome .heroCopy { display: block; }
-  .adminChrome .eyebrow { display: none; }
-  .adminChrome .title { font-size: 24px; }
-  .editorChrome .panelHeader { align-items: stretch; }
-  .publishReviewList li { align-items: flex-start; flex-direction: column; gap: 4px; }
+  /* On the corner it takes no room, so all four tabs fit. */
+  .adminTabCount {
+    position: absolute;
+    top: 1px;
+    right: -3px;
+    min-width: 16px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  .adminActor {
+    display: none;
+  }
+
+  .adminChromeActions {
+    gap: 0;
+  }
+
+  .adminChromeActions :global(.ds-button) {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-size: 18px;
+  }
+
+  .adminActionText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .adminActionIcon {
+    display: inline;
+  }
+
+  .publicationFields[data-single="true"] > div { grid-template-columns: 1fr; }
 
   .publishingProgressHeader,
   .publishingProgressMeta {
@@ -4104,7 +4147,6 @@ button.statusPill:disabled {
   .footerGrid,
   .collectionGrid,
   .releaseGrid,
-  .releaseSteps,
   .kvGrid,
   .fieldGrid,
   .editorPrimaryGrid,
@@ -4116,9 +4158,7 @@ button.statusPill:disabled {
   .componentEntryGrid,
   .settingsGrid,
   .settingsNavRow,
-  .versionCompareGrid,
-  .contentWorkspace,
-  .contentWorkspaceSimple {
+  .versionCompareGrid {
     grid-template-columns: 1fr;
   }
 
@@ -4147,34 +4187,46 @@ button.statusPill:disabled {
     box-shadow: none;
   }
 
-  .contentIndexHeader,
-  .contentIndexHeaderActions,
-  .contentIndexRow {
+  .contentIndexHeader {
     align-items: stretch;
-  }
-
-  .contentIndexHeader,
-  .contentIndexHeaderActions {
     flex-direction: column;
   }
 
   .contentIndexHeaderActions {
-    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .contentIndexHeaderActions .textField,
+  .componentCollectionTools .textField {
+    min-height: 42px;
   }
 
   .contentIndexSearch {
-    width: 100%;
-    flex: none;
+    flex: 1 0 100%;
+  }
+
+  .contentIndexFilter {
+    max-width: none;
+    flex: 1 1 0;
   }
 
   .contentIndexHeaderActions :global(.ds-button) {
-    width: 100%;
+    height: 42px;
+    padding-inline: 18px;
   }
 
   .contentIndexRow {
     display: flex;
+    align-items: stretch;
     flex-direction: column;
-    gap: 7px;
+    gap: 5px;
+    padding-block: 10px;
+  }
+
+  /* A title that is cut off tells too little here. */
+  .contentIndexPrimary strong,
+  .pageTreeSelect strong {
+    white-space: normal;
   }
 
   .contentIndexPrimary,
@@ -4208,11 +4260,6 @@ button.statusPill:disabled {
     flex-direction: column;
   }
 
-  .mediaHeader,
-  .settingsHeader {
-    flex-direction: column;
-  }
-
   .assetField {
     grid-template-columns: 1fr;
   }
@@ -4220,14 +4267,9 @@ button.statusPill:disabled {
   .newsEditorHeader,
   .componentCollectionHeader,
   .newsEntryHeader,
-  .newsDividerRow,
   .managedPageMeta {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .componentCollectionHeader {
-    grid-template-columns: 1fr;
   }
 
   .componentCollectionTools {
@@ -4251,10 +4293,6 @@ button.statusPill:disabled {
 
   .componentContextBar small {
     margin-left: 0;
-  }
-
-  .collectionEntrySummary {
-    min-height: 58px;
   }
 
   .collectionEntryMeta {
@@ -4293,14 +4331,10 @@ button.statusPill:disabled {
   }
 
   .releaseDisclosure > summary,
-  .releaseJobsHeader,
-  .mediaToolbar {
+  .releaseJobsHeader {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .mediaToolbar .fieldLabel {
-    width: 100%;
+    gap: 4px;
   }
 
   .assetGrid[data-view="list"] .assetPreview {

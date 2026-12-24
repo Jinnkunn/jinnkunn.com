@@ -3,8 +3,8 @@ import { getDocumentRepository } from "./content-store-resolver";
 import { contentInventory } from "../shared/content-inventory";
 import { publicationValidation } from "../shared/publication-validation";
 import { isPublicationSource, publicationReview, publicationSnapshot } from "../shared/publication-snapshot";
-import { describePublicationChange, PAGE_ACCESS_SOURCE, reviewPageAccessChange } from "../shared/publication-review-details";
-import { ALL_PUBLICATION_SCOPE, publicationCandidate, publicationScopeOptions, SITE_FILE_TITLES } from "../shared/publication-scope";
+import { presentPublicationChange } from "../shared/publication-review-details";
+import { ALL_PUBLICATION_SCOPE, publicationCandidate, publicationScopeOptions } from "../shared/publication-scope";
 import { loadPublishedSnapshot, publicationStoreContext } from "./active-publication";
 
 export { loadPublishedSnapshot, loadPublishedSource } from "./active-publication";
@@ -42,14 +42,7 @@ export async function loadPublicationReview(scope = ALL_PUBLICATION_SCOPE) {
   const current = publicationCandidate(saved, baseline, scope);
   const review = publicationReview(current, baseline);
   const inventory = contentInventory(current.sources, modified);
-  const changes = review.changes.map((change) => {
-    if (change.path === PAGE_ACCESS_SOURCE) return reviewPageAccessChange(change);
-    return {
-      ...change,
-      title: SITE_FILE_TITLES[change.path] || change.title,
-      details: describePublicationChange(change, current, baseline),
-    };
-  });
+  const changes = review.changes.map((change) => presentPublicationChange(change, current, baseline));
   return { ...review, scope, availableScopes: publicationScopeOptions(saved, baseline),
     pendingChangeCount: scope === ALL_PUBLICATION_SCOPE ? review.changes.length : publicationReview(saved, baseline).changes.length,
     validation: publicationValidation(current.sources, inventory), inventory, changes };

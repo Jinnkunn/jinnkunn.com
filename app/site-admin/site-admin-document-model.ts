@@ -45,7 +45,7 @@ export function publishedDocumentHref(href: string, savedSource: string, change?
   try { if (splitDocument(source).data.draft === true) return ""; } catch { return ""; }
   if (!change?.oldPath) return href;
   const old = /^(posts|pages)\/(.+)\.mdx$/.exec(change.oldPath);
-  return old ? `/${old[1] === "posts" ? "blog" : "pages"}/${old[2].split("/").map(encodeURIComponent).join("/")}` : "";
+  return old ? `${old[1] === "posts" ? "/blog" : ""}/${old[2].split("/").map(encodeURIComponent).join("/")}` : "";
 }
 
 export function formFromEditablePayload(kind: EditableKind, id: string, payload: DocumentDetailPayload): EditableContentForm {

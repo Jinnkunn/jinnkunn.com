@@ -1,8 +1,8 @@
 export type ContentTaskFilter = "all" | "pending" | "hidden" | "issues" | "recent" | "pinned";
 export const CONTENT_TASK_FILTERS: { value: ContentTaskFilter; label: string }[] = [
-  { value: "all", label: "All content" }, { value: "pending", label: "Pending publication" },
+  { value: "all", label: "All content" }, { value: "pending", label: "Not yet published" },
   { value: "hidden", label: "Hidden" }, { value: "issues", label: "Needs attention" },
-  { value: "recent", label: "Recently modified" }, { value: "pinned", label: "Pinned" },
+  { value: "recent", label: "Changed in the last 30 days" }, { value: "pinned", label: "Pinned" },
 ];
 export function contentMatchesTask(item: { pending?: boolean; draft?: boolean; issueCount: number; modifiedAt?: string | null; pinned?: boolean }, filter: ContentTaskFilter, now = Date.now()) {
   if (filter === "pending") return item.pending === true;

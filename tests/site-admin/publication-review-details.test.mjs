@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describePublicationChange, PAGE_ACCESS_SOURCE, reviewPageAccessChange } from "../../lib/shared/publication-review-details.ts";
+import { readFileSync } from "node:fs";
+import { describePublicationChange, PAGE_ACCESS_SOURCE, presentPublicationChange, problemText } from "../../lib/shared/publication-review-details.ts";
 import { publicationSnapshot, publicationReview } from "../../lib/shared/publication-snapshot.mjs";
 
 function describe(path, before, after, extra = {}) {
@@ -13,11 +14,18 @@ test("home and document review exposes field differences, not raw JSON", () => {
   assert.deepEqual(details.fields, [{ label: "Content", before: "Old biography", after: "New biography" }]);
   assert.deepEqual(details.routes, ["/"]);
 });
+test("a problem names its field where the message does not", () => {
+  const image = "Use an HTTP(S) URL or a site-relative image path.";
+  assert.equal(problemText({ field: "cover", message: image }), `Cover image: ${image}`);
+  assert.equal(problemText({ field: "title", message: "Add a title." }), "Add a title.");
+  assert.equal(problemText({ field: "body", message: "Add update text." }), "Add update text.");
+  assert.equal(problemText({ field: "source", message: "Review the source." }), "Review the source.");
+});
 test("page access review shows rotation and excludes password verifiers", () => {
   const rule = { id: "guide", path: "/private-guide", auth: "password", mode: "prefix" };
   const snapshot = (token) => publicationSnapshot({ [PAGE_ACCESS_SOURCE]: JSON.stringify([{ ...rule, token }]) });
-  const raw = publicationReview(snapshot("fixture-updated-verifier"), snapshot("fixture-prior-verifier")).changes[0];
-  const review = reviewPageAccessChange(raw);
+  const [saved, live] = [snapshot("fixture-updated-verifier"), snapshot("fixture-prior-verifier")];
+  const review = presentPublicationChange(publicationReview(saved, live).changes[0], saved, live);
   assert.equal(review.title, "Page access");
   assert.deepEqual(review.details.routes, ["/private-guide"]);
   assert.deepEqual(review.details.entries[0].fields, [{ label: "Password", before: "Set", after: "Updated" }]);
@@ -83,6 +91,58 @@ test("a new CV file is named as such in the review", () => {
   const details = describe("filesystem/site-config.json", JSON.stringify({ siteName: "Site", cvUrl: cv("a") }), JSON.stringify({ siteName: "Site", cvUrl: cv("b") }));
   assert.deepEqual(details.fields, [{ label: "CV file", before: cv("a"), after: cv("b") }]);
 });
+test("a changed setting is named like in the form, without its neighbours and without a new order of the file", () => {
+  const settings = (change) => {
+    const config = {
+      siteName: "Site", seo: { title: "Site", description: "Words", pageOverrides: {} },
+      appearance: { monochrome: { enabled: true, scope: "all-public", endsAt: "" } },
+      nav: { top: [{ rowId: "a", label: "Home", href: "/", enabled: true, order: 1 }, { rowId: "b", label: "News", href: "/news", enabled: true, order: 2 }] },
+    };
+    change?.(config);
+    return JSON.stringify(config);
+  };
+  const review = (change) => describe("filesystem/site-config.json", settings(), settings(change));
+  assert.deepEqual(review((config) => {
+    config.seo.title = "Another";
+    config.appearance = { monochrome: { endsAt: null, scope: "all-public", enabled: true } };
+    delete config.seo.pageOverrides;
+  }).fields, [{ label: "SEO title", before: "Site", after: "Another" }]);
+  assert.deepEqual(review((config) => { config.appearance.monochrome.scope = "home"; }).fields, [{ label: "Monochrome scope", before: "All public pages", after: "Home only" }]);
+  assert.deepEqual(review((config) => { config.nav.top[1].enabled = false; }).fields, [{ label: "Primary links", before: "News (/news)", after: "News (/news) · hidden", part: true }]);
+  assert.deepEqual(review((config) => { config.nav.top.reverse(); }).fields, [{ label: "Primary links", before: "Home (/)\nNews (/news)", after: "News (/news)\nHome (/)" }]);
+  const unknown = review((config) => { config.content = { homePageId: "index" }; });
+  assert.deepEqual([unknown.summary, unknown.fields[0].after], ["Content home page id", "index"]);
+  assert.equal(describe("filesystem/site-config.json", settings(), settings((config) => { config.nav.top[0].order = 5; })).summary, "Content changed");
+});
+test("stored words are shown as the editors call them", () => {
+  const panel = readFileSync("app/site-admin/site-admin-announcements-panel.tsx", "utf8");
+  const notice = { id: "notice", title: "Notice", status: "draft", scope: "all-public", layout: "prose", initialState: "route-aware" };
+  const next = { status: "published", scope: "paths", layout: "columns", initialState: "compact" };
+  const { fields } = describe("filesystem/announcements.json", JSON.stringify({ items: [notice] }), JSON.stringify({ items: [{ ...notice, ...next }] })).entries[0];
+  assert.deepEqual(fields.map(({ label }) => label), ["Status", "Display scope", "Layout", "Initial display"]);
+  for (const [index, key] of Object.keys(next).entries()) {
+    assert.ok(panel.includes(`<option value="${notice[key]}">${fields[index].before}</option>`), key);
+    assert.ok(panel.includes(`<option value="${next[key]}">${fields[index].after}</option>`), key);
+  }
+});
+test("a collection is called by its name, not by its file", () => {
+  const source = (title) => JSON.stringify({ version: 1, kind: "publications", frontmatter: "---\ntitle: Papers\n---", entries: [{ entryId: "one", title, year: "2026" }] });
+  const [live, saved] = ["One", "Two"].map((title) => publicationSnapshot({ "components/publications.mdx": source(title), "page-tree.json": JSON.stringify({ slugs: ["news", title.toLowerCase()] }) }));
+  const changes = publicationReview(saved, live).changes.map((change) => presentPublicationChange(change, saved, live));
+  assert.deepEqual(changes.map(({ title, details }) => [title, details.summary]), [["Publications", "1 changed"], ["Page order", "Page order"]]);
+  assert.deepEqual(changes[1].details.fields, [{ label: "Page order", before: "/one", after: "/two", part: true }]);
+});
+test("a document shows its day and whether visitors see it", () => {
+  const post = (header) => `---\ntitle: Example\n${header}---\n\nText.\n`;
+  const path = "posts/example.mdx";
+  assert.deepEqual(describe(path, post("date: 2026-10-24\ndraft: true\n"), post('date: "2026-10-24"\ndraft: false\n')).fields, [{ label: "Visibility", before: "Hidden", after: "Visible" }]);
+  assert.equal(describe(path, post("draft: false\n"), post("")).summary, "Content changed", "Visible is what a post is without the mark");
+  const live = publicationSnapshot({}), saved = publicationSnapshot({ [path]: post("date: 2026-10-24\ndraft: true\n") });
+  const fields = (current, baseline) => presentPublicationChange(publicationReview(current, baseline).changes[0], current, baseline).details.fields
+    .map(({ label, before, after }) => [label, before || after]);
+  assert.deepEqual(fields(saved, live), [["Title", "Example"], ["Date", "2026-10-24"], ["Visibility", "Hidden"], ["Content", "Text."]]);
+  assert.deepEqual(fields(live, saved), [["Title", "Example"], ["Date", "2026-10-24"], ["Content", "Text."]]);
+});
 test("malformed or custom content keeps the advanced source fallback", () => {
   const details = describe("home.json", "not json", "still not json");
   assert.equal(details.summary, "Advanced source changed");
@@ -91,9 +151,24 @@ test("Now review shows status fields without duplicate current history or intern
   const before = { current: { text: "Before", updatedAt: "2026-10-23T12:00:00Z" }, updates: [] };
   const after = { current: { text: "After", updatedAt: "2026-10-24T12:00:00Z" }, links: [], updates: [{ id: "internal-id", text: "After", at: "2026-10-24T12:00:00Z" }] };
   const details = describe("now.json", JSON.stringify(before), JSON.stringify(after));
-  assert.deepEqual(details.fields.map((field) => field.label), ["Status", "Date"]);
+  assert.deepEqual(details.fields, [
+    { label: "Status", before: "Before", after: "After" }, { label: "Date", before: "2026-10-23", after: "2026-10-24" },
+  ]);
   assert.deepEqual(details.entries, []);
   assert.equal(JSON.stringify(details).includes("internal-id"), false);
+});
+test("a status is dated by its day in Halifax, and one that was replaced is new in the history", () => {
+  const now = (text, updatedAt, updates) => JSON.stringify({ current: { text, updatedAt }, updates });
+  const [first, second] = [{ id: "one", text: "First", at: "2026-10-20T01:30:00Z" }, { id: "two", text: "Second", at: "2026-10-23T02:00:00Z" }];
+  // 02:00 in Greenwich is still the evening before in Halifax, so noon of that day is no other date.
+  const sameDay = describe("now.json", now("Second", second.at, [second, first]), now("Reworded", "2026-10-22T15:00:00Z", [{ ...second, text: "Reworded", at: "2026-10-22T15:00:00Z" }, first]));
+  assert.deepEqual([sameDay.summary, sameDay.entries], ["Status", []]);
+  const third = { id: "three", text: "Third", at: "2026-10-24T15:00:00Z" };
+  const nextDay = describe("now.json", now("Second", second.at, [second, first]), now("Third", third.at, [third, second, { ...first, text: "First, corrected" }]));
+  assert.equal(nextDay.summary, "Status, Date, 2 history changes");
+  assert.deepEqual(nextDay.entries.map(({ kind, title, fields }) => [kind, title, ...fields.map(({ label, after }) => `${label}: ${after}`)]), [
+    ["added", "Second", "Status: Second", "Date: 2026-10-22"], ["changed", "First, corrected", "Status: First, corrected"],
+  ]);
 });
 
 const courseSource = (schedule, more = "") => `---

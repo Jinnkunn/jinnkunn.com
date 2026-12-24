@@ -2,11 +2,12 @@
 import assert from "node:assert/strict";
 import { createCollectionsFixture } from "../_lib/site-admin-collections-fixture.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
+import { checkDraftStateFits, checkPublishStaysInView } from "../_lib/site-admin-authoring-checks.mjs";
 import { ensureNextBuild, findAvailablePort, startNextServer, waitForHttp } from "../_lib/local-next.mjs";
 import { launchBrowser } from "../_lib/playwright.mjs";
 import { publicationSnapshot, publicationReview } from "../../lib/shared/publication-snapshot.mjs";
 import { publicationCandidate, publicationScopeOptions } from "../../lib/shared/publication-scope.ts";
-import { describePublicationChange } from "../../lib/shared/publication-review-details.ts";
+import { presentPublicationChange } from "../../lib/shared/publication-review-details.ts";
 import { saveCurrentNowData } from "../../lib/site-admin/now-commands.ts";
 
 async function eventually(check, label, timeout = 15_000) {
@@ -98,10 +99,7 @@ async function main() {
         const current = publicationCandidate(saved, baseline, scope);
         const review = publicationReview(current, baseline);
         return json({ ...review, scope, availableScopes: publicationScopeOptions(saved, baseline),
-          changes: review.changes.map((change) => ({ ...change,
-          title: ({ "home.json": "Home", "now.json": "Now", "filesystem/announcements.json": "Announcements" })[change.path] || change.title,
-          details: describePublicationChange(change, current, baseline),
-        })) });
+          changes: review.changes.map((change) => presentPublicationChange(change, current, baseline)) });
       }
       if (url.pathname.startsWith("/api/site-admin/")) return fixture.handle(route);
       if (req.method() !== "GET") throw new Error(`Unexpected write: ${url.pathname}`);
@@ -116,6 +114,9 @@ async function main() {
     page.on("dialog", (dialog) => void dialog.accept());
     const open = async (area) => { await page.goto(`${origin}/site-admin?area=${area}`); await page.getByRole("heading", { level: 1 }).waitFor(); };
     const title = () => page.getByRole("textbox", { name: "Title", exact: true });
+    // One line above each of these editors tells how it stands, saves and publishes.
+    const draftLine = () => page.getByRole("group", { name: "Draft status", exact: true });
+    const publishWindow = () => page.getByRole("dialog", { name: "Publish to the test site", exact: true });
 
     console.log("[priority-workflow] Home: autosave, slow response, recovery and conflict");
     await open("home");
@@ -154,6 +155,8 @@ async function main() {
     await conflict.waitFor({ state: "hidden" });
     await page.screenshot({ path: "/tmp/priority-home-desktop.png" });
 
+    await checkPublishStaysInView(page);
+
     console.log("[priority-workflow] Now: stable history and raw input");
     await open("now");
     await page.getByRole("textbox", { name: "Status", exact: true }).fill("Current status one ");
@@ -166,6 +169,8 @@ async function main() {
 
     console.log("[priority-workflow] Settings: save combined drafts and guard navigation-only edits");
     await open("settings");
+    await draftLine().getByText("Saved · matches the published site", { exact: true }).waitFor();
+    await checkDraftStateFits(page, draftLine());
     await page.getByRole("textbox", { name: "Site name", exact: true }).fill("Saved site");
     await page.getByRole("button", { name: /^Navigation.*links/ }).click();
     await page.getByRole("textbox", { name: "Navigation label", exact: true }).fill("Saved home link");
@@ -183,13 +188,43 @@ async function main() {
     assert.equal(nav[0].label, "Saved home link");
     await open("settings");
     await page.getByRole("textbox", { name: "Site name", exact: true }).fill("Site name to publish");
-    await page.getByRole("button", { name: "Save settings", exact: true }).click();
-    const settingsState = page.getByLabel("Draft status", { exact: true });
-    await settingsState.getByText("Draft saved · not yet published", { exact: true }).waitFor();
-    await settingsState.getByRole("button", { name: "Review publication", exact: true }).click();
-    const settingsReview = page.getByRole("dialog", { name: "Review publication", exact: true });
-    assert.equal(await settingsReview.getByLabel("Changes to publish", { exact: true }).inputValue(), "document:filesystem/site-config.json");
-    await settingsReview.getByRole("button", { name: "Cancel", exact: true }).click();
+    await draftLine().getByRole("button", { name: "Save draft", exact: true }).click();
+    await draftLine().getByText("Draft saved · not yet published", { exact: true }).waitFor();
+    await draftLine().getByRole("button", { name: "Publish…", exact: true }).click();
+    assert.equal(await publishWindow().getByLabel("Changes to publish", { exact: true }).inputValue(), "document:filesystem/site-config.json");
+    await publishWindow().getByText("Site name to publish", { exact: true }).waitFor();
+    await publishWindow().getByRole("button", { name: "Cancel", exact: true }).click();
+
+    console.log("[priority-workflow] Publish…: what is open is saved first, for each of these editors");
+    await page.getByRole("textbox", { name: "Site name", exact: true }).fill("Site name saved by publishing");
+    await draftLine().getByRole("button", { name: "Publish…", exact: true }).click();
+    await publishWindow().getByText("Site name saved by publishing", { exact: true }).waitFor();
+    assert.equal(settings.siteName, "Site name saved by publishing");
+    await publishWindow().getByRole("button", { name: "Cancel", exact: true }).click();
+    for (const [area, field, scope, stored] of [
+      ["home", title, "home.json", () => state.home.title],
+      ["now", () => page.getByRole("textbox", { name: "Status", exact: true }), "now.json", () => state.now.current.text],
+      ["announcements", title, "filesystem/announcements.json", () => state.announcements.items[0].title],
+    ]) {
+      await open(area);
+      const words = `Published from ${area}`;
+      await field().fill(words);
+      await draftLine().getByRole("button", { name: "Publish…", exact: true }).click();
+      await publishWindow().getByRole("definition").filter({ hasText: words }).first().waitFor();
+      assert.equal(stored(), words, `${area} is saved before it is compared`);
+      assert.equal(await publishWindow().getByLabel("Changes to publish", { exact: true }).inputValue(), `document:${scope}`);
+      await publishWindow().getByRole("button", { name: "Cancel", exact: true }).click();
+      await draftLine().getByText("Draft saved · not yet published", { exact: true }).waitFor();
+      await checkDraftStateFits(page, draftLine());
+    }
+
+    console.log("[priority-workflow] Publish: the list of waiting changes leads to their editors");
+    await open("release");
+    const waiting = page.getByRole("list", { name: "Not yet published", exact: true }).getByRole("button");
+    assert.deepEqual((await waiting.locator("strong").allInnerTexts()).sort(), ["Announcements", "Home", "Now", "Site settings"]);
+    assert.equal(await page.getByTitle("4 saved changes are not published yet", { exact: true }).innerText(), "Publish\n4", "The tab counts them");
+    await waiting.filter({ hasText: /^Now/ }).click();
+    await page.getByRole("textbox", { name: "Status", exact: true }).waitFor();
 
     console.log("[priority-workflow] Announcements: autosave and new draft recovery");
     await open("announcements");
@@ -211,19 +246,19 @@ async function main() {
     await unsaved().getByRole("button", { name: "Save and continue", exact: true }).click();
     await eventually(async () => assert.equal(await title().inputValue(), "Untitled announcement"), "Internal announcement selection waits for saving");
     assert.ok(state.announcements.items.some((item) => item.title === "Saved before switching announcements"));
-    await page.getByRole("button", { name: /^Now Current status$/ }).click();
+    await page.getByRole("button", { name: "Now", exact: true }).click();
     await page.getByRole("textbox", { name: "Status", exact: true }).waitFor();
     assert.equal(await unsaved().count(), 0, "Leaving a pristine new announcement needs no discard confirmation");
     await page.waitForTimeout(1800);
     assert.equal(state.announcements.items.some((item) => item.title === "Untitled announcement"), false, "A pristine announcement does not autosave");
     await open("announcements");
-    await page.getByRole("button", { name: "Review publication", exact: true }).click();
-    const review = page.getByRole("dialog", { name: "Review publication", exact: true });
+    await draftLine().getByRole("button", { name: "Publish…", exact: true }).click();
+    const review = publishWindow();
     assert.equal(await review.getByLabel("Changes to publish", { exact: true }).inputValue(), "document:filesystem/announcements.json");
     await review.getByText("Advanced source comparison", { exact: true }).first().waitFor();
     await eventually(async () => {
       assert.ok((await review.innerText()).includes("Affects:"));
-      assert.equal(await review.getByRole("button", { name: "Publish selection", exact: true }).isEnabled(), true);
+      assert.equal(await review.getByRole("button", { name: "Publish", exact: true }).isEnabled(), true);
     }, "Publication review finished loading");
     assert.equal(await review.locator("pre:visible").count(), 0, "Code is hidden by default");
     await page.screenshot({ path: "/tmp/priority-publication-review-desktop.png" });

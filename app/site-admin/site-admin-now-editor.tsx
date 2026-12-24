@@ -31,16 +31,8 @@ export function SiteAdminNowEditor({ now, nowPersistence, nowText, setNowText, n
  return (
           <div className={styles.nowEditorStack}>
             <Card className={styles.formPanel}>
-            <div className={styles.panelHeader}>
-              <div>
-                <p className={styles.cardLabel}>Now</p>
-                <h2 className={styles.panelTitle}>Current status</h2>
-              </div>
-              <SaveButton onClick={() => void nowPersistence.save()} pending={nowDirty} disabled={!now || saving}>
-                {saving ? "Saving draft" : "Save draft"}
-              </SaveButton>
-            </div>
-            <SiteAdminDraftStatus {...nowPersistence} {...publicationState("now.json")} dirty={nowDirty} saving={saving} onRetry={() => void nowPersistence.save()} onRestore={nowPersistence.restore} onDismiss={nowPersistence.dismiss} onReview={onReview} />
+            <SiteAdminDraftStatus title="Now" tools={<Button href="/now" external variant="ghost" size="sm">View live</Button>}
+              {...nowPersistence} {...publicationState("now.json")} dirty={nowDirty} saving={saving} onSave={nowPersistence.save} saveDisabled={!now} onRestore={nowPersistence.restore} onDismiss={nowPersistence.dismiss} onReview={onReview} />
             <label className={styles.fieldLabel}>
               Status
               <textarea

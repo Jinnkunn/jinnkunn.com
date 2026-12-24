@@ -147,12 +147,15 @@ export function SiteAdminMediaLibrary({
   kind,
   onSelect,
   onClose,
+  refresh = 0,
 }: {
   mode?: "manage" | "pick";
   /** Limits the library to files that fit the field being filled. */
   kind?: MediaKind;
   onSelect?: (asset: SiteAdminAsset) => void;
   onClose?: () => void;
+  /** Another number reads the files again. */
+  refresh?: number;
 }) {
   const uploadHint = UPLOAD_HINTS[kind ?? "any"];
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -183,7 +186,7 @@ export function SiteAdminMediaLibrary({
 
   useEffect(() => {
     void loadAssets();
-  }, []);
+  }, [refresh]);
 
   const usableAssets = useMemo(
     () => assets.filter((asset) => !kind || isPdfAsset(asset) === (kind === "pdf")),
@@ -288,20 +291,36 @@ export function SiteAdminMediaLibrary({
 
   return (
     <section className={styles.mediaLibrary} aria-label="Media library">
-      <div className={styles.mediaHeader}>
-        <div>
-          <p className={styles.cardLabel}>{mode === "pick" ? "Media picker" : "Library"}</p>
+      <div className={styles.contentIndexHeader}>
+        <div className={styles.contentIndexTitleLine}>
           <h2 className={styles.panelTitle}>{mode === "pick" ? "Choose media" : "Files"}</h2>
-          <p className={styles.cardText}>
-            {loading ? "Loading files…" : `${usableAssets.length} reusable asset${usableAssets.length === 1 ? "" : "s"}`}
-          </p>
+          <span className={styles.contentIndexCount}>
+            {loading ? "Loading files…" : `${usableAssets.length} ${usableAssets.length === 1 ? "file" : "files"}`}
+          </span>
         </div>
-        <div className={styles.panelActions}>
-          {onClose ? (
-            <Button onClick={onClose} variant="ghost" size="sm">
-              Close
-            </Button>
-          ) : null}
+        <div className={styles.contentIndexHeaderActions}>
+          <input
+            type="search"
+            aria-label="Search media"
+            className={`${styles.textField} ${styles.contentIndexSearch}`}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search files or references"
+          />
+          <select aria-label="Media usage" className={`${styles.textField} ${styles.contentIndexFilter}`} data-active={usageFilter !== "all"}
+            value={usageFilter} onChange={(event) => setUsageFilter(event.target.value)}>
+            <option value="all">All files</option>
+            <option value="used">In use</option>
+            <option value="unused">Unused</option>
+          </select>
+          <div className={styles.segmented} role="group" aria-label="Media view">
+            <button type="button" data-active={view === "grid"} aria-pressed={view === "grid"} onClick={() => setView("grid")}>
+              Grid
+            </button>
+            <button type="button" data-active={view === "list"} aria-pressed={view === "list"} onClick={() => setView("list")}>
+              List
+            </button>
+          </div>
           <Button
             onClick={() => inputRef.current?.click()}
             tone="accent"
@@ -320,37 +339,16 @@ export function SiteAdminMediaLibrary({
               if (event.target.files) void uploadFiles(event.target.files);
             }}
           />
+          {onClose ? (
+            <Button onClick={onClose} variant="ghost" size="sm">
+              Close
+            </Button>
+          ) : null}
         </div>
       </div>
 
       {notice ? <StatusNotice tone="success">{notice}</StatusNotice> : null}
       {error ? <StatusNotice tone="danger">{error}</StatusNotice> : null}
-
-      <div className={styles.mediaToolbar}>
-        <label className={styles.fieldLabel}>
-          <span className={styles.visuallyHidden}>Search media</span>
-          <input
-            className={styles.textField}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search files or references"
-          />
-        </label>
-        <select aria-label="Media usage" className={styles.textField} value={usageFilter} onChange={(event) => setUsageFilter(event.target.value)}>
-          <option value="all">All files</option>
-          <option value="used">In use</option>
-          <option value="unused">Unused</option>
-        </select>
-        <div className={styles.segmented} aria-label="Media view">
-          <button type="button" data-active={view === "grid"} onClick={() => setView("grid")}>
-            Grid
-          </button>
-          <button type="button" data-active={view === "list"} onClick={() => setView("list")}>
-            List
-          </button>
-        </div>
-        <Button onClick={() => void loadAssets()} variant="ghost" size="sm" disabled={loading}>Refresh</Button>
-      </div>
 
       <div
         className={styles.assetDropZone}
@@ -365,9 +363,9 @@ export function SiteAdminMediaLibrary({
         <p>Uploaded files are public: anyone with the link can open them.{kind === "image" ? "" : " A PDF also shows its file name."}</p>
       </div>
 
-      {loading ? <p className={styles.listEmpty}>Loading media…</p> : null}
-      {!loading && visibleAssets.length === 0 ? (
-        <p className={styles.listEmpty}>No matching assets.</p>
+      {!loading && !error && visibleAssets.length === 0 ? (
+        <p className={styles.listEmpty}>{usableAssets.length ? <>No file matches.{" "}
+          <button type="button" className={styles.inlineLink} onClick={() => { setQuery(""); setUsageFilter("all"); }}>Show all files</button></> : "No files yet."}</p>
       ) : null}
       <div className={styles.assetGrid} data-view={view}>
         {visibleAssets.map((asset) => (

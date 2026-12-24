@@ -101,9 +101,14 @@ address belong to it. `components/course/course-parts.tsx` draws the parts, and
 
 ## Site Admin
 
-- Text fields and selects look the same in every editor: 42px high, 14px type.
-- `SaveButton` saves a draft or starts a review. It is filled only while there is
-  something to do.
+- Text fields and selects look the same in every editor: 42px high, 14px type. In the
+  header of a list they stand beside a button, and are as high as it: 34px, 13px type.
+- Every editor starts with the same line: how the draft stands, then `SaveButton` and
+  `SiteAdminPublishButton`. On a computer it stays in view while the text below it
+  scrolls. An entry of a collection has the three at the foot of its panel.
+- Both buttons are filled only while there is something to do. "Publish…" saves first if
+  it has to, and has the same name wherever it stands.
+- A row says only what needs attention. Without a badge it is published and fine.
 - Keyboard focus has one ring, the same as on the public pages. Do not add one to a
   single control.
 

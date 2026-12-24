@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import type { SiteAdminNavigationActions } from "./use-site-admin-navigation-guard";
 
-import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -25,6 +24,9 @@ import { SiteAdminPagePreview } from "./site-admin-page-preview";
 import { SiteAdminVersionHistory } from "./site-admin-version-history";
 import dashboardStyles from "./site-admin-dashboard.module.css";
 import styles from "./site-admin-announcements-panel.module.css";
+
+/** As the field that sets it calls them. */
+const STATUS_LABELS: Record<SiteAnnouncement["status"], string> = { draft: "Hidden", published: "Visible", archived: "Archived" };
 
 type AnnouncementsPayload = {
   data: AnnouncementsDocument;
@@ -298,6 +300,8 @@ export function SiteAdminAnnouncementsPanel({
   }
 
   if (loading) return <LoadingState label="Loading announcements…" />;
+  // Just made, and nothing written yet.
+  const untouched = Boolean(draft) && !dirty && !persistence.recovery && !payload?.data.items.some((item) => item.id === draft?.id);
 
   function focusIssue(field: string) {
     if (field === "bodyMdx") setBodyFocusRequest((value) => value + 1);
@@ -309,15 +313,15 @@ export function SiteAdminAnnouncementsPanel({
   return (
     <div className={styles.workspace}>
       {error ? <StatusNotice tone="danger">{error}</StatusNotice> : null}
-      {!draft && persistence.recovery ? <SiteAdminDraftStatus {...persistence} dirty={false} saving={saving} pending={pending} live={live} onRetry={() => void persistence.save()} onRestore={persistence.restore} onDismiss={persistence.dismiss} /> : null}
       <Card className={styles.panel}>
-        <header className={styles.header}>
-          <div>
-            <p className={styles.eyebrow}>Site announcements</p>
-            <h2>Notices and banners</h2>
-            <p>Notes shown at the top of the public site.</p>
+        {!draft && persistence.recovery ? <SiteAdminDraftStatus title="Announcements" {...persistence} dirty={false} saving={saving} pending={pending} live={live}
+          onSave={persistence.save} onRestore={persistence.restore} onDismiss={persistence.dismiss} onReview={onReview} /> : null}
+        <header className={dashboardStyles.contentIndexHeader}>
+          <div className={dashboardStyles.contentIndexTitleLine}>
+            <h2 className={dashboardStyles.panelTitle}>Announcements</h2>
+            <span className={dashboardStyles.contentIndexCount}>Notes at the top of the public site</span>
           </div>
-          <Button onClick={createAnnouncement} variant="subtle" size="sm" disabled={saving}>
+          <Button onClick={createAnnouncement} tone="accent" size="sm" disabled={saving}>
             New
           </Button>
         </header>
@@ -336,7 +340,7 @@ export function SiteAdminAnnouncementsPanel({
                   <strong>{item.title || "Untitled announcement"}</strong>
                   <small>{item.scope === "all-public" ? "All public pages" : item.scope === "home" ? "Home" : item.routes.join(", ")}</small>
                 </span>
-                <em data-status={item.status}>{item.status}</em>
+                <em data-status={item.status}>{STATUS_LABELS[item.status]}</em>
               </button>
             ))}
           </div>
@@ -346,50 +350,17 @@ export function SiteAdminAnnouncementsPanel({
             <Button onClick={createAnnouncement} tone="accent" size="sm">Create announcement</Button>
           </div>
         )}
-        {payload?.sourceVersion.fileSha ? (
-          <details className={dashboardStyles.editorDetails}>
-            <summary>
-              <span>Version history</span>
-              <small>Covers all announcements, including deleted ones</small>
-            </summary>
-            <div className={dashboardStyles.editorDetailsBody}>
-              <SiteAdminVersionHistory
-                path="content/filesystem/announcements.json"
-                currentSource={currentSource}
-                currentVersion={payload.sourceVersion.fileSha}
-                beforeRestore={beforeNavigate}
-                onRestoringChange={setSaving}
-                onRestored={async () => {
-                  persistence.dismiss(); persistence.resume();
-                  await load(selectedId);
-                  onSaved?.("restore");
-                }}
-              />
-            </div>
-          </details>
-        ) : null}
       </Card>
 
       {draft ? (
         <Card className={styles.editor}>
-          <header className={styles.header}>
-            <div>
-              <p className={styles.eyebrow}>Announcement</p>
-              <h2>{draft.title}</h2>
-              <p>{dirty ? "Unsaved changes" : `Saved ${draft.updatedAt ? new Date(draft.updatedAt).toLocaleString() : ""}`}</p>
-            </div>
-            <div className={styles.actions}>
-              <Button variant="subtle" size="sm" onClick={() => setPreviewOpen("route")}>Preview draft</Button>
+          <SiteAdminDraftStatus title={draft.title || "Untitled announcement"} state={untouched ? "New announcement" : undefined}
+            tools={<>
+              <Button variant="ghost" size="sm" onClick={() => setPreviewOpen("route")}>Preview draft</Button>
               <Button onClick={() => void remove()} variant="ghost" size="sm" disabled={saving}>Delete</Button>
-              <SaveButton onClick={() => void persistence.save()} pending={dirty} disabled={saving}>
-                {saving ? "Saving draft" : "Save draft"}
-              </SaveButton>
-            </div>
-          </header>
-
-          {!dirty && !payload?.data.items.some(item => item.id === draft.id) && !persistence.recovery ?
-            <p role="status">New announcement</p> :
-            <SiteAdminDraftStatus {...persistence} dirty={dirty} saving={saving} pending={pending} live={live} onRetry={() => void persistence.save()} onRestore={persistence.restore} onDismiss={persistence.dismiss} onReview={onReview} />}
+            </>}
+            {...persistence} dirty={dirty} saving={saving} pending={pending && !untouched} live={live && !untouched}
+            onSave={persistence.save} onRestore={persistence.restore} onDismiss={persistence.dismiss} onReview={onReview} />
           {issues.length ? <section><p>Drafts can be saved. Review these fields before publication.</p><ul aria-label="Announcement fields needing attention" className={styles.issues}>{issues.map((issue) => <li key={issue.field}><button type="button" onClick={() => focusIssue(issue.field)}>{issue.message}</button></li>)}</ul></section> : null}
           <div className={styles.fieldGrid}>
             <label className={dashboardStyles.fieldLabel}>
@@ -495,6 +466,28 @@ export function SiteAdminAnnouncementsPanel({
             />}
           </section>
         </Card>
+      ) : null}
+      {payload?.sourceVersion.fileSha ? (
+        <details className={dashboardStyles.editorDetails}>
+          <summary>
+            <span>Version history</span>
+            <small>Covers all announcements, including deleted ones</small>
+          </summary>
+          <div className={dashboardStyles.editorDetailsBody}>
+            <SiteAdminVersionHistory
+              path="content/filesystem/announcements.json"
+              currentSource={currentSource}
+              currentVersion={payload.sourceVersion.fileSha}
+              beforeRestore={beforeNavigate}
+              onRestoringChange={setSaving}
+              onRestored={async () => {
+                persistence.dismiss(); persistence.resume();
+                await load(selectedId);
+                onSaved?.("restore");
+              }}
+            />
+          </div>
+        </details>
       ) : null}
       {previewOpen && draft ? <SiteAdminPagePreview title={draft.title} source="" initialDisplay={previewOpen} announcement={draft} home={draft.scope !== "paths" || draft.routes[0] === "/"} routePath={draft.scope === "paths" ? draft.routes[0] || "/" : "/"} onClose={() => setPreviewOpen(null)} /> : null}
       {conflict ? <SiteAdminConflictDialog busy={saving} conflict={{

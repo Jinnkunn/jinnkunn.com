@@ -1,7 +1,7 @@
 import { SITE_COMPONENT_DEFINITIONS } from "../../packages/content-core/src/component-registry.ts";
 import { parseCollectionDraft } from "../../app/site-admin/site-admin-collection-draft.ts";
 import { publicationSnapshot, publicationReview } from "../../lib/shared/publication-snapshot.mjs";
-import { describePublicationChange } from "../../lib/shared/publication-review-details.ts";
+import { presentPublicationChange } from "../../lib/shared/publication-review-details.ts";
 import { contentInventory } from "../../lib/shared/content-inventory.ts";
 import { publicationValidation } from "../../lib/shared/publication-validation.ts";
 import { publicationCandidate, publicationScopeOptions } from "../../lib/shared/publication-scope.ts";
@@ -104,7 +104,7 @@ export function createCollectionsFixture({ includePost = false, pages = [] } = {
         catch (error) { return json({ error: error.message }, 409); }
         const review = publicationReview(current, baseline);
         return json({ ...review, scope, availableScopes: publicationScopeOptions(draft, baseline), pendingChangeCount: publicationReview(draft, baseline).changes.length,
-          validation: publicationValidation(current.sources), inventory: contentInventory(current.sources, Object.fromEntries(Object.keys(current.sources).map((path) => [path, Date.now()]))), changes: review.changes.map((change) => ({ ...change, details: describePublicationChange(change, current, baseline) })) });
+          validation: publicationValidation(current.sources), inventory: contentInventory(current.sources, Object.fromEntries(Object.keys(current.sources).map((path) => [path, Date.now()]))), changes: review.changes.map((change) => presentPublicationChange(change, current, baseline)) });
       }
       if (path === "/api/site-admin/mobile/summary") return json({ summary: summary() });
       if (path === "/api/site-admin/status") return json({ source: { storeKind: "db", pendingDeploy: null } });

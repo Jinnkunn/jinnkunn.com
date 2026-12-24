@@ -6,7 +6,8 @@ type SavedChange = PublicationReview["changes"][number];
 
 export type EditorPublicationAction =
   | { kind: "live"; href: string }
-  | { kind: "review"; label: string; scope: string; detail?: string };
+  /** `detail` tells why more goes live than what is open in the editor. */
+  | { kind: "review"; scope: string; detail?: string };
 
 export function changedCollectionEntries(name: CollectionDraft["name"], change: SavedChange) {
   try {
@@ -33,7 +34,7 @@ export function changedCollectionEntries(name: CollectionDraft["name"], change: 
 }
 
 export function editorPublicationAction({
-  path, href, change, scopes, entry, retryScope,
+  path, href, change, scopes, entry, retryScope, pendingCount = 0,
 }: {
   path: string;
   href: string;
@@ -41,38 +42,38 @@ export function editorPublicationAction({
   scopes: ReadonlySet<string>;
   entry?: { scope: string; changed: boolean | undefined };
   retryScope?: string;
+  /** How many saved changes the whole site has. */
+  pendingCount?: number;
 }): EditorPublicationAction | null {
   const viewLive = href ? { kind: "live" as const, href } : null;
   if (!change) return viewLive;
   const documentScope = `document:${path}`;
-  const collection = path.startsWith("components/");
+  const [, folder, name] = /^(\w+)\/(.+)\.mdx$/.exec(path) ?? [];
+  const collection = folder === "components";
   let action: Extract<EditorPublicationAction, { kind: "review" }>;
 
   if (entry && scopes.has(entry.scope)) {
-    action = { kind: "review", label: "Review entry", scope: entry.scope };
+    action = { kind: "review", scope: entry.scope };
   } else if (entry && entry.changed !== true) {
     return entry.changed === false ? viewLive : null;
   } else if (scopes.has(documentScope)) {
     action = {
-      kind: "review", label: collection ? "Review collection" : "Review changes", scope: documentScope,
-      detail: entry ? "This entry cannot be published separately." : undefined,
+      kind: "review", scope: documentScope,
+      ...(entry && { detail: "This entry goes live together with the other changes in this collection." }),
     };
-  } else if (!entry && collection && [...scopes].some((scope) => scope.startsWith(`${path.slice(11, -4)}:`))) {
-    action = { kind: "review", label: "Review changes", scope: "" };
+  } else if (!entry && collection && [...scopes].some((scope) => scope.startsWith(`${name}:`))) {
+    action = { kind: "review", scope: "" };
   } else {
+    const what = change.before || collection ? "This change" : folder === "posts" ? "A new post" : "A new page";
     action = {
-      kind: "review", label: "Review all changes", scope: "all",
-      detail: "This change cannot be published separately.",
+      kind: "review", scope: "all",
+      ...(pendingCount > 1 && { detail: `${what} goes live together with everything else you have saved.` }),
     };
   }
 
   if (retryScope && (!entry || action.scope === retryScope) &&
     (retryScope === "all" || scopes.has(retryScope))) {
-    return {
-      kind: "review", scope: retryScope,
-      label: retryScope === "all" ? "Review all changes again" : "Review and retry",
-      detail: action.scope === retryScope ? action.detail : undefined,
-    };
+    return action.scope === retryScope ? action : { kind: "review", scope: retryScope };
   }
   return action;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { EMPTY_CONTENT_FORM, formFromEditablePayload, sourceForEditedContent, frontmatterString, publishedDocumentHref, restoreDocumentForm, type EditableContentForm, type EditableKind } from "./site-admin-document-model";
 
 import { SiteAdminStatusPanel } from "@/components/site-admin/status/panel";
@@ -13,6 +13,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { StatusNotice } from "@/components/ui/status-notice";
 import type { ProtectedAccessMode } from "@/lib/shared/access";
 import type { PublicationReview } from "@/lib/shared/publication-snapshot";
+import { pageAccessPath } from "@/lib/shared/route-utils";
 import type {
   SiteAdminHomeData,
   SiteAdminNowData,
@@ -85,6 +86,7 @@ import {
 } from "./site-admin-media-library";
 import { SiteAdminMarkdownEditor } from "./site-admin-markdown-editor";
 import { SiteAdminPagePreview } from "./site-admin-page-preview";
+import { SiteAdminContentNav, type ContentNavGroup } from "./site-admin-content-nav";
 import { CONTENT_TASK_FILTERS, contentMatchesTask, type ContentTaskFilter } from "./site-admin-content-tasks";
 import { useSiteAdminContentLibrary } from "./use-site-admin-content-library";
 import { useSiteAdminCollectionDraft } from "./use-site-admin-collection-draft";
@@ -97,7 +99,7 @@ import { SiteAdminAnnouncementsPanel } from "./site-admin-announcements-panel";
 import { SiteAdminCalendarSync } from "./site-admin-calendar-sync";
 import { SiteAdminMessages } from "./site-admin-messages";
 import { SiteAdminPublishingProgress } from "./site-admin-publishing-progress";
-import { SiteAdminEditorPublicationControl, SiteAdminPublicationStatus, type PublicationAttempt } from "./site-admin-publication-status";
+import { SiteAdminPublicationStatus, SiteAdminPublishButton, type PublicationAttempt } from "./site-admin-publication-status";
 import { changedCollectionEntries, editorPublicationAction } from "./site-admin-editor-publication";
 import { SiteAdminSettingsPanel } from "./site-admin-settings-panel";
 import { SiteAdminVersionHistory } from "./site-admin-version-history";
@@ -298,6 +300,12 @@ function formatWhen(value: string | number | undefined) {
   }).format(date);
 }
 
+const CHANGE_KIND_LABELS: Record<string, string> = { added: "New", deleted: "Removed", moved: "Moved" };
+
+function formatTime(value: string) {
+  return new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: "America/Halifax" }).format(new Date(value));
+}
+
 function shortSha(value: string | undefined) {
   return String(value || "").slice(0, 7) || "n/a";
 }
@@ -406,20 +414,23 @@ function toEditableDetail(
     payload.href ||
     payload.definition?.primaryRoute ||
     (kind === "posts" ? `/blog/${id}` : kind === "pages" ? `/${id}` : "");
-  const meta =
-    kind === "components"
-      ? entryCountLabel(payload.summary?.count)
-      : payload.dateText || formatWhen(payload.updatedIso);
+  // The bar above a collection counts its entries.
+  const meta = kind === "components" ? "" : payload.dateText || (payload.updatedIso ? formatWhen(payload.updatedIso) : "");
   return {
     kind,
     id,
     raw: payload.raw,
     title,
-    href,
+    href: pageAccessPath(href),
     meta,
     version: payload.version,
     source: payload.source,
   };
+}
+
+/** A page without text, such as one that is made from other content, gets no count. */
+function wordsLabel(count: number | undefined) {
+  return count ? `${count} ${count === 1 ? "word" : "words"}` : "";
 }
 
 function contentItems(input: {
@@ -435,13 +446,13 @@ function contentItems(input: {
       // Every term of a course has the same title.
       title: item.course ? coursePageTitle(item.course, item.title || item.slug) : item.title || item.slug,
       course: item.course,
-      href: item.href,
+      href: pageAccessPath(item.href),
       meta: (() => {
         const managed = findManagedComponentForPage(item, definitions);
         if (managed) {
           return entryCountLabel(componentSummaryFor(input.components, managed.name)?.count);
         }
-        return item.updatedIso ? formatWhen(item.updatedIso) : `${item.wordCount ?? 0} words`;
+        return item.updatedIso ? formatWhen(item.updatedIso) : wordsLabel(item.wordCount);
       })(),
       draft: item.draft,
       version: item.version,
@@ -452,7 +463,7 @@ function contentItems(input: {
       id: item.slug,
       title: item.title || item.slug,
       href: item.href,
-      meta: item.dateText || item.dateIso || `${item.wordCount ?? 0} words`,
+      meta: item.dateText || item.dateIso || wordsLabel(item.wordCount),
       draft: item.draft,
       version: item.version,
     }));
@@ -540,6 +551,10 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   const [pendingPublishCount, setPendingPublishCount] = useState(0);
   const [collectionPreviewOpen, setCollectionPreviewOpen] = useState(false);
   const [documentFocusRequest, setDocumentFocusRequest] = useState(0);
+  const [composerFocusRequest, setComposerFocusRequest] = useState(0);
+  const [mediaRefresh, setMediaRefresh] = useState(0);
+  const [publishRequest, setPublishRequest] = useState<{ document: string; entryId?: string } | null>(null);
+  const savingContentRef = useRef(false);
   const savedContentRevisionRef = useRef(0);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
@@ -570,9 +585,9 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     read: (signal) => readJson<PublicationReview>("/api/site-admin/publication-review", { signal }),
     onCountChange: setPendingPublishCount,
   });
-  const [publicationReviewScope, setPublicationReviewScope] = useState("all");
-  function openPublicationReview(scope = "all") {
-    setPublicationReviewScope(scope);
+  const [publicationChoice, setPublicationChoice] = useState({ scope: "all", note: "" });
+  function openPublicationReview(scope = "all", note = "") {
+    setPublicationChoice({ scope, note });
     setPublishReviewOpen(true);
   }
   const rawPageItems = useMemo(() => contentItems({ kind: "pages", pages, posts, components }), [components, pages, posts]);
@@ -624,6 +639,20 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     savedContentRevisionRef.current += 1;
     setPendingPublishCount((current) => current + 1);
     void refreshPublicationReview();
+  }
+
+  /** All of a new document is new. What matters is whether visitors will see it. */
+  function changeSummary({ kind, path, details }: PublicationReview["changes"][number]) {
+    if (kind !== "added") return details?.summary;
+    return publicationReview?.inventory?.some((item) => item.path === path && item.hidden) ? "Hidden" : "";
+  }
+
+  /** What the lists call a document that is only known by its file. */
+  function documentName(path: string) {
+    const [, folder, id] = /^(\w+)\/(.+)\.mdx$/.exec(path) ?? [];
+    const title = folder === "components" ? componentDefinitions.find((item) => item.name === id)?.label
+      : (folder === "posts" ? postItems : folder === "pages" ? pageItems : []).find((item) => item.id === id)?.title;
+    return title || publicationReview?.changes.find((change) => change.path === path)?.title || path;
   }
 
   function publicationState(path: string) {
@@ -708,10 +737,10 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     return () => window.cancelAnimationFrame(frame);
   }, [selectedContentKey]);
 
-  const selectedPageBreadcrumb = useMemo(
+  const selectedPageParents = useMemo(
     () =>
       selected?.kind === "pages"
-        ? pageBreadcrumb(selected.id, pageItems, selected.title)
+        ? pageBreadcrumb(selected.id, pageItems, selected.title).slice(0, -1)
         : [],
     [pageItems, selected],
   );
@@ -842,6 +871,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     releaseIsRunning;
   const selectedPublicationPath = selected ? versionPathFor(selected.kind, selected.id).slice("content/".length) : "";
   const verifiedReview = !publicationReviewLoading && !publicationReviewError ? publicationReview : null;
+  const unpublishedChangeCount = publicationReview?.pendingChangeCount ?? publicationReview?.changes.length ?? 0;
   // Keep the review trigger mounted while its modal revalidates the snapshot.
   const reviewForControls = verifiedReview ?? (publishReviewOpen ? publicationReview : null);
   const lastReviewedChange = publicationReview?.changes.find(({ path, oldPath }) =>
@@ -851,6 +881,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   const documentLiveHref = useMemo(() => selected && selected.kind !== "components" && publicationReview?.baselineSha && !publicationReviewError
     ? publishedDocumentHref(selected.href, selected.source, lastReviewedChange) : "",
     [selected, lastReviewedChange, publicationReview?.baselineSha, publicationReviewError]);
+  const collectionLiveHref = selected?.kind === "components" && publicationReview?.baselineSha && !publicationReviewError ? selected.href : "";
   const relatedPublicationChange = !selectedPublicationChange && verifiedReview?.changes.some(
     ({ details }) => selected?.href && details?.routes?.includes(selected.href),
   );
@@ -894,12 +925,18 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     : relatedPublicationChange
       ? "A collection on this page has unpublished changes."
       : "";
-  const editorStatusHint = editorStatusAdvisory || (!selectedDirty && contentSavedAt ? `Saved ${formatWhen(contentSavedAt)}` : "");
+  // A course lists these below its schedule.
+  const openDocumentIssues = documentIssues.filter(({ field }) => !field.startsWith("course."));
+  const selectedCollectionPage = selectedComponentDefinition
+    ? pages?.pages.find((page) => findManagedComponentForPage(page, [selectedComponentDefinition])) : undefined;
+  const backLabel = componentReturnTarget ? componentReturnTarget.fromIndex ? "Pages" : componentReturnTarget.title
+    : selected ? titleForKind(selected.kind) : "";
   const selectedVisibility = visibilityLabel(contentForm.draft);
   async function refreshAll() {
     setLoading(true);
     setError("");
     setWarning("");
+    if (hasLoadedOnce) setMediaRefresh((count) => count + 1);
     // It asks Cloudflare and takes longest. Nothing on this page waits for it.
     void refreshSummaryOnly();
     if (hasLoadedOnce) void refreshPublicationReview();
@@ -1270,7 +1307,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   }
 
   async function saveSelectedContent(options: { quiet?: boolean } = {}) {
-    if (!selected || saving) return false;
+    if (!selected || saving || savingContentRef.current) return false;
     if (documentSaveIssues.length) {
       if (!options.quiet) { setWarning("Review the highlighted fields before saving."); focusDocumentField(documentSaveIssues[0].field); }
       return false;
@@ -1287,6 +1324,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     const token = selectionGateRef.current.current();
     const effects = contentSaveEffects(options);
     let saved = false;
+    savingContentRef.current = true;
     setSaving(true);
     setError("");
     setWarning("");
@@ -1383,6 +1421,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
         setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
+      savingContentRef.current = false;
       setSaving(false);
     }
 
@@ -1463,7 +1502,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       await refreshLists();
       recordSavedContent();
       await refreshSummaryOnly();
-      setNotice(`${selected.title} deleted from drafts. Review publication to update the public site.`);
+      setNotice(`${selected.title} deleted from drafts. Publish to remove it from the site.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1478,7 +1517,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     await selectContent(documentKind, item.slug);
     recordSavedContent();
     await refreshSummaryOnly();
-    setNotice(`${item.title} restored to drafts. Review publication to update the public site.`);
+    setNotice(`${item.title} restored to drafts. Publish to show it on the site.`);
   }
 
   async function moveSelectedContent() {
@@ -1527,7 +1566,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
         `${selected.title} renamed in drafts.`,
         moved.access === "password" ? "The new address is protected by a password." : "",
         moved.access === "github" ? "The new address needs GitHub sign-in, which works after the next site update." : "",
-        "Review publication to update the public site.",
+        "Publish to update the public site.",
       ].filter(Boolean).join(" "));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1566,6 +1605,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     if (!await navigation.authorize()) return;
     discardEditorDraftsRef.current();
     const resolvedKind = nextKind ?? documentKind;
+    setComposerFocusRequest(0);
     setContentMode("create");
     composer.begin(resolvedKind);
   }
@@ -1598,11 +1638,13 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       composer.clear();
       const listsRefreshed = await refreshLists();
       setContentMode("browse");
-      await selectContent(kind, slug, true);
+      const opened = await selectContent(kind, slug, true);
+      // Writing goes on where it began. A course goes on with its schedule.
+      if (opened && createKind !== "courses") setDocumentFocusRequest((value) => value + 1);
       setContentSavedAt(new Date().toISOString());
       recordSavedContent();
-      await refreshSummaryOnly();
-      setNotice(`${slug} created as a draft. Review publication when ready.`);
+      void refreshSummaryOnly();
+      setNotice(`${createTitle.trim()} created as a draft. ${createVisible ? "Publish" : "Make it visible and publish"} to show it on the site.`);
       // refreshLists() reports instead of throwing, so say so rather than
       // leaving the sidebar quietly missing the new document.
       if (!listsRefreshed) {
@@ -1867,11 +1909,10 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   function renderDocumentIssues(issues: typeof documentIssues) {
     if (!issues.length) return null;
     return (
-      <section className={styles.validationSummary} aria-label="Fields needing attention">
-        <strong>{issues.length} {issues.length === 1 ? "field needs" : "fields need"} attention before publication</strong>
-        {!documentSaveIssues.length ? <p>Incomplete drafts can still be saved.</p> : null}
-        <ul>{issues.map((issue) => <li key={issue.field}><button type="button" onClick={() => focusDocumentField(issue.field)}>{issue.message}</button></li>)}</ul>
-      </section>
+      <div className={styles.missingFields} role="group" aria-label="Fields needing attention">
+        <span>{documentSaveIssues.length ? "Before saving:" : "Before publishing:"}</span>
+        {issues.map((issue) => <button key={issue.field} type="button" onClick={() => focusDocumentField(issue.field)}>{issue.message}</button>)}
+      </div>
     );
   }
 
@@ -2021,8 +2062,31 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       scopes: reviewScopes,
       entry: entryId ? { scope: `${selected.id}:${entryId}`, changed: selectedEntryChanges?.get(entryId) } : undefined,
       retryScope,
+      pendingCount: unpublishedChangeCount,
     });
   }
+
+  function publishFromEditor(entryId?: string) {
+    const action = publicationActionForEditor(entryId);
+    if (action?.kind === "review") openPublicationReview(action.scope, action.detail);
+    else setPublishRequest({ document: selectedContentKey, entryId });
+  }
+
+  /** The publishing window compares what is saved, so it opens after the open edits are saved and read again. */
+  const continuePublishRequest = useEffectEvent(() => {
+    if (!publishRequest || saving || savingContentRef.current) return;
+    if (publishRequest.document !== selectedContentKey || area !== "content" || conflict) { setPublishRequest(null); return; }
+    if (selectedDirty) {
+      void saveSelectedContentRef.current({ quiet: !documentSaveIssues.length }).then((saved) => { if (!saved) setPublishRequest(null); });
+      return;
+    }
+    if (publicationReviewLoading) return;
+    setPublishRequest(null);
+    const action = publicationActionForEditor(publishRequest.entryId);
+    if (action?.kind === "live") setNotice("Nothing to publish here: it matches the public site.");
+    else openPublicationReview(action?.scope ?? "", action?.detail);
+  });
+  useEffect(() => continuePublishRequest());
 
   const editorPublication = publicationActionForEditor();
   const collectionEditorActions = {
@@ -2036,8 +2100,11 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     saveDisabled: saving || !selectedDirty || componentSaveBlocked || loading || Boolean(conflict),
     showSave: selectedDirty || saving,
     publicationActionForEntry: publicationActionForEditor,
-    onReviewPublication: openPublicationReview,
-    reviewDisabled: publishBlocked || !contentPublishActionForBrowser(),
+    onPublish: publishFromEditor,
+    // Edits that were recovered or repaired by hand are saved only when asked for.
+    publishUnsaved: selectedDirty ? !recoveredDocumentNeedsReview && !selected?.raw && !conflict
+      : Boolean(contentSavedAt) && (saving || publicationReviewLoading),
+    publishDisabled: publishBlocked || Boolean(publishRequest) || !contentPublishActionForBrowser(),
     dragProps: collectionDrag.listProps,
   };
 
@@ -2076,6 +2143,26 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     const target = componentReturnTarget;
     const opened = await selectContent(target.kind, target.id);
     if (opened) setComponentReturnTarget(null);
+  }
+
+  /** Opens the editor of a saved file. */
+  async function openSavedFile(path: string) {
+    const [, folder, id] = /^(posts|pages|components)\/(.+)\.mdx$/.exec(path) ?? [];
+    if (folder) {
+      const open = area === "content" && selected?.kind === folder && selected.id === id;
+      return open || await selectContent(folder as EditableKind, id);
+    }
+    // The order of the pages and who may open them have no editor of their own.
+    if (/^(page-tree|filesystem\/protected-routes)\.json$/.test(path)) await openDocumentKind("pages");
+    else await changeArea(path === "home.json" ? "home" : path === "now.json" ? "now" : path === "filesystem/announcements.json" ? "announcements" : "settings");
+    return true;
+  }
+
+  /** The publishing window stays open: `continuePublishRequest` saves, compares and is done. */
+  async function showHiddenDocument(path: string) {
+    if (!await openSavedFile(path)) return;
+    setContentForm((current) => ({ ...current, draft: false }));
+    setPublishRequest({ document: path.replace(/^(\w+)\/(.+)\.mdx$/, "$1:$2") });
   }
 
   async function selectLibraryContent(nextKind: EditableKind, id: string) {
@@ -2195,134 +2282,54 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
 
   function renderContentLibrary() {
     const collectionItems = contentItems({ kind: "components", pages, posts, components });
-    const pinnedItems = contentPins.pins.flatMap((key) => {
-      const [kind, id] = key.split(":") as [EditableKind, string];
+    const pinned = contentPins.pins.flatMap((key) => {
+      const [kind, id] = key.split(":");
       const item = (kind === "posts" ? postItems : kind === "pages" ? pageItems : collectionItems).find((item) => item.id === id);
-      return item ? [{ key, kind, item }] : [];
+      return item ? [{ value: `pin:${key}`, label: item.title }] : [];
     });
-    const pickerValue =
-      area === "home" || area === "now" || area === "announcements"
-        ? area
-        : selected && pinnedItems.some((pin) => pin.key === `${selected.kind}:${selected.id}`)
-          ? `pin:${selected.kind}:${selected.id}`
-        : selected?.kind === "components"
-          ? `component:${selected.id}`
-          : showCollectionIndex ? "collections" : documentKind;
-    return (
-      <Card className={styles.sidePanel}>
-        <div className={styles.panelHeader}>
-          <div>
-            <h2 className={styles.panelTitle}>Content</h2>
-          </div>
-        </div>
-
-        <label className={styles.mobileContentPicker}>
-          <span>Browse content</span>
-          <select
-            className={styles.textField}
-            value={pickerValue}
-            onChange={(event) => changeContentPicker(event.target.value)}
-          >
-            {pinnedItems.length ? <optgroup label="Pinned">{pinnedItems.map(({ key, item }) => <option key={key} value={`pin:${key}`}>{item.title}</option>)}</optgroup> : null}
-            <optgroup label="Site">
-              <option value="home">Home</option>
-              <option value="now">Now</option>
-              <option value="announcements">Announcements</option>
-            </optgroup>
-            <optgroup label="Documents">
-              <option value="posts">Posts</option>
-              <option value="pages">Pages</option>
-            </optgroup>
-            <optgroup label="Collections">
-              <option value="collections">All collections</option>
-              {componentDefinitions.map((definition) => (
-                <option key={definition.name} value={`component:${definition.name}`}>
-                  {definition.label}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
-
-        <div className={styles.contentNavSection}>
-          <p className={styles.inspectorLabel}>Site</p>
-          <button
-            type="button"
-            className={styles.contentNavButton}
-            data-active={area === "home"}
-            onClick={() => changeArea("home")}
-          >
-            <span>Home</span>
-            <small>Landing page</small>
-          </button>
-          <button
-            type="button"
-            className={styles.contentNavButton}
-            data-active={area === "now"}
-            onClick={() => changeArea("now")}
-          >
-            <span>Now</span>
-            <small>Current status</small>
-          </button>
-          <button
-            type="button"
-            className={styles.contentNavButton}
-            data-active={area === "announcements"}
-            onClick={() => changeArea("announcements")}
-          >
-            <span>Announcements</span>
-            <small>Notices and banners</small>
-          </button>
-        </div>
-
-        {pinnedItems.length ? <div className={styles.contentNavSection}>
-          <p className={styles.inspectorLabel}>Pinned</p>
-          {pinnedItems.map(({ key, kind, item }) => <button key={key} type="button" className={styles.contentNavButton} onClick={() => void selectLibraryContent(kind, item.id)}><span>{item.title}</span></button>)}
-        </div> : null}
-        <div className={styles.contentNavSection}>
-          <p className={styles.inspectorLabel}>Documents</p>
-          {(["posts", "pages"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={styles.contentNavButton}
-              data-active={
-                area === "content" &&
-                !showCollectionIndex &&
-                documentKind === value &&
-                selected?.kind !== "components"
-              }
-              onClick={() => openDocumentKind(value)}
-            >
-              <span>{titleForKind(value)}</span>
-              <small>
-                {countLabel(hasLoadedOnce ? value === "posts" ? postItems.length : pageItems.length : null)} items
-              </small>
-            </button>
-          ))}
-        </div>
-
-        <div className={styles.contentNavSection}>
-          <p className={styles.inspectorLabel}>Collections</p>
-          <button type="button" className={styles.contentNavButton} data-active={!selected && showCollectionIndex && area === "content"} onClick={openCollectionIndex}><span>All collections</span><small>{componentDefinitions.length} collections</small></button>
-          {componentDefinitions.map((definition) => {
-            const summary = componentSummaryFor(components, definition.name);
-            return (
-              <button
-                key={definition.name}
-                type="button"
-                className={styles.contentNavButton}
-                data-active={selected?.kind === "components" && selected.id === definition.name}
-                onClick={() => void selectManagedComponent(definition)}
-              >
-                <span>{definition.label}</span>
-                <small>{entryCountLabel(summary?.count)}</small>
-              </button>
-            );
-          })}
-        </div>
-      </Card>
-    );
+    const unpublished = (prefix: string) =>
+      publicationReview?.changes.some(({ path, oldPath }) => path.startsWith(prefix) || oldPath.startsWith(prefix));
+    const current = area === "home" || area === "now" || area === "announcements" ? area
+      : selected?.kind === "components" ? `component:${selected.id}`
+      : showCollectionIndex ? "collections" : documentKind;
+    const pin = selected && area === "content" ? `pin:${selected.kind}:${selected.id}` : "";
+    const groups: ContentNavGroup[] = [
+      {
+        label: "Documents",
+        items: (["posts", "pages"] as const).map((value) => ({
+          value,
+          label: titleForKind(value),
+          count: countLabel(hasLoadedOnce ? (value === "posts" ? postItems : pageItems).length : null),
+          unit: "items",
+          pending: unpublished(`${value}/`),
+        })),
+      },
+      {
+        label: "Collections",
+        overview: { value: "collections", label: "All collections" },
+        items: componentDefinitions.map(({ name, label }) => ({
+          value: `component:${name}`,
+          label,
+          count: countLabel(componentSummaryFor(components, name)?.count),
+          unit: "entries",
+          pending: unpublished(`components/${name}.mdx`),
+        })),
+      },
+      {
+        label: "Site",
+        items: [
+          { value: "home", label: "Home", pending: unpublished("home.json") },
+          { value: "now", label: "Now", pending: unpublished("now.json") },
+          { value: "announcements", label: "Announcements", pending: unpublished("filesystem/announcements.json") },
+        ],
+      },
+    ];
+    return <SiteAdminContentNav
+      groups={pinned.length ? [{ label: "Pinned", items: pinned }, ...groups] : groups}
+      current={current}
+      picked={pinned.some(({ value }) => value === pin) ? pin : current}
+      onChoose={changeContentPicker}
+    />;
   }
 
   function togglePageBranch(slug: string) {
@@ -2340,27 +2347,48 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   }
 
   function renderIndexState(item: EditableSummary) {
+    const detail = contentTask === "recent" && item.modifiedAt ? `Modified ${formatWhen(item.modifiedAt)}` : item.meta;
+    const flagged = Boolean(item.pending || item.draft || item.issueCount);
+    if (!detail && !flagged) return null;
     return <span className={styles.contentIndexMeta}>
-      <span className={styles.contentTaskBadges}>
-        {item.pending ? <span className={styles.contentStateBadge}>Pending publication</span> : item.pending === false && !item.issueCount ? <span className={styles.contentStateBadge}>Up to date</span> : null}
+      {flagged ? <span className={styles.contentTaskBadges}>
+        {item.pending ? <span className={styles.contentStateBadge} data-state="pending">Not yet published</span> : null}
         {item.draft ? <span className={styles.contentStateBadge}>Hidden</span> : null}
-        {item.issueCount ? <span className={styles.contentStateBadge} data-problem="true">{item.issueCount} {item.issueCount === 1 ? "issue" : "issues"}</span> : null}
-      </span>
-      <small>{contentTask === "recent" && item.modifiedAt ? `Modified ${formatWhen(item.modifiedAt)}` : item.meta}</small>
+        {item.issueCount ? <span className={styles.contentStateBadge} data-state="problem">{item.issueCount} {item.issueCount === 1 ? "issue" : "issues"}</span> : null}
+      </span> : null}
+      {detail ? <small>{detail}</small> : null}
     </span>;
   }
 
-  function renderTaskFilter() {
-    return <div className={styles.contentTaskToolbar}>
-      <label className={styles.fieldLabel}>Show
-        <select className={styles.textField} value={contentTask} onChange={(event) => setContentTask(event.target.value as ContentTaskFilter)} aria-label="Content task filter">
-          {CONTENT_TASK_FILTERS.map((filter) => <option key={filter.value} value={filter.value} disabled={!publicationReview && ["pending", "issues", "recent"].includes(filter.value)}>{filter.value === "recent" ? "Modified in the last 30 days" : filter.label}</option>)}
-        </select>
-      </label>
-      {!publicationReview ? <span role="status">{publicationReviewError ? "Content status unavailable." : "Checking content status…"} {publicationReviewError ? <button type="button" onClick={() => void refreshPublicationReview()}>Retry status</button> : null}</span> : null}
-      {contentTask !== "all" ? <Button variant="ghost" size="sm" onClick={() => setContentTask("all")}>Clear filter</Button> : null}
-      {contentPins.unavailable ? <span role="status">Pins are available for this session only.</span> : null}
-    </div>;
+  /** The name of the list, how to narrow it, and what can be added to it, in one line. */
+  function renderIndexHeader(title: string, count: string, action?: ReactNode) {
+    return (
+      <div className={styles.contentIndexHeader}>
+        <div className={styles.contentIndexTitleLine}>
+          <h2 className={styles.panelTitle}>{title}</h2>
+          <span className={styles.contentIndexCount}>{count}</span>
+          {!publicationReview ? <span className={styles.contentIndexCount} role="status">
+            {publicationReviewError ? <>Status unavailable. <button type="button" className={styles.inlineLink} onClick={() => void refreshPublicationReview()}>Retry status</button></> : "Checking status…"}
+          </span> : null}
+          {contentPins.unavailable ? <span className={styles.contentIndexCount} role="status">Pins are kept until you close this page.</span> : null}
+        </div>
+        <div className={styles.contentIndexHeaderActions}>
+          <label className={styles.contentIndexSearch}>
+            <span className={styles.visuallyHidden}>Search posts, pages and entries</span>
+            <input
+              className={styles.textField}
+              value={contentSearch}
+              onChange={(event) => setContentSearch(event.target.value)}
+              placeholder="Search posts, pages and entries"
+            />
+          </label>
+          <select className={`${styles.textField} ${styles.contentIndexFilter}`} value={contentTask} data-active={contentTask !== "all"} onChange={(event) => setContentTask(event.target.value as ContentTaskFilter)} aria-label="Content task filter">
+            {CONTENT_TASK_FILTERS.map((filter) => <option key={filter.value} value={filter.value} disabled={!publicationReview && ["pending", "issues", "recent"].includes(filter.value)}>{filter.label}</option>)}
+          </select>
+          {action}
+        </div>
+      </div>
+    );
   }
 
   function renderPageTreeNodes(
@@ -2422,20 +2450,6 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     );
   }
 
-  function renderContentSearch() {
-    return (
-      <label className={styles.contentIndexSearch}>
-        <span className={styles.visuallyHidden}>Search posts, pages and entries</span>
-        <input
-          className={styles.textField}
-          value={contentSearch}
-          onChange={(event) => setContentSearch(event.target.value)}
-          placeholder="Search posts, pages and entries"
-        />
-      </label>
-    );
-  }
-
   function inContentTask(item: EditableSummary) {
     return contentMatchesTask({ ...item, issueCount: item.issueCount || 0 }, contentTask);
   }
@@ -2487,7 +2501,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     return (
       <div className={styles.contentIndexEmpty}>
         <h3>No matching content</h3>
-        <p>Try another search or clear the current filter.</p>
+        <p>{contentTask === "all" ? "Try another search." : <button type="button" className={styles.inlineLink} onClick={() => setContentTask("all")}>Show all content</button>}</p>
       </div>
     );
   }
@@ -2507,33 +2521,17 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
 
     return (
       <Card className={`${styles.editorPanel} ${styles.contentIndexPanel}`}>
-        <div className={styles.contentIndexHeader}>
-          <div className={styles.contentIndexHeading}>
-            <p className={styles.cardLabel}>Documents</p>
-            <div className={styles.contentIndexTitleLine}>
-              <h2 className={styles.panelTitle}>{searching ? "Search results" : titleForKind(documentKind)}</h2>
-              <span className={styles.contentIndexCount}>
-                {placeholder === "loading"
-                  ? "Loading…"
-                  : searching
-                    ? `${count} ${count === 1 ? "match" : "matches"}`
-                    : `${count} ${documentKind}`}
-              </span>
-            </div>
-          </div>
-          <div className={styles.contentIndexHeaderActions}>
-            {renderContentSearch()}
-            <Button onClick={() => setDeletedItemsOpen(true)} variant="ghost" size="sm">
-              Deleted {documentKind}
-            </Button>
-            <Button onClick={() => beginCreate(documentKind)} tone="accent" size="sm">
-              {composer.recoverable ? "Resume new draft" : `New ${documentKind === "posts" ? "post" : "page"}`}
-            </Button>
-          </div>
-        </div>
+        {renderIndexHeader(
+          searching ? "Search results" : titleForKind(documentKind),
+          placeholder === "loading" ? "Loading…"
+            : searching ? `${count} ${count === 1 ? "match" : "matches"}`
+            : `${count} ${count === 1 ? KIND_NOUNS[documentKind] : documentKind}`,
+          <Button onClick={() => beginCreate(documentKind)} tone="accent" size="sm">
+            {composer.recoverable ? "Resume new draft" : `New ${KIND_NOUNS[documentKind]}`}
+          </Button>,
+        )}
         {deletedItemsOpen ? <SiteAdminDeletedItems kind={documentKind} onClose={() => setDeletedItemsOpen(false)} onRestored={openRestoredItem} /> : null}
 
-        {renderTaskFilter()}
         {placeholder === "loading" ? (
           <ul className={styles.contentIndexList} aria-hidden="true">
             {[0, 1, 2, 3].map((row) => (
@@ -2554,6 +2552,9 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
             <p>Create the first item here.</p>
           </div>
         )}
+        <Button className={styles.contentIndexDeleted} onClick={() => setDeletedItemsOpen(true)} variant="ghost" size="sm">
+          Deleted {documentKind}
+        </Button>
       </Card>
     );
   }
@@ -2565,14 +2566,10 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     const documents = globalSearchItems.filter(({ item }) => inContentTask(item));
     const matches = documents.length + entryMatches.length;
     return <Card className={`${styles.editorPanel} ${styles.contentIndexPanel}`}>
-      <div className={styles.contentIndexHeader}>
-        <div className={styles.contentIndexTitleLine}>
-          <h2 className={styles.panelTitle}>{searching ? "Search results" : "Collections"}</h2>
-          <span className={styles.contentIndexCount}>{searching ? `${matches} ${matches === 1 ? "match" : "matches"}` : `${items.length} collections`}</span>
-        </div>
-        <div className={styles.contentIndexHeaderActions}>{renderContentSearch()}</div>
-      </div>
-      {renderTaskFilter()}
+      {renderIndexHeader(
+        searching ? "Search results" : "Collections",
+        searching ? `${matches} ${matches === 1 ? "match" : "matches"}` : `${items.length} collections`,
+      )}
       {searching ? matches ? renderIndexRows(documents, true) : renderNoMatches() : <ul className={styles.contentIndexList}>
         {items.map((item) => <li key={item.id} className={styles.contentTaskRow}>
           <button type="button" className={styles.contentIndexRow} onClick={() => void selectLibraryContent("components", item.id)}>
@@ -2589,43 +2586,43 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   return (
     <main ref={shellRef} className={styles.shell} data-area={area} data-workspace-ready={workspaceRestored ? "true" : "false"}>
       <header ref={chromeRef} className={styles.adminChrome}>
-        <section className={styles.hero}>
-          <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>Site Admin · {actor}</p>
-            <h1 className={styles.title}>{areaTitle}</h1>
-          </div>
-          <div className={styles.heroActions}>
-            <Button onClick={async () => { if (await navigation.authorize()) { discardEditorDraftsRef.current(); void refreshAll(); } }} variant="subtle" size="sm" disabled={loading || saving}>
-              {loading ? "Refreshing" : "Refresh"}
-            </Button>
-            <Button href="/" external variant="ghost" size="sm">
-              Public site
-            </Button>
-          </div>
-        </section>
-
+        <h1 className={styles.visuallyHidden}>{areaTitle}</h1>
         <nav className={styles.adminTabs} aria-label="Site Admin sections">
-          {[
+          {([
             ["content", "Content"],
             ["media", "Media"],
             ["release", "Publish"],
             ["settings", "Settings"],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={styles.adminTab}
-              data-active={
-                id === "content"
-                  ? area === "content" || area === "home" || area === "now" || area === "announcements"
-                  : area === id
-              }
-              onClick={() => changeArea(id as Area)}
-            >
-              {label}
-            </button>
-          ))}
+          ] as const).map(([id, label]) => {
+            const active = id === area || (id === "content" && (area === "home" || area === "now" || area === "announcements"));
+            const waiting = id === "release" ? unpublishedChangeCount : 0;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={styles.adminTab}
+                data-active={active}
+                aria-current={active ? "page" : undefined}
+                title={waiting ? `${waiting} saved ${waiting === 1 ? "change is" : "changes are"} not published yet` : undefined}
+                onClick={() => changeArea(id)}
+              >
+                {label}
+                {waiting ? <span className={styles.adminTabCount} aria-hidden="true">{waiting}</span> : null}
+              </button>
+            );
+          })}
         </nav>
+        <div className={styles.adminChromeActions}>
+          <span className={styles.adminActor}>{actor}</span>
+          <Button onClick={async () => { if (await navigation.authorize()) { discardEditorDraftsRef.current(); void refreshAll(); } }} variant="ghost" size="sm" disabled={loading || saving}>
+            <span className={styles.adminActionText}>{loading ? "Refreshing" : "Refresh"}</span>
+            <span className={styles.adminActionIcon} aria-hidden="true">↻</span>
+          </Button>
+          <Button href="/" external variant="ghost" size="sm">
+            <span className={styles.adminActionText}>Public site</span>
+            <span className={styles.adminActionIcon} aria-hidden="true">↗</span>
+          </Button>
+        </div>
       </header>
 
       <SiteAdminMessages notice={notice} warning={warning} error={error}
@@ -2649,143 +2646,110 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
 
           {selected ? (
             <Card id="site-admin-editor-panel" className={styles.editorPanel}>
-              <div className={styles.editorChrome} data-document={selectedIsStructured || undefined}>
-                <div className={styles.panelHeader}>
-                  <div>
-                    {selected.kind === "pages" ? (
-                      <nav className={styles.pageBreadcrumb} aria-label="Page location">
-                        <ol>
-                          <li>Pages</li>
-                          {selectedPageBreadcrumb.map((segment, index) => (
-                            <li
-                              key={segment.slug}
-                              aria-current={
-                                index === selectedPageBreadcrumb.length - 1 ? "page" : undefined
-                              }
-                            >
-                              {segment.title}
-                            </li>
-                          ))}
-                        </ol>
-                      </nav>
-                    ) : (
-                      <p className={styles.cardLabel}>{KIND_NOUNS[selected.kind]}</p>
-                    )}
-                    {selectedIsStructured ? <h2 className={styles.titleEditor} aria-label={contentForm.title || "Untitled"}>
-                      <span aria-hidden="true" className={styles.titleMeasure}>{contentForm.title || "Untitled"}</span>
-                      <textarea rows={1} className={styles.editableTitle} data-document-field="title" aria-label="Title" placeholder="Untitled"
-                        aria-describedby={documentIssues.some(issue => issue.field === "title") ? "document-title-problem" : undefined}
-                        aria-invalid={documentIssues.some(issue => issue.field === "title")} value={contentForm.title} disabled={blockingMutation}
-                        onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); focusDocumentField("body"); } }}
-                        onChange={event => updateContentField("title", event.target.value.replace(/[\r\n]+/g, " "))} />
-                    </h2> : <h2 className={styles.panelTitle}>{selected.title}</h2>}
-                    {selectedIsStructured && documentIssues.some(issue => issue.field === "title") ? <small id="document-title-problem" className={styles.fieldError}>{documentIssues.find(issue => issue.field === "title")?.message}</small> : null}
-                    {selected.meta && selected.meta !== "Not available" ? <p className={styles.cardText}>{selected.meta}</p> : null}
-                  </div>
-                  <div className={styles.panelActions}>
-                    <Button
-                      onClick={
-                        componentReturnTarget?.fromIndex ? () => void openDocumentKind("pages") : componentReturnTarget
-                          ? () => void returnToComponentOrigin()
-                          : closeSelectedContent
-                      }
-                      className={styles.backToContentButton}
-                      variant="subtle"
-                      size="sm"
-                    >
-                      {componentReturnTarget?.fromIndex ? "Back to pages" : componentReturnTarget
-                        ? `Back to ${componentReturnTarget.title}`
-                        : selected.kind === "components"
-                          ? "Back to collections"
-                          : `Back to ${selected.kind}`}
-                    </Button>
-                    {collectionDraft || selectedCourse ? (
-                      <Button onClick={() => setCollectionPreviewOpen(true)} variant="subtle" size="sm">Preview draft</Button>
+              <div className={styles.editorChrome} data-collection={selected.kind === "components" || undefined}>
+                <div className={styles.editorToolbar}>
+                  <Button
+                    onClick={
+                      componentReturnTarget?.fromIndex ? () => void openDocumentKind("pages") : componentReturnTarget
+                        ? () => void returnToComponentOrigin()
+                        : closeSelectedContent
+                    }
+                    className={styles.backToContentButton}
+                    data-overview={(selected.kind === "components" && !componentReturnTarget) || undefined}
+                    aria-label={`Back to ${componentReturnTarget && !componentReturnTarget.fromIndex ? backLabel : backLabel.toLowerCase()}`}
+                    variant="ghost"
+                    size="sm"
+                  >
+                    <span aria-hidden="true">‹</span><span>{backLabel}</span>
+                  </Button>
+                  {selected.kind === "components" ? <h2 className={styles.panelTitle}>{selected.title}</h2> : null}
+                  <div className={styles.editorStatus}>
+                    <span className={styles.statusPill} data-state={documentStatus.tone} role="status">
+                      {documentStatus.label}
+                    </span>
+                    {selectedIsStructured ? (
+                      <button
+                        type="button"
+                        className={styles.statusPill}
+                        data-state={selectedVisibility.state}
+                        onClick={toggleSelectedVisibility}
+                        title={selectedVisibility.actionLabel}
+                        aria-label={selectedVisibility.actionLabel}
+                      >
+                        {selectedVisibility.label}
+                      </button>
                     ) : null}
-                    {documentLiveHref ? (
+                    {openDocumentIssues.length ? renderDocumentIssues(openDocumentIssues)
+                      : !selectedDirty && contentSavedAt ? <span className={styles.editorHint} data-save-time>Saved {formatTime(contentSavedAt)}</span> : null}
+                  </div>
+                  <div className={styles.editorTools}>
+                    {localDraftSnapshot ? (
+                      <Button onClick={restoreLocalDraft} variant="subtle" tone="warning" size="sm">Restore local draft</Button>
+                    ) : null}
+                    {publicationReviewError && !originatingProgress ? (
+                      <Button onClick={() => void refreshPublicationReview()} variant="subtle" size="sm">Retry status</Button>
+                    ) : null}
+                    {collectionDraft || selectedCourse ? (
+                      <Button onClick={() => setCollectionPreviewOpen(true)} variant="ghost" size="sm">Preview draft</Button>
+                    ) : null}
+                    {documentLiveHref || collectionLiveHref ? (
                       reviewForControls
-                        ? <Button href={documentLiveHref} external variant="subtle" size="sm">View live</Button>
-                        : <Button disabled variant="subtle" size="sm">View live</Button>
+                        ? <Button href={documentLiveHref || collectionLiveHref} external variant="ghost" size="sm">View live</Button>
+                        : <Button disabled variant="ghost" size="sm">View live</Button>
+                    ) : null}
+                    {selectedCollectionPage ? (
+                      <Button variant="ghost" size="sm" onClick={() => void selectContent("pages", selectedCollectionPage.slug)
+                        .then((opened) => { if (opened) { setComponentReturnTarget(null); setInspectorOpen(true); } })}>Page settings</Button>
+                    ) : null}
+                    {selectedManagedComponent ? (
+                      <Button variant="ghost" size="sm" onClick={() => editManagedComponent(selectedManagedComponent)}>Entries · {countLabel(selectedManagedSummary?.count)}</Button>
                     ) : null}
                     <Button
                       id="site-admin-inspector-trigger"
                       onClick={() => setInspectorOpen((current) => !current)}
-                      variant="subtle"
+                      variant="ghost"
                       size="sm"
                       aria-expanded={inspectorOpen}
                     >
                       Inspector
                     </Button>
+                  </div>
+                  <div className={styles.editorSaving}>
                     <SaveButton
                       onClick={() => void saveSelectedContent()}
-                      className={styles.editorSaveButton}
                       aria-busy={saving}
                       pending={selectedDirty}
                       disabled={saving || componentSaveBlocked || Boolean(conflict)}
                     >
-                      {saving && !selectedIsStructured ? "Saving draft" : "Save draft"}
+                      Save draft
                     </SaveButton>
+                    <SiteAdminPublishButton waiting={editorPublication?.kind === "review"} detail={editorPublication?.kind === "review" ? editorPublication.detail : undefined} unsaved={collectionEditorActions.publishUnsaved}
+                      disabled={collectionEditorActions.publishDisabled} onPublish={() => publishFromEditor()} />
                   </div>
                 </div>
-                {selectedComponentDefinition && pages?.pages.some(page => findManagedComponentForPage(page, [selectedComponentDefinition])) ? (
-                  <div className={styles.managedSectionNav} aria-label="Collection view"><strong>Entries</strong>
-                    <button type="button" onClick={() => {
-                      const page = pages.pages.find(item => findManagedComponentForPage(item, [selectedComponentDefinition]));
-                      if (page) void selectContent("pages", page.slug).then(opened => { if (opened) { setComponentReturnTarget(null); setInspectorOpen(true); } });
-                    }}>Page settings</button></div>
-                ) : null}
-                <div className={styles.editorStatusBar}>
-                  <span className={styles.statusPill} data-state={documentStatus.tone} role="status">
-                    {documentStatus.label}
-                  </span>
-                  {selectedIsStructured ? (
-                    <button
-                      type="button"
-                      className={styles.statusPill}
-                      data-state={selectedVisibility.state}
-                      onClick={toggleSelectedVisibility}
-                      title={selectedVisibility.actionLabel}
-                      aria-label={selectedVisibility.actionLabel}
-                    >
-                      {selectedVisibility.label}
-                    </button>
-                  ) : null}
-                  {editorStatusHint ? <span className={styles.editorHint} data-save-time={!editorStatusAdvisory || undefined}>{editorStatusHint}</span> : null}
-                  <div className={styles.editorStatusActions}>
-                    {localDraftSnapshot ? (
-                      <Button
-                        onClick={restoreLocalDraft}
-                        variant="subtle"
-                        tone="warning"
-                        size="sm"
-                      >
-                        Restore local draft
-                      </Button>
-                    ) : null}
-                    {publicationReviewError && !originatingProgress ? (
-                      <Button onClick={() => void refreshPublicationReview()} variant="subtle" size="sm">Retry status</Button>
-                    ) : null}
-                    {editorPublication && (editorPublication.kind === "review" || selected.kind === "components") ? (
-                      <div className={styles.editorPublicationAction}>
-                        {editorPublication.kind === "review" && editorPublication.detail ? (
-                          <small>{editorPublication.detail}</small>
-                        ) : null}
-                        <SiteAdminEditorPublicationControl action={editorPublication} disabled={collectionEditorActions.reviewDisabled} onReview={openPublicationReview} />
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
+                {editorStatusAdvisory ? <p className={styles.editorHint} role="status">{editorStatusAdvisory}</p> : null}
               </div>
-                {renderDocumentIssues(documentIssues.filter(({ field }) => !field.startsWith("course.")))}
+                {selected.kind !== "components" ? <div className={styles.editorHeading}>
+                  {selectedPageParents.length ? <nav className={styles.pageBreadcrumb} aria-label="Page location">
+                    <ol>{selectedPageParents.map((page) => <li key={page.slug}>{page.title}</li>)}</ol>
+                  </nav> : null}
+                  {selectedIsStructured ? <h2 className={styles.titleEditor} aria-label={contentForm.title || "Untitled"}>
+                    <span aria-hidden="true" className={styles.titleMeasure}>{contentForm.title || "Untitled"}</span>
+                    <textarea rows={1} className={styles.editableTitle} data-document-field="title" aria-label="Title" placeholder="Untitled"
+                      aria-describedby={documentIssues.some(issue => issue.field === "title") ? "document-title-problem" : undefined}
+                      aria-invalid={documentIssues.some(issue => issue.field === "title")} value={contentForm.title} disabled={blockingMutation}
+                      onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); focusDocumentField("body"); } }}
+                      onChange={event => updateContentField("title", event.target.value.replace(/[\r\n]+/g, " "))} />
+                  </h2> : <h2 className={styles.panelTitle}>{selected.title}</h2>}
+                  {selectedIsStructured && documentIssues.some(issue => issue.field === "title") ? <small id="document-title-problem" className={styles.fieldError}>{documentIssues.find(issue => issue.field === "title")?.message}</small> : null}
+                  {selected.meta ? <p className={styles.cardText}>{selected.meta}</p> : null}
+                </div> : null}
                 {selected.raw ? <p className={styles.validationSummary} role="status">This document could not be read as structured content. Repair the source, then save to return to the regular editor.</p> : null}
                 {selectedIsStructured ? (
                   <>
                     {selectedManagedComponent ? (
                       <>
-                        <div className={styles.managedSectionNav} aria-label="Collection view">
-                          <button type="button" onClick={() => editManagedComponent(selectedManagedComponent)}>Entries · {countLabel(selectedManagedSummary?.count)}</button>
-                          <strong>Page settings</strong>
-                        </div>
+                        <p className={styles.editorHint}>This page shows the entries of {selectedManagedComponent.label}. Its own settings are in the Inspector.</p>
                         <details className={styles.editorDetails}>
                           <summary>
                             <span>Page source</span>
@@ -2942,7 +2906,8 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                       </button>
                     ) : null}
                   </div>
-                  {editorStatusHint ? <p className={styles.editorHint}>{editorStatusHint}</p> : null}
+                  {editorStatusAdvisory ? <p className={styles.editorHint}>{editorStatusAdvisory}</p>
+                    : !selectedDirty && contentSavedAt ? <p className={styles.editorHint}>Saved {formatTime(contentSavedAt)}</p> : null}
                 </section>
 
                 {inspectorOpen && selectedIsStructured && selected.kind !== "components" && selected.href ? (
@@ -3189,9 +3154,14 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
           <fieldset className={styles.composerFields} disabled={saving}>
             <div className={styles.segmented} role="group" aria-label="New content type">
               {(["posts", "pages", "courses"] as const).map((value) => <button type="button" key={value}
-                aria-pressed={createKind === value} data-active={createKind === value} onClick={() => composer.update({ kind: value })}>{titleForKind(value)}</button>)}
+                aria-pressed={createKind === value} data-active={createKind === value} onClick={() => { setComposerFocusRequest(0); composer.update({ kind: value }); }}>{titleForKind(value)}</button>)}
             </div>
             <input className={styles.editableTitle} data-start-here aria-label="Title" placeholder="Untitled" value={createTitle}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing || createKind === "courses") return;
+                event.preventDefault();
+                setComposerFocusRequest((count) => count + 1);
+              }}
               onChange={(event) => composer.update({ title: event.target.value })} />
             {createKind === "courses" ? <>
               <CourseNameFields course={createCourse} onChange={(change) => composer.update({ course: { ...createCourse, ...change } })} />
@@ -3200,7 +3170,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                 : "The code and the term make the address of the course."} The schedule comes next.</p>
             </> : null}
             {createKind !== "courses" || createBody.trim() ? <SiteAdminMarkdownEditor label="New content body" value={createBody} onChange={(body) => composer.update({ body })}
-              minHeight={220} placeholder="Start writing, or type / for commands…" blocking={saving} immediate /> : null}
+              minHeight={220} placeholder="Start writing, or type / for commands…" blocking={saving} focusRequest={composerFocusRequest} immediate /> : null}
             <details className={styles.editorDetails}>
               <summary>Publication settings</summary>
               <div className={styles.editorDetailsBody}>
@@ -3225,22 +3195,20 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       ) : null}
 
       {area === "media" ? (
-        <SiteAdminMediaLibrary />
+        <SiteAdminMediaLibrary refresh={mediaRefresh} />
       ) : null}
 
       {area === "settings" ? (
         <SiteAdminSettingsPanel onDirtyChange={setSettingsDirty} onSavingChange={setSettingsSaving} navigationActions={settingsNavigationRef}
           {...publicationState("filesystem/site-config.json")} onSaved={recordSavedContent}
-          onReview={() => openPublicationReview(reviewScopes.has("document:filesystem/site-config.json") ? "document:filesystem/site-config.json" : "all")} />
+          onReview={() => openPublicationReview("document:filesystem/site-config.json")} />
       ) : null}
 
       {area === "release" ? (
         <section className={styles.releaseWorkspace}>
           <Card className={styles.releaseOverview}>
-            <div className={styles.cardHeader}>
-              <div>
-                <p className={styles.cardLabel}>Public site</p>
-                <h2 className={styles.cardTitle}>
+            <div className={styles.releaseHeader}>
+                <h2 className={styles.panelTitle}>
                   {releaseIsRunning && releaseProgress
                     ? releaseProgress.label
                     : liveSync.state === "pending"
@@ -3251,11 +3219,18 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                           ? "Checking the public site"
                           : summaryError ? "Status unavailable" : "Status not confirmed"}
                 </h2>
-              </div>
-              {releaseIsRunning || liveSync.state !== "live" ? (
-                <span className={styles.statusPill} data-state={documentStatus.tone}>
-                  {documentStatus.label}
-                </span>
+              {liveSync.state !== "live" || releaseIsRunning ? (
+                <Button
+                  onClick={() => openPublicationReview()}
+                  tone="accent"
+                  disabled={publishBlocked}
+                >
+                  {releaseSaving
+                    ? "Starting"
+                    : releaseIsRunning
+                      ? liveStatusLabel
+                      : "Publish…"}
+                </Button>
               ) : null}
             </div>
             {releaseIsRunning && releaseProgress ? (
@@ -3272,53 +3247,24 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                       ? "Comparing your saved content with the public site…"
                       : summaryError
                         ? `Could not load the status: ${summaryError}`
-                        : "It is not certain that the public site shows your latest publication. Choose Refresh status to check again."}
+                        : "It is not certain that the public site shows your latest publication. Choose Refresh to check again."}
               </p>
             )}
-            <div className={styles.releaseSteps} aria-label="Publishing steps">
-              <div data-active={liveSync.state !== "unknown" ? "true" : "false"}>
-                <strong>Draft</strong>
-                <small>Content is saved</small>
-              </div>
-              <div
-                data-active={
-                  liveSync.state === "pending" || releaseIsRunning ? "true" : "false"
-                }
-              >
-                <strong>Publish</strong>
-                <small>
-                  {liveSync.pendingCount > 0
-                    ? `${liveSync.pendingCount} saved change${
-                        liveSync.pendingCount === 1 ? "" : "s"
-                      } not yet published`
-                    : releaseIsRunning
-                      ? "Publishing now"
-                      : liveSync.state === "unknown" ? "Not compared yet" : "Nothing to publish"}
-                </small>
-              </div>
-              <div data-active={liveSync.state === "live" ? "true" : "false"}>
-                <strong>Live</strong>
-                <small>{liveSync.state === "live" ? "Public site is up to date" : "What visitors see now"}</small>
-              </div>
-            </div>
-            <div className={styles.panelActions}>
-              {liveSync.state !== "live" || releaseIsRunning ? (
-                <Button
-                  onClick={() => openPublicationReview()}
-                  tone="accent"
-                  disabled={publishBlocked}
-                >
-                  {releaseSaving
-                    ? "Starting"
-                    : releaseIsRunning
-                      ? liveStatusLabel
-                      : "Publish live"}
-                </Button>
-              ) : null}
-              <Button onClick={() => void refreshAll()} variant="subtle" disabled={loading}>
-                Refresh status
-              </Button>
-            </div>
+            {publicationReview?.changes.length ? <ul className={styles.contentIndexList} aria-label="Not yet published">
+              {publicationReview.changes.map((change) => {
+                const what = <>
+                  <span className={styles.contentIndexPrimary}>
+                    <strong>{documentName(change.path)}</strong>
+                    {changeSummary(change) ? <small>{changeSummary(change)}</small> : null}
+                  </span>
+                  {CHANGE_KIND_LABELS[change.kind] ? <span className={styles.contentIndexMeta}>
+                    <span className={styles.contentStateBadge}>{CHANGE_KIND_LABELS[change.kind]}</span>
+                  </span> : null}
+                </>;
+                return <li key={change.path}>{change.kind === "deleted" ? <div className={styles.contentIndexRow}>{what}</div>
+                  : <button type="button" className={styles.contentIndexRow} onClick={() => void openSavedFile(change.path)}>{what}</button>}</li>;
+              })}
+            </ul> : null}
           </Card>
 
           <SiteAdminCalendarSync sync={summary?.calendar.sync} report={calendarSync} formatWhen={formatWhen} />
@@ -3430,7 +3376,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       ) : null}
 
       {area === "home" ? (
-        <section className={`${styles.workspaceGrid} ${styles.contentWorkspaceSimple}`}>
+        <section className={styles.workspaceGrid}>
           {renderContentLibrary()}
           <SiteAdminHomeEditor home={home} homePersistence={homePersistence}
             homeTitle={homeTitle} setHomeTitle={setHomeTitle} homeBody={homeBody} setHomeBody={setHomeBody}
@@ -3444,7 +3390,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       ) : null}
 
       {area === "announcements" ? (
-        <section className={`${styles.workspaceGrid} ${styles.contentWorkspaceSimple}`}>
+        <section className={styles.workspaceGrid}>
           {renderContentLibrary()}
           <SiteAdminAnnouncementsPanel
             actor={actor}
@@ -3468,7 +3414,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       ) : null}
 
       {area === "now" ? (
-        <section className={`${styles.workspaceGrid} ${styles.contentWorkspaceSimple}`}>
+        <section className={styles.workspaceGrid}>
           {renderContentLibrary()}
           <SiteAdminNowEditor now={now} nowPersistence={nowPersistence}
             nowText={nowText} setNowText={setNowText} nowDate={nowDate} setNowDate={setNowDate} nowContext={nowContext} setNowContext={setNowContext} nowLocation={nowLocation} setNowLocation={setNowLocation} editingHistoryId={editingHistoryId} setEditingHistoryId={setEditingHistoryId} historyText={historyText} setHistoryText={setHistoryText} historyDate={historyDate} setHistoryDate={setHistoryDate}
@@ -3504,24 +3450,20 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       {collectionPreviewOpen && selected && selectedCourse ? <SiteAdminPagePreview title={contentForm.title} routePath={selected.href} document={{ kind: "pages", slug: selected.id, source: selectedSourceDraft }} source={contentForm.body} onClose={() => setCollectionPreviewOpen(false)} /> : null}
 
       {publishReviewOpen ? <SiteAdminPublicationReviewDialog
-        review={publicationReview} loading={publicationReviewLoading} error={publicationReviewError}
-        initialScope={publicationReviewScope}
+        review={publicationReview} loading={publicationReviewLoading || Boolean(publishRequest)} error={publicationReviewError}
+        initialScope={publicationChoice.scope} note={publicationChoice.note}
         busy={releaseSaving} disabled={hasUnsavedChanges || saving || releaseSaving || releaseIsRunning || !contentPublishActionForBrowser()}
-        hasUnsaved={hasUnsavedChanges}
-        target={contentPublishActionForBrowser() === "publish-content-production" ? "the live site" : contentPublishActionForBrowser() === "publish-content-staging" ? "the test site" : "nowhere (this is a local copy)"}
+        hasUnsaved={hasUnsavedChanges && !publishRequest}
+        onShow={(path) => void showHiddenDocument(path)}
+        target={contentPublishActionForBrowser() === "publish-content-production" ? "the live site" : contentPublishActionForBrowser() === "publish-content-staging" ? "the test site" : ""}
+        nameOf={documentName}
         readScope={readScopedPublicationReview}
         onClose={() => setPublishReviewOpen(false)} onRefresh={() => void refreshPublicationReview()} onConfirm={(reviewed) => void publishSavedContent(reviewed)}
         onIssue={async (issue) => {
           setPublishReviewOpen(false);
-          const match = /^(posts|pages|components)\/(.+)\.mdx$/.exec(issue.path);
-          if (match) {
-            const opened = selected?.kind === match[1] && selected.id === match[2] || await selectContent(match[1] as EditableKind, match[2]);
-            if (!opened) return;
-            if (match[1] === "components" && issue.entryId) focusComponentIssue({ entryId: issue.entryId, field: issue.field, message: issue.message });
-            else focusDocumentField(issue.field);
-          } else if (issue.path === "home.json") changeArea("home");
-          else if (issue.path === "filesystem/announcements.json") changeArea("announcements");
-          else changeArea("settings");
+          if (!await openSavedFile(issue.path)) return;
+          if (issue.path.startsWith("components/") && issue.entryId) focusComponentIssue({ entryId: issue.entryId, field: issue.field, message: issue.message });
+          else if (issue.path.endsWith(".mdx")) focusDocumentField(issue.field);
         }}
       /> : null}
 

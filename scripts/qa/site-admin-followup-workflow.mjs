@@ -11,7 +11,7 @@ import { publicationSnapshot, publicationReview } from "../../lib/shared/publica
 import { publicationCandidate, publicationScopeOptions } from "../../lib/shared/publication-scope.ts";
 import { contentInventory } from "../../lib/shared/content-inventory.ts";
 import { publicationValidation } from "../../lib/shared/publication-validation.ts";
-import { describePublicationChange, PAGE_ACCESS_SOURCE, reviewPageAccessChange } from "../../lib/shared/publication-review-details.ts";
+import { PAGE_ACCESS_SOURCE, presentPublicationChange } from "../../lib/shared/publication-review-details.ts";
 
 const log = (message) => console.log(`[followup-workflow] ${message}`);
 async function eventually(check, label, timeout = 15_000) {
@@ -126,7 +126,7 @@ async function main() {
         const current = publicationCandidate(saved, baseline, scope), review = publicationReview(current, baseline);
         return json({ ...review, scope, availableScopes: publicationScopeOptions(saved, baseline),
           validation: publicationValidation(current.sources), inventory: contentInventory(saved.sources, modified),
-          changes: review.changes.map((change) => change.path === PAGE_ACCESS_SOURCE ? reviewPageAccessChange(change) : ({ ...change, details: describePublicationChange(change, current, baseline) })) });
+          changes: review.changes.map((change) => presentPublicationChange(change, current, baseline)) });
       }
       if (url.pathname === "/api/site-admin/routes") {
         const version = () => ({ protectedRoutesSha: `protection-${protectionVersion}` });
@@ -358,7 +358,9 @@ async function main() {
     await page.goto(`${origin}/site-admin?area=content&view=posts`);
     const task = () => page.getByRole("combobox", { name: "Content task filter", exact: true });
     log("Task lists: pending, hidden, issues, modified time and retained page hierarchy");
-    await page.getByRole("button", { name: /Pending post.*Pending publication/ }).waitFor();
+    const libraryRow = (title) => page.getByRole("listitem").filter({ has: page.getByRole("button", { name: title }) });
+    await libraryRow(/^Pending post/).getByText("Not yet published", { exact: true }).waitFor();
+    assert.equal(await libraryRow(/^Older saved post/).getByText(/published|Hidden|Live|issue/i).count(), 0, "A post that is fine has no badge");
     await task().selectOption("pending");
     await eventually(async () => assert.equal(await page.getByRole("button", { name: /Older saved post/ }).count(), 0), "Pending filter hides the Live post");
     await task().selectOption("recent");
@@ -368,7 +370,7 @@ async function main() {
     await page.reload();
     await page.getByRole("button", { name: "Unpin Pending post", exact: true }).waitFor();
     await task().selectOption("pinned");
-    await page.getByRole("button", { name: /^Pending post.*Live current|^Pending post.*Pending publication/ }).click();
+    await page.getByRole("button", { name: /^Pending post.*Not yet published/ }).click();
     await page.getByRole("button", { name: "Back to posts", exact: true }).click();
     assert.equal(await task().inputValue(), "pinned");
     await page.getByRole("button", { name: /^Pages\s+\d+ items$/ }).click();
@@ -405,18 +407,22 @@ async function main() {
     assert.equal(await page.getByRole("textbox", { name: "Title", exact: true }).inputValue(), "Repaired page");
     await page.getByRole("button", { name: /^Posts\s+\d+ items$/ }).click();
     await task().selectOption("all");
-    await page.getByRole("button", { name: /Pending post.*Pending publication/ }).click();
+    const navigation = page.getByRole("navigation", { name: "Content", exact: true });
+    await navigation.getByTitle("Posts: saved changes are not published yet", { exact: true }).waitFor();
+    assert.equal(await navigation.getByTitle(/^(News|Publications): /).count(), 0, "A list with nothing to publish has no mark");
+    await page.getByRole("button", { name: /Pending post.*Not yet published/ }).click();
     const titleInput = page.getByRole("textbox", { name: "Title", exact: true });
     assert.equal(await page.getByRole("link", { name: "View live", exact: true }).getAttribute("href"), "/blog/pending", "A pending edit does not hide the published original");
     await titleInput.fill("");
     await eventually(async () => assert.equal(matter(docs.get("posts/pending.mdx"), {}).data.title, ""), "Blank title is saved as an incomplete draft");
-    await page.getByRole("button", { name: "Review changes", exact: true }).click();
-    const reviewDialog = page.getByRole("dialog", { name: "Review publication", exact: true });
+    await page.getByRole("button", { name: "Publish…", exact: true }).click();
+    const reviewDialog = page.getByRole("dialog", { name: "Publish to the test site", exact: true });
     assert.equal(await reviewDialog.getByLabel("Changes to publish", { exact: true }).inputValue(), "document:posts/pending.mdx");
     await reviewDialog.getByRole("heading", { name: "Needs attention before publishing" }).waitFor();
-    assert.equal(await reviewDialog.getByRole("button", { name: "Publish selection", exact: true }).isDisabled(), true);
+    assert.equal(await reviewDialog.getByRole("button", { name: "Publish", exact: true }).isDisabled(), true);
     await page.screenshot({ path: "/tmp/four-items-publication-validation-desktop.png" });
-    await reviewDialog.getByRole("button", { name: /posts\/pending\.mdx · title: Add a title/ }).click();
+    await reviewDialog.getByRole("heading", { name: "Pending post", exact: true }).waitFor();
+    await reviewDialog.getByRole("button", { name: "Pending post · Add a title.", exact: true }).click();
     await eventually(async () => assert.equal(await titleInput.evaluate((el) => el === document.activeElement), true), "Publication issue returns to the exact field");
     await page.getByRole("button", { name: "Add a title.", exact: true }).click();
     await eventually(async () => assert.equal(await titleInput.evaluate((el) => el === document.activeElement), true), "Issue focuses the title field");
@@ -441,11 +447,12 @@ async function main() {
     };
     await chooseEditorMode(page, "Source");
     await writeBody("$$\\begin{align}\na &= b\n\\end{align}$$\n\nThis text became part of the formula.");
-    await page.getByRole("button", { name: "Review changes", exact: true }).click();
+    await page.getByRole("button", { name: "Publish…", exact: true }).click();
     await reviewDialog.getByLabel("Changes to publish", { exact: true }).selectOption("all");
     const warning = reviewDialog.getByRole("region", { name: "Publication warnings", exact: true }).getByRole("button");
-    await warning.filter({ hasText: "posts/pending.mdx · This formula will not display correctly: “\\begin{align} a &= b" }).waitFor();
-    await reviewDialog.getByText("1 hidden draft warning", { exact: true }).waitFor();
+    await warning.filter({ hasText: "Pending post · This formula will not display correctly: “\\begin{align} a &= b" }).waitFor();
+    // A hidden page without text can wait, so its warning does not stand beside the others.
+    await reviewDialog.getByText("1 note about other content", { exact: true }).waitFor();
     assert.equal(await reviewDialog.getByRole("heading", { name: "Needs attention before publishing" }).count(), 0);
     assert.equal(await reviewDialog.getByRole("button", { name: "Publish all changes", exact: true }).isEnabled(), true);
     await page.screenshot({ path: "/tmp/followup-formula-warning-desktop.png" });
@@ -550,6 +557,10 @@ async function main() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await item("Reusable diagram.png").getByRole("button", { name: "Delete", exact: true }).click();
     await item("Reusable diagram.png").waitFor({ state: "detached" });
+    await library.getByText("No file matches.", { exact: false }).waitFor();
+    media.push({ ...media[0], key: "elsewhere", filename: "Uploaded elsewhere.png", references: [] });
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await item("Uploaded elsewhere.png").waitFor();
     log("Calendar sync: status on Publish, and a warning on other tabs only when someone must act");
     const calendarWarning = page.locator(".ds-status-notice").filter({ hasText: "Calendar sync:" });
     for (const [hoursAgo, title] of [[59, "No update for over 24 hours"], [1, "Up to date"]]) {
@@ -573,6 +584,7 @@ async function main() {
     await page.goto(`${origin}/site-admin?area=content&view=pages&kind=pages&id=docs%2Fstart`);
     const savedParagraph = await checkWriteBlockStability(page);
     assert.ok(docs.get("pages/docs/start.mdx").includes(savedParagraph));
+    assert.equal(await page.getByRole("link", { name: "View live", exact: true }).getAttribute("href"), "/docs/start", "A page has the address that visitors use");
     await page.getByRole("button", { name: "Preview draft", exact: true }).click();
     await preview.getByRole("status").filter({ hasText: "Draft in the public page shell" }).waitFor();
     const draftBody = preview.frameLocator("iframe").locator(".notion-root > .mdx-post__body");
@@ -614,8 +626,8 @@ async function main() {
     await saveAccess().click();
     await access.getByText("Access saved. It changes on the site when you publish.").waitFor();
     await page.goto(`${origin}/site-admin?area=release`);
-    await page.getByRole("button", { name: "Publish live", exact: true }).click();
-    const accessReview = page.getByRole("dialog", { name: "Review publication", exact: true });
+    await page.getByRole("button", { name: "Publish…", exact: true }).click();
+    const accessReview = page.getByRole("dialog", { name: "Publish to the test site", exact: true });
     const accessChange = accessReview.locator("li").filter({ has: page.getByRole("heading", { name: /^Page access/ }) }).last();
     await accessChange.getByRole("link", { name: "/docs/start", exact: true }).waitFor();
     await accessChange.getByText("Advanced source comparison", { exact: true }).click();

@@ -16,47 +16,10 @@
   padding: clamp(18px, 2.2vw, 28px);
 }
 
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.header h2,
-.header p,
 .editorSection h3,
 .editorSection p,
 .empty p {
   margin: 0;
-}
-
-.header h2 {
-  margin-top: 5px;
-  color: var(--ds-text-primary);
-  font-size: 24px;
-  line-height: 1.18;
-  letter-spacing: 0;
-}
-
-.header p:not(.eyebrow) {
-  max-width: 68ch;
-  margin-top: 6px;
-  color: var(--ds-text-faint);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.eyebrow {
-  color: var(--ds-text-faint);
-  font-size: 11px;
-  font-weight: 760;
-  text-transform: uppercase;
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
 }
 
 .list {
@@ -69,18 +32,14 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
-  padding: 14px 4px;
+  padding: 10px 6px;
   border: 0;
-  border-top: 1px solid var(--ds-border-subtle);
+  border-bottom: 1px solid var(--ds-border-subtle);
   background: transparent;
   color: var(--ds-text-primary);
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.list button:first-child {
-  border-top: 0;
 }
 
 .list button[data-active="true"] strong {
@@ -112,12 +71,11 @@
 .list em {
   padding: 4px 8px;
   border: 1px solid var(--ds-border-subtle);
-  border-radius: 999px;
+  border-radius: var(--ds-radius-pill);
   color: var(--ds-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   font-style: normal;
-  font-weight: 760;
-  text-transform: uppercase;
+  font-weight: 650;
 }
 
 .list em[data-status="published"] {
@@ -147,6 +105,14 @@
   border-top: 1px solid var(--ds-border-subtle);
 }
 
+.editorSection > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
 .editorSection h3 {
   color: var(--ds-text-primary);
   font-size: 15px;
@@ -161,17 +127,8 @@
 }
 
 @media (max-width: 760px) {
-  .header,
   .fieldGrid {
     grid-template-columns: 1fr;
-  }
-
-  .header {
-    display: grid;
-  }
-
-  .actions {
-    justify-content: flex-start;
   }
 }
 .issues { margin: 0; padding: 12px 0 12px 20px; color: var(--ds-text-primary); font-size: 13px; }

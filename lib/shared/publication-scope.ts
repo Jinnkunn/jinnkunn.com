@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import matter from "gray-matter";
 import { coursePageTitle, readCourse } from "../../packages/content-core/src/course.ts";
 import { parseJsxAttrs } from "../components/parse.ts";
-import { newsTitle } from "./publication-review-details.ts";
+import { newsTitle, SITE_FILE_TITLES } from "./publication-review-details.ts";
 import { isPublicationSource, publicationSnapshot, type PublicationSnapshot } from "./publication-snapshot.ts";
 import { COLLECTION_ENTRY_ID, ENTRY_SCOPED_COLLECTIONS, prepareEntryPublication, type EntryScopedCollection } from "./publication-entry-scope.ts";
 
@@ -11,14 +11,6 @@ export const ALL_PUBLICATION_SCOPE = "all";
 const NEWS = "components/news.mdx";
 const ENTRY_LABELS = { teaching: "Teaching", works: "Works", publications: "Publications" };
 const SITE_CONFIG = "filesystem/site-config.json";
-/** What the console calls the files that have no title of their own. */
-export const SITE_FILE_TITLES: Record<string, string> = {
-  "home.json": "Home",
-  "now.json": "Now",
-  "page-tree.json": "Page order",
-  "filesystem/announcements.json": "Announcements",
-  [SITE_CONFIG]: "Site settings",
-};
 const EDITORIAL_METADATA = new Set(["title", "description", "date", "updated", "tags", "cover", "ogImage", "course"]);
 
 function collectionScope(scope: string) {
@@ -175,10 +167,8 @@ export function publicationScopeOptions(saved: PublicationSnapshot, live: Public
       } catch { /* Report collection problems in all-changes review. */ }
     } else {
       try {
-        const collection = /^components\/(\w+)\.mdx$/.exec(path)?.[1];
-        const title = SITE_FILE_TITLES[path] || (collection ? `${collection[0].toUpperCase()}${collection.slice(1)}: all changes`
-          : path.endsWith(".mdx") ? pageTitle(path, saved.sources) : "");
-        offer(`document:${path}`, title || path);
+        const title = SITE_FILE_TITLES[path] || (path.endsWith(".mdx") ? pageTitle(path, saved.sources) : "") || path;
+        offer(`document:${path}`, path.startsWith("components/") ? `${title}: all changes` : title);
       } catch { /* An invalid draft remains in group review. */ }
       const kind = ENTRY_SCOPED_COLLECTIONS.find((name) => path === `components/${name}.mdx`);
       if (kind) try {

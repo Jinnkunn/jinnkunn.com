@@ -30,7 +30,7 @@ test("site-admin browser gateway renders the unified content workspace", () => {
   assert.ok(source.includes("Settings"));
   assert.ok(source.includes("Now"));
   assert.ok(source.includes("New content"));
-  assert.ok(source.includes("Publish live"));
+  assert.ok(source.includes("Publish…"));
   assert.ok(source.includes("Checking the public site"));
   assert.ok(source.includes("verifiedReview?.baselineSha"));
   assert.ok(source.includes("<SiteAdminMessages notice={notice} warning={warning} error={error}"));
@@ -49,19 +49,14 @@ test("site-admin browser console keeps form controls inside panels", () => {
   assert.match(source, /data-area=\{area\}/);
   assert.match(
     css,
-    /\.workspaceGrid[\s\S]*grid-template-columns: minmax\(260px, 320px\) minmax\(0, 1fr\);/,
-  );
-  assert.match(
-    css,
-    /\.contentWorkspace[\s\S]*grid-template-columns: minmax\(250px, 310px\) minmax\(680px, 1fr\);/,
+    /\.workspaceGrid \{[^}]*grid-template-columns: 212px minmax\(0, 1fr\);/,
   );
   assert.match(css, /\.inspectorPanel[\s\S]*position: fixed;[\s\S]*overflow: auto;/);
   assert.match(css, /\.drawerScrim[\s\S]*position: fixed;/);
-  assert.match(css, /\.releaseSteps[\s\S]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
   assert.match(css, /container-type: inline-size;/);
   assert.match(css, /@container \(max-width: 980px\)/);
   assert.match(css, /@media \(max-width: 1180px\)/);
-  assert.match(css, /\.contentWorkspace \{\n    grid-template-columns: minmax\(230px, 290px\) minmax\(0, 1fr\);/);
+  assert.match(css, /@media \(max-width: 900px\) \{[\s\S]*?\.workspaceGrid \{\s*grid-template-columns: minmax\(0, 1fr\);/);
   assert.match(css, /\.inspectorPanel\[data-open="true"\]/);
   assert.match(css, /\.sidePanel \{[\s\S]*overflow-y: auto;/);
   assert.match(css, /\.contentIndexRow \{[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto;/);
@@ -90,7 +85,6 @@ test("site-admin browser console uses the visual-first MDX editor", () => {
   assert.ok(source.includes("frontmatterKeys"));
   assert.ok(source.includes("contentSavedAt"));
   assert.ok(source.includes("Saved on this device only"));
-  assert.ok(source.includes("Review publication"));
   assert.match(source, /onConfirm=\{\(reviewed\) => void publishSavedContent\(reviewed\)\}/);
   assert.ok(source.includes("editableTitle"));
   assert.ok(source.includes("editorDetails"));
@@ -101,7 +95,6 @@ test("site-admin browser console uses the visual-first MDX editor", () => {
   assert.ok(source.includes("renderDocumentIndex"));
   assert.ok(source.includes("Search posts, pages and entries"));
   assert.ok(source.includes("contentIndexList"));
-  assert.ok(source.includes("releaseSteps"));
   assert.ok(source.includes("/api/site-admin/publication-review"));
   assert.ok(source.includes("reviewSnapshotSha"));
   assert.ok(source.includes("contentPublishActionForBrowser"));
@@ -118,7 +111,7 @@ test("site-admin browser console uses the visual-first MDX editor", () => {
   assert.ok(source.includes("Mac mini offline"));
   assert.ok(source.includes("SiteAdminPublicationStatus"));
   assert.ok(publicationStatus.includes("Your saved changes are safe."));
-  assert.ok(publicationStatus.includes("Review and retry"));
+  assert.ok(publicationStatus.includes("Try again…"));
   assert.ok(source.includes("saveSelectedContentRef"));
   assert.ok(source.includes("quiet: true"));
   assert.ok(source.includes("newerLocalEdits"));
@@ -176,7 +169,7 @@ test("site-admin browser console keeps advanced workflows progressive and keyboa
   assert.ok(collection.includes('event.key === "Escape"'));
   assert.ok(media.includes('view === "grid"'));
   assert.ok(media.includes("uploadProgress"));
-  assert.ok(settings.includes("saveAllNavRows"));
+  assert.ok(settings.includes("onSave={saveDrafts}"));
   assert.ok(settings.includes("Site and SEO"));
   assert.match(css, /\.adminChrome \{[\s\S]*position: sticky;/);
   assert.match(css, /\.collectionEntryDrawer \{[\s\S]*position: fixed;/);

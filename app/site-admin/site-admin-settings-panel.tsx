@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { MutableRefObject } from "react";
 import type { SiteAdminNavigationActions } from "./use-site-admin-navigation-guard";
 
-import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { StatusNotice } from "@/components/ui/status-notice";
@@ -15,6 +14,12 @@ import formStyles from "@/components/site-admin/config/settings-form.module.css"
 import { SiteAdminDraftStatus } from "./site-admin-draft-status";
 import { SiteAdminMediaLibrary, type SiteAdminAsset } from "./site-admin-media-library";
 import styles from "./site-admin-dashboard.module.css";
+
+const SECTIONS = {
+  site: { label: "Site and SEO", hint: "Identity, sharing, and advanced policy" },
+  appearance: { label: "Appearance", hint: "Monochrome scope and schedule" },
+  navigation: { label: "Navigation", hint: "" },
+} as const;
 
 export function SiteAdminSettingsPanel({
   pending,
@@ -45,14 +50,12 @@ export function SiteAdminSettingsPanel({
     settingsSavedAt,
     navDraft,
     setDraftSettings,
-    saveSettings,
     updateNavDraftField,
-    saveAllNavRows,
     addNavRow,
     saveDrafts,
     discardDrafts,
   } = useSiteAdminConfigData({ onSaved });
-  const [section, setSection] = useState<"site" | "appearance" | "navigation">("site");
+  const [section, setSection] = useState<keyof typeof SECTIONS>("site");
   const [cvPickerOpen, setCvPickerOpen] = useState(false);
   // Settings keep only the file's address, so its name is known just after a choice.
   const [pickedCv, setPickedCv] = useState<SiteAdminAsset | null>(null);
@@ -91,58 +94,27 @@ export function SiteAdminSettingsPanel({
       {err ? <StatusNotice tone="danger">{err}</StatusNotice> : null}
       <div className={styles.settingsLayout}>
         <nav className={styles.settingsSubnav} aria-label="Settings sections">
-          <button
-            type="button"
-            data-active={section === "site"}
-            onClick={() => setSection("site")}
-          >
-            <strong>Site and SEO</strong>
-            <small>Identity, sharing, and advanced policy</small>
-          </button>
-          <button
-            type="button"
-            data-active={section === "appearance"}
-            onClick={() => setSection("appearance")}
-          >
-            <strong>Appearance</strong>
-            <small>Monochrome scope and schedule</small>
-          </button>
-          <button
-            type="button"
-            data-active={section === "navigation"}
-            onClick={() => setSection("navigation")}
-          >
-            <strong>Navigation</strong>
-            <small>{nav.length} links · {pendingNavCount || "no"} unsaved</small>
-          </button>
+          {(Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>).map((id) => (
+            <button key={id} type="button" data-active={section === id} aria-current={section === id || undefined} onClick={() => setSection(id)}>
+              <strong>{SECTIONS[id].label}</strong>
+              <small>{SECTIONS[id].hint || `${nav.length} links${pendingNavCount ? ` · ${pendingNavCount} unsaved` : ""}`}</small>
+            </button>
+          ))}
         </nav>
 
         <div className={styles.settingsContent}>
-          <SiteAdminDraftStatus dirty={dirty} saving={busy} pending={pending} live={live} savedAt={settingsSavedAt}
-            failed={dirty && Boolean(err)} onRetry={() => void saveDrafts()} onReview={onReview} />
+          <SiteAdminDraftStatus title={SECTIONS[section].label} dirty={dirty} saving={busy} pending={pending} live={live} savedAt={settingsSavedAt}
+            failed={dirty && Boolean(err)} onSave={saveDrafts} onReview={onReview} />
           {section === "site" || section === "appearance" ? (
             <section className={styles.settingsSection}>
-              <div className={styles.settingsHeader}>
-                <div>
-                  <p className={styles.cardLabel}>
-                    {section === "appearance" ? "Appearance" : "Site settings"}
-                  </p>
-                  <h2 className={styles.panelTitle}>
-                    {section === "appearance" ? "Public presentation" : "Identity and discovery"}
-                  </h2>
-                </div>
-              </div>
               {draftSettings ? (
                 <div className={formStyles.host}>
                   <SiteAdminSettingsForm
                     draftSettings={draftSettings}
-                    busy={busy}
-                    dirty={settingsDirty}
                     view={section}
                     cvFilename={pickedCv?.url === draftSettings.cvUrl ? pickedCv.filename : ""}
                     setDraftSettings={setDraftSettings}
                     onChooseCv={() => setCvPickerOpen(true)}
-                    onSaveSettings={() => void saveSettings()}
                   />
                 </div>
               ) : (
@@ -151,36 +123,6 @@ export function SiteAdminSettingsPanel({
             </section>
           ) : (
             <section className={styles.settingsSection}>
-              <div className={styles.settingsHeader}>
-                <div>
-                  <p className={styles.cardLabel}>Navigation</p>
-                  <h2 className={styles.panelTitle}>Public links</h2>
-                  <p className={styles.cardText}>
-                    Edit labels, routes, visibility, and display order.
-                  </p>
-                </div>
-                <div className={styles.panelActions}>
-                  <Button
-                    onClick={() => void addNavRow("top")}
-                    variant="subtle"
-                    size="sm"
-                    disabled={busy}
-                  >
-                    Add primary
-                  </Button>
-                  <Button
-                    onClick={() => void addNavRow("more")}
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                  >
-                    Add more
-                  </Button>
-                  <SaveButton onClick={() => void saveAllNavRows()} pending={pendingNavCount > 0} disabled={busy}>
-                    Save all
-                  </SaveButton>
-                </div>
-              </div>
               {(["top", "more"] as const).map((group) => {
                 const rows = [...navByGroup[group]].sort(
                   (left, right) => Number(navValue(left, "order")) - Number(navValue(right, "order")),
@@ -189,7 +131,9 @@ export function SiteAdminSettingsPanel({
                   <div className={styles.settingsNavGroup} key={group}>
                     <div className={styles.settingsNavGroupHeader}>
                       <strong>{group === "top" ? "Primary" : "More"}</strong>
-                      <small>{rows.length} links</small>
+                      <small>{rows.length} {rows.length === 1 ? "link" : "links"}</small>
+                      <Button onClick={() => void addNavRow(group)} variant="subtle" size="sm" disabled={busy}
+                        aria-label={`Add a link to ${group === "top" ? "Primary" : "More"}`}>Add link</Button>
                     </div>
                     <div className={styles.settingsNavList}>
                       {rows.map((row, index) => (

@@ -1,21 +1,45 @@
+import type { ReactNode } from "react";
+import { SaveButton } from "@/components/site-admin/save-button";
 import { Button } from "@/components/ui/button";
+import { SiteAdminPublishButton } from "./site-admin-publication-status";
 import styles from "./site-admin-dashboard.module.css";
 
-export function SiteAdminDraftStatus({ dirty, saving, pending, live, failed, needsReview, storageFailed, localSavedAt, savedAt, recovery, onRetry, onRestore, onDismiss, onReview }: {
+/** The line above an editor that keeps a draft of its own. It reads like the line above a post:
+ * what is open, how it stands, and what can be done with it. */
+export function SiteAdminDraftStatus({ title, state, tools, dirty, saving, pending, live, failed, needsReview, storageFailed, localSavedAt, savedAt, recovery, onSave, saveDisabled = false, onRestore, onDismiss, onReview }: {
+  title: string;
+  /** Shown instead of how the draft stands. */
+  state?: string;
+  tools?: ReactNode;
   dirty: boolean; saving: boolean; pending: boolean; live?: boolean; failed?: boolean; needsReview?: boolean; storageFailed?: boolean;
   localSavedAt?: string; savedAt?: string; recovery?: { savedAt: string } | null;
-  onRetry: () => void; onRestore?: () => void; onDismiss?: () => void;
-  onReview?: () => void;
+  /** Tells whether the draft was saved. */
+  onSave: () => Promise<boolean>; saveDisabled?: boolean;
+  onRestore?: () => void; onDismiss?: () => void;
+  onReview: () => void;
 }) {
-  const state = saving ? "Saving draft…" : needsReview ? "Review recovered edits before saving" : failed ? "Draft save failed" : dirty ? localSavedAt ? "Saved on this device only" : "Unsaved edits" : pending ? "Draft saved · not yet published" : live ? "Saved · matches the published site" : "Draft saved";
-  return <div className={styles.draftStatus} aria-label="Draft status">
-    {/* This line keeps its height, so the fields below stay where they are when a save begins or ends. */}
-    <div className={styles.draftStatusLine}>
-      <p role="status" aria-live="polite"><strong>{state}</strong>{savedAt && !dirty ? <small>Saved {new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small> : null}</p>
-      {failed ? <Button onClick={onRetry} disabled={saving} variant="subtle" size="sm">Retry save</Button>
-        : pending && !dirty && !saving && onReview ? <Button onClick={onReview} variant="subtle" size="sm">Review publication</Button> : null}
+  const label = state ?? (saving ? "Saving draft…" : needsReview ? "Review recovered edits before saving" : failed ? "Draft save failed" : dirty ? localSavedAt ? "Saved on this device only" : "Unsaved edits" : pending ? "Draft saved · not yet published" : live ? "Saved · matches the published site" : "Draft saved");
+  const tone = state ? "blocked" : saving ? "saving" : needsReview || failed || dirty || pending ? "smart-release" : live ? "noop" : "blocked";
+  async function publish() {
+    if (dirty && !await onSave()) return;
+    onReview();
+  }
+  return <div className={styles.editorChrome} role="group" aria-label="Draft status">
+    <div className={styles.editorToolbar}>
+      <h2 className={styles.panelTitle}>{title}</h2>
+      <div className={styles.editorStatus}>
+        <span className={styles.statusPill} data-state={tone} role="status" aria-live="polite">{label}</span>
+        {savedAt && !dirty ? <span className={styles.editorHint} data-save-time>Saved {new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span> : null}
+      </div>
+      {tools ? <div className={styles.editorTools}>{tools}</div> : null}
+      <div className={styles.editorSaving}>
+        <SaveButton onClick={() => void onSave()} pending={dirty} disabled={saving || saveDisabled} aria-busy={saving}>
+          {failed ? "Retry save" : "Save draft"}
+        </SaveButton>
+        <SiteAdminPublishButton waiting={pending} unsaved={dirty && !needsReview} disabled={saving || saveDisabled} onPublish={() => void publish()} />
+      </div>
     </div>
-    {storageFailed ? <p role="alert">Local recovery is unavailable in this browser. Keep this page open until the draft is saved.</p> : null}
+    {storageFailed ? <p className={styles.editorHint} role="alert">Local recovery is unavailable in this browser. Keep this page open until the draft is saved.</p> : null}
     {recovery ? <div className={styles.linkRow}>
       <span>Local edits from {new Date(recovery.savedAt).toLocaleString()} are available.</span>
       <Button onClick={onRestore} disabled={saving} variant="subtle" size="sm">Restore local edits</Button>

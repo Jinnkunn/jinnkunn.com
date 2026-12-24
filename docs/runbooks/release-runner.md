@@ -79,8 +79,8 @@ clone the repo, `npm ci`, recreate `.env` from
 
 ## Run
 
-The routine way to start a job is the web Site Admin: **Review publication** in
-the editor, or **Publish live** on the **Publish** tab. Confirming the review
+The routine way to start a job is the web Site Admin: **Publish…** in an editor
+or on the **Publish** tab. Confirming the window it opens
 queues a content publication for the environment you are in, Site Admin wakes the
 Mac mini runner, and the progress comes back through the Site Admin API. Code
 releases are run from the CLI instead; see
@@ -93,8 +93,8 @@ call only delays the job. The reply to the call is noted in the job's log.
 **Publish → Publishing history** reads the runner and the latest jobs of all
 clients from `/api/site-admin/release-jobs`. If **Mac mini that publishes** says
 **Offline** or **Not seen yet**, check the LaunchAgent. A queued job is kept
-until the runner is back. After a failure, **Review and retry** starts from a
-new review instead of repeating the old job.
+until the runner is back. After a failure, **Try again…** starts from a new
+review instead of repeating the old job.
 
 The iOS app and the desktop app use the same queue. The desktop app's **Release
 Center** is no longer the routine path, but it still has the controls the web

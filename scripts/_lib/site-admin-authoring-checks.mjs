@@ -27,6 +27,35 @@ export async function checkParagraphSpacing(root) {
   assert.equal(gap, 12, "Document paragraphs should have one 12px gap including editor padding");
 }
 
+/** How the draft stands, and the way to publish it, can be seen from the end of a long text too. */
+export async function checkPublishStaysInView(page) {
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width, height: 420 });
+  const atTheEnd = await page.getByRole("button", { name: "Publish…", exact: true }).evaluate(async (button) => {
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const { x, y, width: w, height: h } = button.getBoundingClientRect();
+    return { scrolled: scrollY > 200, onTop: button.contains(document.elementFromPoint(x + w / 2, y + h / 2)) };
+  });
+  assert.deepEqual(atTheEnd, { scrolled: true, onTop: true });
+  await page.setViewportSize({ width, height });
+}
+
+/** On a phone, the words that tell how the draft stands are not cut off at the side. */
+export async function checkDraftStateFits(page, line) {
+  const { width, height } = page.viewportSize(), state = line.getByRole("status");
+  // The words move to a line of their own on the narrowest one, so each width can go wrong alone.
+  for (const phone of [360, 390, 430]) {
+    await page.setViewportSize({ width: phone, height });
+    const hidden = await state.evaluate(pill => {
+      const words = pill.getBoundingClientRect(), room = pill.parentElement.getBoundingClientRect();
+      return Math.max(0, Math.ceil(words.right - room.right), Math.ceil(room.left - words.left));
+    });
+    assert.equal(hidden, 0, `"${await state.innerText()}" is cut off by ${hidden}px in a window ${phone}px wide`);
+  }
+  await page.setViewportSize({ width, height });
+}
+
 export async function checkWriteBlockStability(page, { holdLiveReview } = {}) {
   const editor = page.locator('[data-document-field="body"] .ProseMirror[contenteditable="true"]');
   const status = page.locator('#site-admin-editor-panel [role="status"]').filter({ hasText: /matches the published site/ });
@@ -75,7 +104,8 @@ export async function checkWriteBlockStability(page, { holdLiveReview } = {}) {
   } finally {
     resumeLiveReview?.();
   }
-  await page.getByRole("button", { name: "Review changes", exact: true }).waitFor();
+  await page.locator('#site-admin-editor-panel [role="status"]').filter({ hasText: "Draft saved · not yet published" }).first().waitFor();
+  assert.equal(await page.getByRole("button", { name: "Publish…", exact: true }).isEnabled(), true);
   await page.getByRole("link", { name: "View live", exact: true }).waitFor();
   await assertStable("Autosave with a publication action");
   const expected = original.slice(0, 2) + "\u5b57" + original.slice(3);
@@ -124,6 +154,21 @@ export async function checkDocumentAuthoring({ page, writes, docs, eventually })
   await eventually(() => assert.match(docs.get("posts/" + slug + ".mdx") || "", /第一段[\s\S]*第二段。/), "Create persists exactly the recovered text");
   assert.equal(writes.length, 1);
   assert.equal(await page.getByRole("link", { name: "View live", exact: true }).count(), 0, "A new, unpublished document has no live URL");
+  await page.getByText("编辑体验 created as a draft. Make it visible and publish to show it on the site.", { exact: true }).waitFor();
+  const editor = page.locator('#site-admin-editor-panel .ProseMirror');
+  await eventually(async () => assert.ok(await editor.evaluate(node => node.contains(document.activeElement))), "Writing goes on in the editor");
+  await page.keyboard.insertText("继续");
+  await page.getByRole("button", { name: "Publish…", exact: true }).click();
+  const publishing = page.getByRole("dialog", { name: "Publish to the test site", exact: true });
+  await publishing.getByRole("definition").filter({ hasText: "第二段。继续" }).waitFor();
+  assert.match(docs.get("posts/" + slug + ".mdx"), /第二段。继续/, "The caret was behind the last word, and publishing saves it first");
+  assert.equal(await publishing.getByText("Not set", { exact: true }).count(), 0, "A new document has nothing to be compared with");
+  await publishing.getByRole("button", { name: "Make it visible", exact: true }).click();
+  await publishing.getByRole("definition").filter({ hasText: /^Visible$/ }).waitFor();
+  assert.equal(matter(docs.get("posts/" + slug + ".mdx"), {}).data.draft, false);
+  assert.equal(await publishing.getByRole("button", { name: "Make it visible", exact: true }).count(), 0);
+  await publishing.getByRole("button", { name: "Cancel", exact: true }).click();
+  assert.match(await editor.innerText(), /第二段。继续/);
   await page.getByRole("button", { name: "Back to posts", exact: true }).click();
   await page.getByRole("button", { name: "New post", exact: true }).waitFor();
   await library("Pages");
@@ -140,9 +185,22 @@ export async function checkDocumentAuthoring({ page, writes, docs, eventually })
   await preview.frameLocator("iframe").getByText("Revised biography!", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await eventually(async () => assert.ok(await editable.evaluate(el => document.activeElement === el && getSelection().isCollapsed && getSelection().anchorOffset === el.textContent.length)), "Preview returns to the original Bio caret");
-  await page.getByText("Edit link", { exact: true }).click();
-  await page.getByRole("textbox", { name: "URL: Paper" }).fill("/papers");
+  const editLink = page.getByRole("button", { name: "Edit link", exact: true });
+  await editLink.click();
+  const address = page.getByRole("textbox", { name: "URL: Paper" });
+  assert.equal(await address.evaluate(node => node === document.activeElement), true, "The address can be typed at once");
+  await address.fill("/papers");
+  await address.press("Enter");
+  await address.waitFor({ state: "detached" });
+  assert.equal(await editLink.evaluate(node => node === document.activeElement), true);
   await eventually(() => assert.equal(docs.get("pages/bio.mdx"), original.replace("Original introduction", "Revised biography&#33;").replace('href="/paper"', 'href="/papers"')), "Bio saves only the text and link ranges, preserving unknown JSX");
+  await checkPublishStaysInView(page);
+  await page.getByRole("button", { name: "Publish…", exact: true }).click();
+  // A long page shows only what changed, and a link shows where it leads.
+  await publishing.getByText("only what changed").waitFor();
+  assert.deepEqual(await publishing.getByRole("definition").first().locator("p").allInnerTexts(),
+    ["Original introduction\nPaper (/paper)", "Revised biography!\nPaper (/papers)"]);
+  await publishing.getByRole("button", { name: "Cancel", exact: true }).click();
   await chooseEditorMode(page, "Source");
   assert.match(await page.locator(".cm-content").innerText(), /<BioExperienceBlock/);
   await checkDarkSourceContrast(page);

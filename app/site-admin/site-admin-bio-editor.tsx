@@ -14,10 +14,11 @@ function TextRun({ value, label, disabled, change, run }: { value: string; label
     onInput={event => change(event.currentTarget.textContent || "")} />;
 }
 
-function LinkTarget({ value, label, disabled, apply }: { value: string; label: string; disabled: boolean; apply: (next: string) => void }) {
+function LinkTarget({ value, label, disabled, startHere, apply, onDone }: { value: string; label: string; disabled: boolean; startHere: boolean; apply: (next: string) => void; onDone: () => void }) {
   const [draft, setDraft] = useState(value);
   return <label className={styles.bioLinkTarget}>{label}
-    <input aria-label={`URL: ${label}`} className={styles.textField} value={draft} disabled={disabled}
+    <input aria-label={`URL: ${label}`} className={styles.textField} value={draft} disabled={disabled} autoFocus={startHere}
+      onKeyDown={event => { if ((event.key === "Enter" || event.key === "Escape") && !event.nativeEvent.isComposing) { event.preventDefault(); onDone(); } }}
       aria-invalid={draft !== value && !isBioLink(draft)} onChange={event => {
         const next = event.target.value; setDraft(next); if (isBioLink(next)) apply(next);
       }} onBlur={() => { if (!isBioLink(draft)) setDraft(value); }} />
@@ -33,6 +34,8 @@ export function SiteAdminBioEditor({ value, onChange, disabled, onEditComponent 
   value: string; onChange: (value: string) => void; disabled: boolean; onEditComponent?: (name: string) => void;
 }) {
   const [model, setModel] = useState(() => session(value));
+  const [openLinks, setOpenLinks] = useState<number | null>(null);
+  const toggles = useRef<(HTMLButtonElement | null)[]>([]);
   if (value !== model.displayed) { setModel(session(value)); }
   const apply = (range: Edit["range"], next: string, url = false) => {
     const edits = new Map(model.edits);
@@ -46,11 +49,12 @@ export function SiteAdminBioEditor({ value, onChange, disabled, onEditComponent 
       return <div key={index} className={styles.bioField} data-kind={field.kind}>
         <div>{field.runs.map((run, n) => <TextRun key={run.start} run={run} disabled={disabled}
           value={model.edits.get(run.start)?.value ?? run.value} label={`Bio ${field.kind} ${index + 1}${field.runs.length > 1 ? `, part ${n + 1}` : ""}`}
-          change={next => apply(run, next)} />)}</div>
-        {links.length ? <details><summary>{links.length === 1 ? "Edit link" : "Edit links"}</summary>
-          {links.map(r => <LinkTarget key={r.link!.start} label={model.edits.get(r.start)?.value || r.value}
-            value={model.edits.get(r.link!.start)?.value ?? r.link!.value} disabled={disabled} apply={next => apply(r.link!, next, true)} />)}
-        </details> : null}
+          change={next => apply(run, next)} />)}
+          {links.length ? <button type="button" className={styles.bioLinkToggle} aria-expanded={openLinks === index} ref={node => { toggles.current[index] = node; }}
+            onClick={() => setOpenLinks(openLinks === index ? null : index)}>{links.length === 1 ? "Edit link" : "Edit links"}</button> : null}</div>
+        {openLinks === index ? links.map((r, n) => <LinkTarget key={r.link!.start} label={model.edits.get(r.start)?.value || r.value} startHere={n === 0}
+          value={model.edits.get(r.link!.start)?.value ?? r.link!.value} disabled={disabled} apply={next => apply(r.link!, next, true)}
+          onDone={() => { setOpenLinks(null); toggles.current[index]?.focus(); }} />) : null}
       </div>;
     })}
     {onEditComponent && model.source.includes("<BioExperienceBlock") ? <div className={styles.linkRow}>

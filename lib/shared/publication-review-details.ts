@@ -5,9 +5,12 @@ import {
   COURSE_ROW_NAMES, courseDateText, courseRowText, readCourse, type Course, type CourseLink, type CourseRow,
 } from "../../packages/content-core/src/course.ts";
 import { firstWords, markdownText } from "./markdown-text.ts";
+import { todayInHalifax } from "./presentation-time.ts";
+import { PAGE_ACCESS_SOURCE } from "./protected-route.ts";
 import type { PublicationReview, PublicationSnapshot } from "./publication-snapshot.ts";
+import { textChange, type TextChange } from "./text-change.ts";
 
-export type PublicationFieldChange = { label: string; before: string; after: string };
+export type PublicationFieldChange = TextChange & { label: string };
 export type PublicationEntryChange = { kind: "added" | "changed" | "deleted"; title: string; fields: PublicationFieldChange[] };
 export type PublicationChangeDetails = {
   summary: string;
@@ -17,7 +20,18 @@ export type PublicationChangeDetails = {
   siteWide: boolean;
 };
 
-export { PAGE_ACCESS_SOURCE } from "./protected-route.ts";
+export { PAGE_ACCESS_SOURCE };
+
+const SITE_CONFIG = "filesystem/site-config.json";
+/** What the console calls the files that have no title of their own. */
+export const SITE_FILE_TITLES: Record<string, string> = {
+  "home.json": "Home",
+  "now.json": "Now",
+  "page-tree.json": "Page order",
+  "filesystem/announcements.json": "Announcements",
+  [SITE_CONFIG]: "Site settings",
+  ...Object.fromEntries(SITE_COMPONENT_DEFINITIONS.map((item) => [item.contentRelPath, item.label])),
+};
 
 type AccessRule = {
   id: string;
@@ -43,7 +57,7 @@ function readAccessRules(source: string): AccessRule[] {
   }
 }
 
-export function reviewPageAccessChange(change: PublicationReview["changes"][number]): PublicationReview["changes"][number] {
+function reviewPageAccessChange(change: PublicationReview["changes"][number]): PublicationReview["changes"][number] {
   const before = readAccessRules(change.before);
   const after = readAccessRules(change.after);
   const oldRules = new Map(before.map((row) => [row.id, row]));
@@ -77,33 +91,78 @@ export function reviewPageAccessChange(change: PublicationReview["changes"][numb
 
 const FIELD_LABELS: Record<string, string> = {
   title: "Title", bodyMdx: "Content", body: "Content", date: "Date", dateIso: "Date",
-  description: "Description", draft: "Hidden", tags: "Tags", cover: "Cover image", ogImage: "Share image", cvUrl: "CV file",
+  description: "Description", tags: "Tags", cover: "Cover image", ogImage: "Share image", cvUrl: "CV file",
   period: "Period", category: "Group", role: "Role", affiliation: "Organization", affiliationUrl: "Organization link",
   location: "Location", term: "Term", courseCode: "Course code", courseName: "Course name", courseUrl: "Course link",
   instructor: "Instructor", year: "Year", authors: "Authors", venue: "Venue", url: "Link", doiUrl: "DOI", arxivUrl: "arXiv",
   abstract: "Abstract", slidesUrl: "Slides", posterUrl: "Poster", videoUrl: "Video", externalUrls: "Other links",
   text: "Status", context: "Context", updatedAt: "Updated", at: "Date", links: "Links", compactMdx: "Collapsed content", layout: "Layout",
   scope: "Display scope", routes: "Pages", status: "Status", startsAt: "Starts", endsAt: "Ends", collapsible: "Collapsible",
-  initialState: "Initial display", current: "Current status", history: "History", order: "Page order",
+  initialState: "Initial display", columnBreakAt: "Column break", current: "Current status", history: "History", slugs: "Page order",
   school: "School", courseDetails: "Course details", courseLinks: "Course links", weekNames: "Week names",
   kind: "Kind", topic: "Topic", time: "Time",
+  siteName: "Site name", lang: "Language", "seo.title": "SEO title", "seo.description": "SEO description", "seo.favicon": "Favicon",
+  "seo.ogImage": "Default share image", "seo.pageOverrides": "SEO page overrides", "integrations.googleAnalyticsId": "Google Analytics ID",
+  "appearance.monochrome.enabled": "Monochrome appearance", "appearance.monochrome.scope": "Monochrome scope",
+  "appearance.monochrome.desaturateMedia": "Monochrome media", "appearance.monochrome.startsAt": "Monochrome starts",
+  "appearance.monochrome.endsAt": "Monochrome ends", "nav.top": "Primary links", "nav.more": "More links",
+  "security.contentGithubUsers": "Content GitHub users", "content.sitemapExcludes": "Sitemap excludes",
+  "content.sitemapAutoExclude.enabled": "Sitemap automation", "content.sitemapAutoExclude.excludeSections": "Sitemap sections",
+  "content.sitemapAutoExclude.maxDepthBySection": "Sitemap max depth",
 };
+/** Stored words, as the editors call them. */
+const VALUE_LABELS: Record<string, Record<string, string>> = {
+  category: { recent: "Recent", passed: "Past" },
+  status: { draft: "Hidden", published: "Visible", archived: "Archived" },
+  scope: { "all-public": "All public pages", home: "Home only", paths: "Selected paths" },
+  layout: { prose: "Single flexible flow", columns: "Two columns" },
+  initialState: { "route-aware": "Expanded on home, compact elsewhere", expanded: "Always expanded", compact: "Always compact" },
+  lang: { en: "English", zh: "Chinese", "en-CA": "English (Canada)" },
+};
+/** "ogImageAlt" and "content.homePageId" are read as "Og image alt" and "Content home page id". */
+function fieldLabel(key: string) {
+  const words = key.replace(/[._-]+/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return FIELD_LABELS[key] ?? `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+/** Names the field of a problem, unless its message does, or it is the text itself. */
+export function problemText({ field, message }: { field: string; message: string }) {
+  const label = FIELD_LABELS[field];
+  return !label || label === "Content" || message.toLowerCase().includes(label.toLowerCase()) ? message : `${label}: ${message}`;
+}
 const IGNORED_FIELDS = new Set(["entryId", "id", "slug", "schemaVersion", "version", "updatedAt"]);
-function readable(value: unknown): string {
+type Row = Record<string, unknown>;
+const isRow = (value: unknown): value is Row => Boolean(value) && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
+/** YAML reads a date without quotes as midnight in Greenwich. */
+const dateText = (value: Date) => value.toJSON()?.replace(/T00:00:00\.000Z$/, "") ?? "";
+/** The words of a value, one line for each part of it. */
+function valueText(value: unknown, key = ""): string {
   if (value === null || value === undefined || value === "") return "";
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (Array.isArray(value)) return value.map(readable).join(", ");
-  if (typeof value === "object") return Object.entries(value).map(([key, item]) => `${FIELD_LABELS[key] || key}: ${readable(item)}`).join("\n");
-  return String(value).replace(/<[^>]+>/g, "").replace(/!\[([^\]]*)\]\(([^)]+)\)/g, "Image: $1 ($2)")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1 ($2)").replace(/^#{1,6}\s+/gm, "").trim();
+  if (value instanceof Date) return dateText(value);
+  if (Array.isArray(value)) return value.map((item) => valueText(item, key)).join(value.some(isRow) ? "\n" : ", ");
+  if (!isRow(value)) return VALUE_LABELS[key.split(".").at(-1)!]?.[String(value)] ?? String(value);
+  const address = value.href || value.url;
+  if (value.label && address) return `${value.label} (${address})${value.enabled === false ? " · hidden" : ""}`;
+  return Object.entries(value).map(([name, item]) => [fieldLabel(name), valueText(item, name)]).filter(([, text]) => text)
+    .map(([label, text]) => `${label}: ${text}`).join("\n");
 }
-function fieldChanges(before: Record<string, unknown>, after: Record<string, unknown>): PublicationFieldChange[] {
-  const comparable = (value: unknown) => value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0) ? "" : JSON.stringify(value);
+/** The same for the same content, whatever the order of its keys and the quotes around it. */
+function fingerprint(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (value instanceof Date) return JSON.stringify(dateText(value));
+  if (Array.isArray(value)) return value.length ? `[${value.map(fingerprint).join()}]` : "";
+  if (!isRow(value)) return JSON.stringify(String(value));
+  const parts = Object.keys(value).sort().map((key) => [key, fingerprint(value[key])]).filter(([, text]) => text);
+  return parts.length ? `{${parts.map((part) => part.join(":")).join()}}` : "";
+}
+function fieldChanges(before: Row, after: Row): PublicationFieldChange[] {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((key) => !IGNORED_FIELDS.has(key) && comparable(before[key] ?? "") !== comparable(after[key] ?? ""))
-    .map((key) => ({ label: FIELD_LABELS[key] || key.replace(/([A-Z])/g, " $1"), before: readable(before[key]), after: readable(after[key]) }));
+    .filter((key) => !IGNORED_FIELDS.has(key) && fingerprint(before[key]) !== fingerprint(after[key]))
+    .flatMap((key) => {
+      const change = textChange(valueText(before[key], key), valueText(after[key], key));
+      return change ? [{ label: fieldLabel(key), ...change }] : [];
+    });
 }
-type Row = Record<string, unknown>;
 /** News has no titles, and a day can have several entries: the first words tell them apart. */
 export function newsTitle(date: unknown, body: unknown) {
   return [date, firstWords(markdownText(String(body || ""))) || "Untitled update"].filter(Boolean).join(" · ");
@@ -133,8 +192,9 @@ function entryChanges(before: Row[], after: Row[], describe = describeRow) {
     const key = identity(after[next]);
     const candidates = key ? [...remaining] : [];
     const same = candidates.filter((old) => identity(before[old]) === key);
-    const matches = same.length ? same : candidates.filter((old) =>
-      (!before[old].entryId || !after[next].entryId) && naturalIdentity(before[old]) === naturalIdentity(after[next]));
+    const natural = naturalIdentity(after[next]);
+    const matches = same.length || !natural ? same : candidates.filter((old) =>
+      (!before[old].entryId || !after[next].entryId) && naturalIdentity(before[old]) === natural);
     const unique = unmatched.filter((index) => identity(after[index]) === key).length === 1;
     const old = matches.length === 1 && unique ? matches[0] : undefined;
     if (old !== undefined) { remaining.delete(old); pairs.push({ old, next }); }
@@ -165,11 +225,24 @@ function describeCourseRow(row: Row) {
     fields: { date: day, kind: COURSE_ROW_NAMES[kind], topic, time, links: linkList(links) },
   };
 }
+/** One field for every setting, so that a change does not bring its neighbours along. */
+function settingFields(value: Row, prefix = ""): Row {
+  return Object.assign({}, ...Object.entries(value).map(([name, item]) => {
+    const key = `${prefix}${name}`;
+    return isRow(item) && !FIELD_LABELS[key] ? settingFields(item, `${key}.`) : { [key]: item };
+  }));
+}
 function documentFields(path: string, source: string): Row {
   if (!source) return {};
-  if (path.endsWith(".json")) return JSON.parse(source) as Row;
-  const parsed = matter(source);
-  return { ...parsed.data, body: parsed.content };
+  if (path === "page-tree.json") return { slugs: ((JSON.parse(source).slugs ?? []) as string[]).map((slug) => `/${slug}`).join("\n") };
+  if (path.endsWith(".json")) return path === SITE_CONFIG ? settingFields(JSON.parse(source)) : JSON.parse(source) as Row;
+  const { data: { draft, ...data }, content } = matter(source);
+  return { ...data, visibility: draft === true ? "Hidden" : "Visible", body: content };
+}
+/** Statuses are saved with a time, but written for a day. */
+function savedDay(value: unknown) {
+  const time = typeof value === "string" && value.includes("T") ? Date.parse(value) : NaN;
+  return Number.isNaN(time) ? value : todayInHalifax(time);
 }
 function routeFor(path: string) {
   if (path === "home.json") return "/";
@@ -188,12 +261,14 @@ export function describePublicationChange(change: PublicationReview["changes"][n
       const previous = (before.current || {}) as Row;
       const next = (after.current || {}) as Row;
       details.fields = fieldChanges(
-        { text: previous.text, context: previous.context, location: previous.location, date: previous.updatedAt, links: before.links },
-        { text: next.text, context: next.context, location: next.location, date: next.updatedAt, links: after.links },
+        { text: previous.text, context: previous.context, location: previous.location, date: savedDay(previous.updatedAt), links: before.links },
+        { text: next.text, context: next.context, location: next.location, date: savedDay(next.updatedAt), links: after.links },
       );
-      const history = (document: Row, current: Row) => ((document.updates || []) as Row[]).filter((item) => item.text !== current.text || item.at !== current.updatedAt);
+      const history = (document: Row, current: Row) => ((document.updates || []) as Row[])
+        .filter((item) => item.text !== current.text || item.at !== current.updatedAt).map((item) => ({ ...item, at: savedDay(item.at) }));
       details.entries = entryChanges(history(before, previous), history(after, next)).entries;
-      details.summary = [...details.fields.map((field) => field.label), details.entries.length ? `${details.entries.length} history changes` : ""].filter(Boolean).join(", ") || "Status updated";
+      const rows = details.entries.length;
+      details.summary = [...details.fields.map((field) => field.label), rows ? `${rows} history ${rows === 1 ? "change" : "changes"}` : ""].filter(Boolean).join(", ") || "Status updated";
     } else if (definition || change.path === "filesystem/announcements.json") {
       const oldRows = definition ? parseComponentEntries(definition.name, change.before).entries : (before.items || []);
       const nextRows = definition ? parseComponentEntries(definition.name, change.after).entries : (after.items || []);
@@ -206,6 +281,8 @@ export function describePublicationChange(change: PublicationReview["changes"][n
       details.summary = [...counts, rows.reordered ? "Order changed" : ""].filter(Boolean).join(" · ") || "Layout or grouping changed";
       if (definition) details.routes.push(definition.primaryRoute);
     } else {
+      // What goes away cannot be seen any more, however it was set.
+      if (!change.after) delete before.visibility;
       const [old, next] = [before, after].map(({ course, ...fields }) => ({ fields, course: readCourse(course) }));
       details.fields = fieldChanges({ ...old.fields, ...courseFields(old.course) }, { ...next.fields, ...courseFields(next.course) });
       details.entries = entryChanges(courseRows(old.course), courseRows(next.course), describeCourseRow).entries;
@@ -233,4 +310,9 @@ export function describePublicationChange(change: PublicationReview["changes"][n
       (current.sources["pages/bio.mdx"] || baseline.sources["pages/bio.mdx"])) details.routes.push("/bio");
   details.routes = [...new Set(details.routes)].sort();
   return details;
+}
+/** A change as the window that publishes it shows it. */
+export function presentPublicationChange(change: PublicationReview["changes"][number], current: PublicationSnapshot, baseline: PublicationSnapshot): PublicationReview["changes"][number] {
+  if (change.path === PAGE_ACCESS_SOURCE) return reviewPageAccessChange(change);
+  return { ...change, title: SITE_FILE_TITLES[change.path] ?? change.title, details: describePublicationChange(change, current, baseline) };
 }

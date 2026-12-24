@@ -34,7 +34,7 @@ export function useSiteAdminContentLibrary({ actor, rawPages, rawPosts, collecti
     const missing = review?.inventory?.filter((item) => item.path.startsWith(`${kind}/`) && !ids.has(item.path)) || [];
     return [...raw, ...missing.map((item) => {
       const id = item.path.slice(kind.length + 1, -4);
-      return { id, title: id, href: `/${kind === "posts" ? "blog" : "pages"}/${id}`, meta: "Source needs review", draft: item.hidden };
+      return { id, title: id, href: `${kind === "posts" ? "/blog" : ""}/${id}`, meta: "Source needs review", draft: item.hidden };
     })].map((item) => taskMetadata(kind, item));
   }, [review, taskMetadata]);
   const pageItems = useMemo(() => enrich("pages", rawPages), [rawPages, enrich]);

@@ -80,6 +80,18 @@ function editorHeadings(value: string) {
   }));
 }
 
+/** Puts the caret behind the last word, where writing goes on. */
+function continueWriting(input: HTMLElement) {
+  input.focus({ preventScroll: true });
+  if (input instanceof HTMLTextAreaElement) { input.setSelectionRange(input.value.length, input.value.length); return; }
+  const end = document.createRange();
+  end.selectNodeContents(input);
+  end.collapse(false);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(end);
+}
+
 export function SiteAdminMarkdownEditor({
   label = "Text editor",
   value,
@@ -145,7 +157,7 @@ export function SiteAdminMarkdownEditor({
     let attempts = 0;
     const timer = window.setInterval(() => {
       const input = editorRootRef.current?.querySelector<HTMLElement>('.ProseMirror, .cm-content, textarea, [contenteditable="plaintext-only"]');
-      if (input) input.focus({ preventScroll: true });
+      if (input) continueWriting(input);
       if (input || ++attempts > 20) window.clearInterval(timer);
     }, 50);
     return () => window.clearInterval(timer);

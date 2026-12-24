@@ -219,26 +219,6 @@
   color: var(--ds-text-faint);
 }
 
-.host :global(.site-admin-form__actions) {
-  position: sticky;
-  z-index: 3;
-  bottom: 10px;
-  display: flex;
-  justify-content: flex-end;
-  padding: 10px;
-  border: 1px solid var(--ds-border-subtle);
-  border-radius: var(--ds-radius-md);
-  background: color-mix(in srgb, var(--ds-surface-elevated) 94%, transparent);
-  backdrop-filter: blur(14px);
-}
-
-.host :global(.site-admin-form__actions > span) {
-  margin-right: auto;
-  color: var(--ds-text-faint);
-  font-size: 12px;
-  font-weight: 650;
-}
-
 .host :global(.site-admin-form__textarea) {
   min-height: 84px;
   resize: vertical;

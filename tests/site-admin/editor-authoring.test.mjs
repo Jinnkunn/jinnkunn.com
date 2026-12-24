@@ -34,6 +34,7 @@ test("view live uses the published version even when visibility or the draft pat
   assert.equal(publishedDocumentHref("/qa", live, { before: hidden, oldPath: "" }), "");
   assert.equal(publishedDocumentHref("/qa", live, { before: "", oldPath: "" }), "");
   assert.equal(publishedDocumentHref("/qa", live, { before: live, oldPath: "posts/old.mdx" }), "/blog/old");
+  assert.equal(publishedDocumentHref("/qa", live, { before: live, oldPath: "pages/docs/old guide.mdx" }), "/docs/old%20guide");
   assert.equal(publishedDocumentHref("/qa", hidden), "");
 });
 

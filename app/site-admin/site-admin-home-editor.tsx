@@ -1,7 +1,7 @@
 "use client";
 import type { Dispatch, SetStateAction } from "react";
 import type { SiteAdminHomeData } from "@jinnkunn/contracts/api";
-import { SaveButton } from "@/components/site-admin/save-button";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SiteAdminDraftStatus } from "./site-admin-draft-status";
 import { SiteAdminVersionHistory } from "./site-admin-version-history";
@@ -24,16 +24,8 @@ homeBody: string; setHomeBody: Dispatch<SetStateAction<string>>;
 export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeTitle, homeBody, setHomeBody, homeDirty, saving, publicationState, onReview, beforeRestore, onRestored, onRestoringChange, actor, blockingMutation }: Props) {
  return (
           <Card className={styles.formPanel}>
-          <div className={styles.panelHeader}>
-            <div>
-              <p className={styles.cardLabel}>Home</p>
-              <h2 className={styles.panelTitle}>Landing page</h2>
-            </div>
-            <SaveButton onClick={() => void homePersistence.save()} pending={homeDirty} disabled={!home || saving}>
-              {saving ? "Saving draft" : "Save draft"}
-            </SaveButton>
-          </div>
-          <SiteAdminDraftStatus {...homePersistence} {...publicationState("home.json")} dirty={homeDirty} saving={saving} onRetry={() => void homePersistence.save()} onRestore={homePersistence.restore} onDismiss={homePersistence.dismiss} onReview={onReview} />
+          <SiteAdminDraftStatus title="Home" tools={<Button href="/" external variant="ghost" size="sm">View live</Button>}
+            {...homePersistence} {...publicationState("home.json")} dirty={homeDirty} saving={saving} onSave={homePersistence.save} saveDisabled={!home} onRestore={homePersistence.restore} onDismiss={homePersistence.dismiss} onReview={onReview} />
           <label className={styles.fieldLabel}>
             Title
             <input
