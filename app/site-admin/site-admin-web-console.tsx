@@ -52,7 +52,6 @@ import {
 import {
   componentConflictDetail,
   componentEntryDomId,
-  todayInHalifax,
   type ComponentGrouping,
 } from "./site-admin-structured-collection-model";
 import { createCollectionActions } from "./site-admin-collection-actions";
@@ -89,6 +88,7 @@ import { useCollectionDrag } from "./use-collection-drag";
 import { useSiteAdminPublicationReview } from "./use-site-admin-publication-review";
 import { SiteAdminPublicationReviewDialog } from "./site-admin-publication-review-dialog";
 import { documentFieldProblems, documentDraftProblems } from "@/lib/shared/document-fields";
+import { todayInHalifax } from "@/lib/shared/presentation-time";
 import { SiteAdminAnnouncementsPanel } from "./site-admin-announcements-panel";
 import { SiteAdminCalendarSync } from "./site-admin-calendar-sync";
 import { SiteAdminMessages } from "./site-admin-messages";

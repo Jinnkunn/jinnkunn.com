@@ -11,6 +11,7 @@ import { renderToReadableStream } from "react-dom/server";
 
 import { buildContentIndexes } from "../../scripts/build/prebuild.mjs";
 import { importComponentModule } from "../helpers/component-hooks.mjs";
+import { attribute, byClass, byTag, text, texts } from "../helpers/html.mjs";
 
 const list = await importComponentModule("app/(classic)/publications/page.tsx");
 const pages = await importComponentModule("app/(classic)/[...slug]/page.tsx");
@@ -78,13 +79,6 @@ async function builtPages() {
   return params.map(({ slug }) => `/${slug.join("/")}`).filter((route) => route.startsWith("/publications/")).sort();
 }
 
-const attribute = (node, name) => node.attrs?.find((item) => item.name === name)?.value;
-const descendants = (node) => (node.childNodes ?? []).flatMap((child) => [child, ...descendants(child)]);
-const text = (node) => (node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(text).join(""));
-const byTag = (node, ...tags) => descendants(node).filter(({ tagName }) => tags.includes(tagName));
-const byClass = (node, name) =>
-  descendants(node).filter((item) => (attribute(item, "class") ?? "").split(/\s+/).includes(name));
-const texts = (nodes) => nodes.map((node) => text(node).trim());
 /** The parts below the title, in the order a reader meets them. */
 const lines = (page) => texts(byClass(page, "pub-details").flatMap(({ childNodes }) => childNodes));
 

@@ -1,0 +1,142 @@
+/* The page of a course: a line of facts and the links to its pages, then the details
+ * beside their labels and the rows of the schedule. */
+
+.course-header {
+  margin-block-end: var(--ds-prose-section-gap);
+}
+
+.course-header__facts {
+  margin: 0;
+  color: var(--ds-text-muted);
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
+}
+
+.course-nav {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--ds-space-5);
+  margin-block-start: var(--ds-space-4);
+  /* One rule below each row of links, because they need two or more rows on a phone. */
+  background: linear-gradient(to top, var(--ds-border-subtle) 1px, transparent 1px);
+  background-size: 100% calc(var(--ds-prose-line-height) * 1em + 12px);
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
+}
+
+.course-nav__link {
+  max-width: 100%;
+  overflow: hidden;
+  padding-block: 6px 5px;
+  border-block-end: 1px solid transparent;
+  color: var(--ds-text-muted);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.course-nav__link:hover,
+.course-nav__link[aria-current] {
+  color: var(--ds-text-primary);
+}
+
+.course-nav__link[aria-current] {
+  border-block-end-color: currentColor;
+}
+
+/* A gap of their own after the lists, because what follows can be text, a heading, or
+ * a week that is hidden. */
+.notion-root .mdx-post__body.ds-prose > :is(.course-rows, .course-details) {
+  margin-block: 0 var(--ds-space-5);
+  padding: 0;
+  font-size: var(--ds-prose-font-size);
+  line-height: var(--ds-prose-line-height);
+}
+
+.course-rows {
+  list-style: none;
+}
+
+.notion-root .mdx-post__body.ds-prose > .course-rows > .course-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--ds-space-4);
+  margin: 0;
+  padding-block: var(--ds-space-2);
+  border-block-start: 1px solid var(--ds-border-subtle);
+}
+
+.notion-root .mdx-post__body.ds-prose > .course-rows > .course-row:last-child {
+  border-block-end: 1px solid var(--ds-border-subtle);
+}
+
+.course-row__date {
+  color: var(--ds-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.course-row--quiet .course-row__text {
+  color: var(--ds-text-muted);
+}
+
+.course-row__links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--ds-space-4);
+}
+
+.course-details__item {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+  column-gap: var(--ds-space-4);
+  padding-block: var(--ds-space-1);
+}
+
+.course-details__label {
+  color: var(--ds-text-muted);
+}
+
+.course-details__text {
+  margin: 0;
+}
+
+.course-details__text > * {
+  margin-block: 0;
+}
+
+.course-details__text > * + * {
+  margin-block-start: var(--ds-space-1);
+}
+
+@media (max-width: 600px) {
+  .course-nav {
+    column-gap: 18px;
+  }
+
+  /* The date stands above the topic. Links move below it if there are many. */
+  .notion-root .mdx-post__body.ds-prose > .course-rows > .course-row {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--ds-space-3);
+  }
+
+  .course-row__date {
+    flex: 1 0 100%;
+  }
+
+  .course-row__text {
+    flex: 1 1 10em;
+  }
+
+  .course-row__date,
+  .course-details__label {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .course-details__item {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 6px;
+  }
+}

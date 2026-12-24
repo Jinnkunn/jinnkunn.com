@@ -20,6 +20,7 @@ import "./publications.css";
 import "./blog-index.css";
 import "./news.css";
 import "./teaching.css";
+import "./course.css";
 import "./works.css";
 import "./home.css";
 import "./bio.css";

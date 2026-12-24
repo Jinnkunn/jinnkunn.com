@@ -7,10 +7,14 @@ import { pathToFileURL } from "node:url";
 import matter from "gray-matter";
 import { readPublicationSnapshot } from "../_lib/publication-snapshot-files.mjs";
 import { publicationsDisplayedOnPage, publicationsInBlock } from "../../lib/components/parse.ts";
+import { courseContext, titleInCourse } from "../../lib/courses/course-pages.ts";
 import { paperPages } from "../../lib/publications/paper-pages.ts";
 import { publicationAuthors } from "../../lib/shared/publication-citation.ts";
 import { publicationAnchorId } from "../../lib/shared/publication-identity.ts";
 import { normalizeWorksAffiliation } from "../../lib/shared/works-affiliation.ts";
+import {
+  courseDateText, courseFactLine, coursePageTitle, courseRowText, courseWeeks, readCourse,
+} from "../../packages/content-core/src/course.ts";
 import { venueSummaryText } from "../../components/publications/labels.ts";
 
 import { DEFAULT_SITE_CONFIG } from "../../lib/shared/default-site-config.mjs";
@@ -312,10 +316,13 @@ function resolveEmbeddedComponents(root, body) {
   return out;
 }
 
+/** Search excerpts are cut at the ends of sentences, so what stands for itself ends with a full stop. */
+const asSentence = (text) => (/[.!?。！？]$/.test(text) ? text : `${text}.`);
+
 /**
  * A paper as its page shows it: "2024 · Title. Venue. A. Author, B. Author."
- * Search excerpts are cut at the ends of sentences. Without the full stops, an
- * excerpt would open with the last author of the paper above.
+ * Without the full stops, an excerpt would open with the last author of the
+ * paper above.
  */
 function publicationSearchLine(entry) {
   const venues = entry.venues?.length ? entry.venues : [{ text: entry.venue }];
@@ -325,8 +332,23 @@ function publicationSearchLine(entry) {
     publicationAuthors(entry).map(({ name }) => name).join(", "),
   ]
     .filter(Boolean)
-    .map((part) => (/[.!?。！？]$/.test(part) ? part : `${part}.`))
+    .map(asSentence)
     .join(" ");
+}
+
+/** What a course page shows apart from its own text. */
+function courseSearchLines(course) {
+  const weeks = courseWeeks(course);
+  return {
+    headings: weeks.filter(({ name }) => name).map(({ title }) => title),
+    bodyLines: [
+      courseFactLine(course),
+      ...course.details.filter(({ label, text }) => label && text).map(({ label, text }) => stripMarkdownInline(`${label}: ${text}`)),
+      ...weeks.flatMap(({ rows }) => rows)
+        .filter(({ topic }) => topic)
+        .map((row) => `${courseDateText(row.date)}: ${courseRowText(row)}`),
+    ].filter(Boolean).map(asSentence),
+  };
 }
 
 function frontmatterDateIso(value) {
@@ -374,6 +396,13 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
     collected.bodyLines.push(...embedded.bodyLines);
   }
 
+  const course = kind === "page" ? readCourse(data.course) : null;
+  if (course) {
+    const { headings, bodyLines } = courseSearchLines(course);
+    collected.headings.push(...headings);
+    collected.bodyLines.push(...bodyLines);
+  }
+
   let lastmod = null;
   if (kind === "post") {
     if (data.date === undefined || data.date === null || data.date === "") {
@@ -404,6 +433,7 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
     headings: capHeadings(collected.headings),
     text: capSearchText(collected.bodyLines),
     papers,
+    ...(course && { course }),
   };
 }
 
@@ -570,11 +600,11 @@ export function buildContentIndexes(root = process.cwd()) {
   // A password-gated route must not be advertised anywhere public. The search
   // index already filtered these out; the sitemap consumes `routes`, so the flag
   // has to travel with the route or crawlers get pointed at the password gate.
-  const routes = entries.map(({ routePath, kind, slug, title, draft, lastmod }) => ({
+  const routes = entries.map(({ routePath, kind, slug, title, draft, lastmod, course }) => ({
     routePath,
     kind,
     slug,
-    title,
+    title: course ? coursePageTitle(course, title) : title,
     draft,
     protected: isProtectedRoute(routePath, protectedPrefixes),
     lastmod,
@@ -590,12 +620,14 @@ export function buildContentIndexes(root = process.cwd()) {
   }
   routes.sort((a, b) => a.routePath.localeCompare(b.routePath));
 
+  const publicPages = entries.filter((entry) => entry.kind === "page" && isPublic(entry));
   const searchIndex = entries
     .filter(isPublic)
     .map((entry) => {
       const item = {
         id: sha1Hex(entry.routePath).slice(0, 32),
-        title: entry.title,
+        // Two courses can both have a page called "Assignments".
+        title: entry.kind === "page" ? titleInCourse(entry.title, courseContext(entry.slug, publicPages, [])) : entry.title,
         kind: entry.kind,
         routePath: entry.routePath,
         text: entry.text,

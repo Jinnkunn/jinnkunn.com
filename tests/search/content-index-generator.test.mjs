@@ -11,6 +11,7 @@ import { parsePageFile } from "../../lib/pages/meta.ts";
 import { parsePostFile } from "../../lib/posts/meta.ts";
 import { buildSearchResponse } from "../../lib/search/api-service.ts";
 import { SITE_COMPONENT_DEFINITIONS } from "../../lib/site-admin/component-registry.ts";
+import { coursePageTitle } from "../../packages/content-core/src/course.ts";
 import {
   legacyPublicationsSource,
   readPublicationsDocument,
@@ -93,7 +94,8 @@ test("content index: every published page and post gets a generated route", () =
     // A listed paper has a public page even while the page written for it is a draft.
     if (item.entry.draft && generated.kind === "paper") continue;
     // The generator must agree with the parsers the app itself uses.
-    assert.equal(generated.title, item.entry.title, `title mismatch for ${item.routePath}`);
+    const { title, course } = item.entry;
+    assert.equal(generated.title, course ? coursePageTitle(course, title) : title, `title mismatch for ${item.routePath}`);
     assert.equal(generated.draft, item.entry.draft, `draft mismatch for ${item.routePath}`);
   }
 });

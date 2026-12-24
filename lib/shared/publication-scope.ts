@@ -18,7 +18,7 @@ export const SITE_FILE_TITLES: Record<string, string> = {
   "filesystem/announcements.json": "Announcements",
   [SITE_CONFIG]: "Site settings",
 };
-const EDITORIAL_METADATA = new Set(["title", "description", "date", "updated", "tags", "cover", "ogImage"]);
+const EDITORIAL_METADATA = new Set(["title", "description", "date", "updated", "tags", "cover", "ogImage", "course"]);
 
 function collectionScope(scope: string) {
   const colon = scope.indexOf(":");

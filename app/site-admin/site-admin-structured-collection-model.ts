@@ -5,6 +5,7 @@ import {
   type TeachingComponentEntry,
   type WorksComponentEntry,
 } from "../../lib/components/parse.ts";
+import { todayInHalifax } from "../../lib/shared/presentation-time.ts";
 import { legacyPublicationsSource, publicationEntryProblems, readPublicationsDocument, type PublicationStructuredEntry } from "../../packages/content-core/src/publications.ts";
 import type { SiteComponentName } from "@jinnkunn/content-core/components";
 import { parseMonthRangePeriod, type MonthRangeValue } from "./site-admin-month-range.ts";
@@ -67,17 +68,6 @@ export type ComponentEntryIssue = {
 export type ComponentGrouping = "auto" | "none";
 
 const NEWS_ENTRY_RE = /<NewsEntry\b([\s\S]*?)>\s*([\s\S]*?)\s*<\/NewsEntry>/g;
-
-export function todayInHalifax(): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Halifax",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const read = (type: string) => parts.find((part) => part.type === type)?.value || "";
-  return `${read("year")}-${read("month")}-${read("day")}`;
-}
 
 export function createComponentEntryId(prefix: string) {
   const randomPart =

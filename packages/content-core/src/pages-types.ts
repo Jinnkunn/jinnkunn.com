@@ -1,8 +1,11 @@
+import type { Course } from "./course.ts";
+
 export type PageFrontmatter = {
   title: string;
   description?: string;
   draft?: boolean;
   updated?: string; // optional "last updated" timestamp
+  course?: Course; // what makes a page the page of a course
 };
 
 export type PageEntry = {
@@ -14,4 +17,5 @@ export type PageEntry = {
   draft: boolean;
   wordCount: number;
   readingMinutes: number;
+  course?: Course;
 };

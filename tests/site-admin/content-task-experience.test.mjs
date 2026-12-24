@@ -47,6 +47,16 @@ test("document validation identifies date and unsafe image fields", () => {
   assert.deepEqual(issues.map((issue) => issue.field), ["date", "cover"]);
   assert.deepEqual(documentProblems('---\ntitle: Managed\n---\n<NewsBlock />', "pages"), []);
 });
+test("the page of a course needs a schedule that can be published, not a text", () => {
+  const page = (course) => `---\ntitle: Working with Data\n${course}---\n`;
+  const fields = 'course:\n  code: "DEMO 1234"\n  term: "Winter 2027"\n';
+  assert.deepEqual(documentProblems(page(fields), "pages"), []);
+  assert.deepEqual(documentProblems(page('course:\n  term: "Someday"\n'), "pages").map(({ field }) => field), ["course.code", "course.term"]);
+  assert.deepEqual(documentProblems(page(`${fields}  schedule:\n    - date: "2027-01-15"\n      kind: "deadline"\n`), "pages"),
+    [{ field: "course.schedule.0.topic", message: "Fri, Jan 15: say what is due." }]);
+  assert.deepEqual(documentProblems(page("course: CSCI\n"), "pages").map(({ field }) => field), ["body"], "a word is not a course");
+  assert.deepEqual(documentProblems(`---\ntitle: Post\ndate: 2027-01-01\n${fields}---\n`, "posts").map(({ field }) => field), ["body"], "posts have no course");
+});
 test("collection inventory applies the same period and term rules as the editor", () => {
   const items = contentInventory({
     "components/works.mdx": '<WorksEntry role="Intern" period="Feb 2026 - Jan 2026">Text</WorksEntry>',

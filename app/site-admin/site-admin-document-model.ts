@@ -1,10 +1,13 @@
 import matter from "gray-matter";
-import { parseDocument } from "yaml";
+import { parseDocument, visit, type Document } from "yaml";
+import { readCourse, storedCourse, type Course } from "@jinnkunn/content-core/course";
 
 export type EditableKind = "posts" | "pages" | "components";
 export type EditableContentForm = {
   title: string; description: string; date: string; updated: string; draft: boolean;
   tags: string; cover: string; ogImage: string; body: string; frontmatterKeys: string[];
+  /** Only the page of a course has one. Recovery copies from before courses existed lack the field. */
+  course?: Course | null;
   sourceBase?: string;
 };
 export type DocumentDetailPayload = {
@@ -53,7 +56,21 @@ export function formFromEditablePayload(kind: EditableKind, id: string, payload:
     draft: data.draft === true, tags: Array.isArray(data.tags) ? data.tags.filter((tag) => typeof tag === "string").join(", ") : "",
     cover: string(data.cover), ogImage: string(data.ogImage), body,
     frontmatterKeys: Object.keys(data), sourceBase: payload.source,
+    ...(kind === "pages" && { course: readCourse(data.course) }),
   };
+}
+
+/** Empty rows and the order of the rows are not worth saving on their own. */
+export function sameCourse(a: Course | null | undefined, b: Course | null | undefined): boolean {
+  return JSON.stringify(a ? storedCourse(a) : null) === JSON.stringify(b ? storedCourse(b) : null);
+}
+
+function setCourse(doc: Document, course: Course | null | undefined) {
+  if (!course) { doc.delete("course"); return; }
+  const node = doc.createNode(storedCourse(course));
+  // Other readers of the file would take 2027-01-05 for a date and 10:05 for a number.
+  visit(node, { Scalar(key, scalar) { if (key !== "key" && typeof scalar.value === "string") scalar.type = "QUOTE_DOUBLE"; } });
+  doc.set("course", node);
 }
 
 /** Updates only edited fields; an unchanged header stays byte-for-byte intact. */
@@ -64,7 +81,8 @@ export function sourceForEditedContent(kind: EditableKind, form: EditableContent
   const baseline = formFromEditablePayload(kind, "", { source });
   const fields = ["title", "description", "draft", "cover", "ogImage", ...(kind === "posts" ? ["date", "tags"] : ["updated"])] as const;
   const changes = fields.filter((field) => form[field as keyof EditableContentForm] !== baseline[field as keyof EditableContentForm]);
-  if (!changes.length) return original.prefix + form.body;
+  const courseChanged = form.course !== undefined && !sameCourse(form.course, baseline.course);
+  if (!changes.length && !courseChanged) return original.prefix + form.body;
 
   const fence = /^(\uFEFF?---[^\S\r\n]*\r?\n)([\s\S]*?)(\r?\n(?:---|\.\.\.)[^\S\r\n]*(?:\r?\n|$))$/.exec(original.prefix);
   if (original.prefix && !fence) throw new Error("This frontmatter format requires source editing.");
@@ -74,12 +92,17 @@ export function sourceForEditedContent(kind: EditableKind, form: EditableContent
     const value = form[field as keyof EditableContentForm];
     doc.set(field, field === "tags" ? tagArrayFromText(form.tags) : typeof value === "string" ? value.trim() : value);
   }
+  if (courseChanged) setCourse(doc, form.course);
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
-  const header = doc.toString().replace(/\n/g, eol).replace(new RegExp(`${eol}$`), "");
+  // Folded lines would cut long addresses in two, and then nobody finds the file they use.
+  const header = doc.toString({ lineWidth: 0 }).replace(/\n/g, eol).replace(new RegExp(`${eol}$`), "");
   return `${fence?.[1] || `---${eol}`}${header}${fence?.[3] || `${eol}---${eol}`}${form.body}`;
 }
 
-export function restoreDocumentForm(_kind: EditableKind, form: EditableContentForm, source: string): EditableContentForm {
+export function restoreDocumentForm(kind: EditableKind, form: EditableContentForm, source: string): EditableContentForm {
   // Recovery copies written before sourceBase existed still carry full MDX.
-  return { ...form, sourceBase: form.sourceBase ?? source, frontmatterKeys: form.frontmatterKeys || [] };
+  const restored = { ...form, sourceBase: form.sourceBase ?? source, frontmatterKeys: form.frontmatterKeys || [] };
+  // Older ones also lack the course, which was not edited in them.
+  return kind === "pages" && form.course === undefined
+    ? { ...restored, course: formFromEditablePayload(kind, "", { source: restored.sourceBase }).course } : restored;
 }

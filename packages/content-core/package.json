@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./components": "./src/component-registry.ts",
+    "./course": "./src/course.ts",
     "./home": "./src/home-normalize.ts",
     "./now": "./src/now-normalize.ts",
     "./pages": "./src/pages.ts",

@@ -1,6 +1,9 @@
 import matter from "gray-matter";
 import { parseComponentEntries } from "../components/parse.ts";
 import { SITE_COMPONENT_DEFINITIONS } from "../site-admin/component-registry.ts";
+import {
+  courseDateText, courseRowText, readCourse, type Course, type CourseLink, type CourseRow,
+} from "../../packages/content-core/src/course.ts";
 import { firstWords, markdownText } from "./markdown-text.ts";
 import type { PublicationReview, PublicationSnapshot } from "./publication-snapshot.ts";
 
@@ -82,6 +85,8 @@ const FIELD_LABELS: Record<string, string> = {
   text: "Status", context: "Context", updatedAt: "Updated", at: "Date", links: "Links", compactMdx: "Collapsed content", layout: "Layout",
   scope: "Display scope", routes: "Pages", status: "Status", startsAt: "Starts", endsAt: "Ends", collapsible: "Collapsible",
   initialState: "Initial display", current: "Current status", history: "History", order: "Page order",
+  school: "School", courseDetails: "Course details", courseLinks: "Course links", weekNames: "Week names",
+  kind: "Kind", topic: "Topic", time: "Time",
 };
 const IGNORED_FIELDS = new Set(["entryId", "id", "slug", "schemaVersion", "version", "updatedAt"]);
 function readable(value: unknown): string {
@@ -104,10 +109,11 @@ export function newsTitle(date: unknown, body: unknown) {
   return [date, firstWords(markdownText(String(body || ""))) || "Untitled update"].filter(Boolean).join(" · ");
 }
 function rowTitle(row: Row) { return String(row.title || row.courseName || row.courseCode || row.role || (row.dateIso && newsTitle(row.dateIso, row.body)) || row.text || "Entry"); }
-function naturalIdentity(row: Row) { return String(row.courseCode || (row.role ? `${row.role}|${row.affiliation || ""}` : row.title || row.dateIso || "")); }
+function naturalIdentity(row: Row) { return String(row.courseCode || (row.role ? `${row.role}|${row.affiliation || ""}` : row.title || row.topic || row.dateIso || "")); }
 function identity(row: Row) { return String(row.entryId || row.id || naturalIdentity(row)); }
 function rowFingerprint(row: Row) { return JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => key !== "entryId" && key !== "id"))); }
-function entryChanges(before: Row[], after: Row[]) {
+function describeRow(row: Row) { return { title: rowTitle(row), fields: row }; }
+function entryChanges(before: Row[], after: Row[], describe = describeRow) {
   const remaining = new Set(before.map((_, index) => index));
   const pairs: { old: number; next: number }[] = [];
   const unmatched: number[] = [];
@@ -118,22 +124,47 @@ function entryChanges(before: Row[], after: Row[]) {
     else unmatched.push(next);
   }
   const entries: PublicationEntryChange[] = [];
+  function report(kind: PublicationEntryChange["kind"], old?: Row, next?: Row) {
+    const [from, to] = [old, next].map((row) => row && describe(row));
+    const fields = fieldChanges(from?.fields ?? {}, to?.fields ?? {});
+    if (fields.length || kind !== "changed") entries.push({ kind, title: (to ?? from)!.title, fields });
+  }
   for (const next of unmatched) {
     const key = identity(after[next]);
-    const matches = [...remaining].filter((old) => key && (identity(before[old]) === key ||
-      ((!before[old].entryId || !after[next].entryId) && naturalIdentity(before[old]) === naturalIdentity(after[next]))));
+    const candidates = key ? [...remaining] : [];
+    const same = candidates.filter((old) => identity(before[old]) === key);
+    const matches = same.length ? same : candidates.filter((old) =>
+      (!before[old].entryId || !after[next].entryId) && naturalIdentity(before[old]) === naturalIdentity(after[next]));
     const unique = unmatched.filter((index) => identity(after[index]) === key).length === 1;
     const old = matches.length === 1 && unique ? matches[0] : undefined;
-    if (old === undefined) entries.push({ kind: "added", title: rowTitle(after[next]), fields: fieldChanges({}, after[next]) });
-    else {
-      remaining.delete(old); pairs.push({ old, next });
-      const fields = fieldChanges(before[old], after[next]);
-      if (fields.length) entries.push({ kind: "changed", title: rowTitle(after[next]), fields });
-    }
+    if (old !== undefined) { remaining.delete(old); pairs.push({ old, next }); }
+    report(old === undefined ? "added" : "changed", old === undefined ? undefined : before[old], after[next]);
   }
-  for (const old of remaining) entries.push({ kind: "deleted", title: rowTitle(before[old]), fields: fieldChanges(before[old], {}) });
+  for (const old of remaining) report("deleted", before[old]);
   const order = pairs.sort((a, b) => a.next - b.next).map((pair) => pair.old);
   return { entries, reordered: order.some((old, index) => index > 0 && old < order[index - 1]) };
+}
+const COURSE_ROW_NAMES: Record<CourseRow["kind"], string> = { class: "Class", deadline: "Deadline", exam: "Exam", off: "No class" };
+const linkList = (links: CourseLink[]) => links.map(({ label, url }) => `[${label}](${url})`).join("\n");
+function courseFields(course: Course | null): Row {
+  return course ? {
+    courseCode: course.code, term: course.term, school: course.school,
+    courseDetails: course.details.map(({ label, text }) => `${label}: ${text}`).join("\n"),
+    courseLinks: linkList(course.links),
+    weekNames: course.weeks.map(({ starts, name }) => `${courseDateText(starts)}: ${name}`).join("\n"),
+  } : {};
+}
+/** Known by its day while its topic changes, and by its topic when it moves to another day. */
+function courseRows(course: Course | null): Row[] {
+  return (course?.schedule ?? []).map((row) => ({ ...row, id: `${row.date} ${row.kind}` }));
+}
+function describeCourseRow(row: Row) {
+  const { date, kind, topic, time, links } = row as CourseRow;
+  const day = courseDateText(date) || "No date";
+  return {
+    title: `${day}: ${courseRowText({ kind, topic, time })}`,
+    fields: { date: day, kind: COURSE_ROW_NAMES[kind], topic, time, links: linkList(links) },
+  };
 }
 function documentFields(path: string, source: string): Row {
   if (!source) return {};
@@ -176,8 +207,12 @@ export function describePublicationChange(change: PublicationReview["changes"][n
       details.summary = [...counts, rows.reordered ? "Order changed" : ""].filter(Boolean).join(" · ") || "Layout or grouping changed";
       if (definition) details.routes.push(definition.primaryRoute);
     } else {
-      details.fields = fieldChanges(before, after);
-      details.summary = details.fields.map((field) => field.label).join(", ") || "Content changed";
+      const [old, next] = [before, after].map(({ course, ...fields }) => ({ fields, course: readCourse(course) }));
+      details.fields = fieldChanges({ ...old.fields, ...courseFields(old.course) }, { ...next.fields, ...courseFields(next.course) });
+      details.entries = entryChanges(courseRows(old.course), courseRows(next.course), describeCourseRow).entries;
+      const rows = details.entries.length;
+      details.summary = [...details.fields.map((field) => field.label), rows ? `${rows} schedule ${rows === 1 ? "change" : "changes"}` : ""]
+        .filter(Boolean).join(", ") || "Content changed";
     }
   } catch { details.summary = "Advanced source changed"; }
   for (const path of [change.path, change.oldPath]) {

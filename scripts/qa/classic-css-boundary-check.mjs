@@ -20,6 +20,7 @@ const EXPECTED_LAYOUT_IMPORTS = [
   "blog-index.css",
   "news.css",
   "teaching.css",
+  "course.css",
   "works.css",
   "home.css",
   "bio.css",

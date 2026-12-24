@@ -95,3 +95,55 @@ test("Now review shows status fields without duplicate current history or intern
   assert.deepEqual(details.entries, []);
   assert.equal(JSON.stringify(details).includes("internal-id"), false);
 });
+
+const courseSource = (schedule, more = "") => `---
+title: Working with Data
+course:
+  code: "DEMO 1234"
+  term: "Winter 2027"
+${more}  schedule:
+${schedule.map(([date, topic, fields = ""]) => `    - date: "${date}"\n${topic ? `      topic: "${topic}"\n` : ""}${fields}`).join("")}---
+`;
+const COURSE_PATH = "pages/teaching/demo1234/2027-winter.mdx";
+const shownRows = ({ entries }) => entries.map(({ kind, title, fields }) => [kind, title, ...fields.map(({ label, before, after }) => `${label}: ${before || "–"} → ${after || "–"}`)]);
+test("changes to a course are shown by day, in the words of the page", () => {
+  const due = '      kind: "deadline"\n      time: "23:59"\n';
+  const before = courseSource([
+    ["2027-01-05", "Tables"], ["2027-01-07", "Charts"], ["2027-01-12", "Maps"], ["2027-01-15", "Worksheet 1", due],
+  ], '  details:\n    - label: "Lectures"\n      text: "Room 1"\n');
+  const after = courseSource([
+    ["2027-01-05", "Tables", '      links:\n        - label: "Slides"\n          url: "/files/a.pdf"\n'],
+    ["2027-01-07", "Storm day", '      kind: "off"\n'], ["2027-01-12", "Charts"], ["2027-01-14", "Maps"], ["2027-01-18", "Worksheet 1", due],
+  ], '  details:\n    - label: "Lectures"\n      text: "Room 2"\n    - label: "Office hours"\n      text: "[Book a time](https://example.com/book)"\n');
+  const details = describe(COURSE_PATH, before, after);
+  assert.equal(details.summary, "Course details, 6 schedule changes");
+  assert.deepEqual(details.fields, [{
+    label: "Course details", before: "Lectures: Room 1", after: "Lectures: Room 2\nOffice hours: Book a time (https://example.com/book)",
+  }]);
+  assert.deepEqual(shownRows(details), [
+    ["changed", "Tue, Jan 5: Tables", "Links: – → Slides (/files/a.pdf)"],
+    ["added", "Thu, Jan 7: No class: Storm day", "Date: – → Thu, Jan 7", "Kind: – → No class", "Topic: – → Storm day"],
+    ["changed", "Tue, Jan 12: Charts", "Topic: Maps → Charts"],
+    ["added", "Thu, Jan 14: Maps", "Date: – → Thu, Jan 14", "Kind: – → Class", "Topic: – → Maps"],
+    ["changed", "Mon, Jan 18: Worksheet 1 due at 23:59", "Date: Fri, Jan 15 → Mon, Jan 18"],
+    ["deleted", "Thu, Jan 7: Charts", "Date: Thu, Jan 7 → –", "Kind: Class → –", "Topic: Charts → –"],
+  ]);
+  assert.deepEqual(details.routes, ["/teaching/demo1234/2027-winter"]);
+});
+test("a course that only got its values quoted has no changes to look at", () => {
+  const before = courseSource([["2027-01-05", "Tables"]]);
+  const details = describe(COURSE_PATH, before.replace('"2027-01-05"', "2027-01-05").replace('"Tables"', "Tables"), before);
+  assert.deepEqual([details.summary, details.fields, details.entries], ["Content changed", [], []]);
+});
+test("a page that becomes the page of a course shows what it gained", () => {
+  const details = describe(COURSE_PATH, "---\ntitle: Working with Data\n---\n", courseSource([["2027-01-05", ""]]));
+  assert.equal(details.summary, "Course code, Term, 1 schedule change");
+  assert.deepEqual(shownRows(details), [["added", "Tue, Jan 5: To be announced", "Date: – → Tue, Jan 5", "Kind: – → Class"]]);
+});
+test("an entry with a stable ID is compared with itself, not with an older one that looks alike", () => {
+  const source = (first, second) => `<WorksEntry entryId="work-1" role="Instructor">${first}</WorksEntry>\n<WorksEntry role="Instructor">${second}</WorksEntry>`;
+  const details = describe("components/works.mdx", source("Spring", "Fall"), source("Spring course", "Fall course"));
+  assert.deepEqual(details.entries.map(({ kind, fields }) => [kind, fields.map(({ before, after }) => `${before} → ${after}`)]), [
+    ["changed", ["Spring → Spring course"]], ["changed", ["Fall → Fall course"]],
+  ]);
+});

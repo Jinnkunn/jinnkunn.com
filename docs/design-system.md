@@ -75,6 +75,22 @@ Publications, Works, Teaching, and Blog are one pattern. Use it for a new list t
 - `npm run check:classic-style` measures the title gap, the heading sizes, and the text
   column on desktop and phone.
 
+## Course pages
+
+A page with `course` in its header is the home of a course, and the pages below its
+address belong to it. `components/course/course-parts.tsx` draws the parts, and
+`packages/content-core/src/course.ts` knows the data.
+
+- Every page of the course starts with the same two lines below the title: the facts in
+  gray, then the links to its pages. The current page has a dark line under its link.
+- Rows are a date, the text, and links on the right, with a thin line between them.
+  On a phone the date stands above the text. A row has no card and no marker.
+- Deadlines and exams are bold. Days without a class, and topics that are not known yet,
+  are gray.
+- "This week" is chosen in the browser, because the HTML is built when the content is
+  published. All weeks are in the page, and a small script shows one before the page is
+  painted.
+
 ## Site Admin
 
 - Text fields and selects look the same in every editor: 42px high, 14px type.

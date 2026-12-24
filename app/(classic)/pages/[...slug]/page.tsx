@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PageView } from "@/components/posts-mdx/page-view";
+import { describePage } from "@/lib/courses/public-courses";
 import { getPageEntry, getPageSlugs, readPageSource } from "@/lib/pages/index";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { getSiteConfig } from "@/lib/site-config";
@@ -43,10 +44,11 @@ export async function generateMetadata({
       type: "website",
     });
   }
+  const { title, description } = await describePage(entry);
   return buildPageMetadata({
     cfg,
-    title: entry.title,
-    description: entry.description ?? cfg.seo.description,
+    title,
+    description: description ?? cfg.seo.description,
     pathname: canonicalPathname,
     type: "website",
     modifiedTime: entry.updatedIso || undefined,

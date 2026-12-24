@@ -5,6 +5,7 @@ import { PageView } from "@/components/posts-mdx/page-view";
 import { PaperLead } from "@/components/publications/paper-lead";
 import { PaperPosts } from "@/components/publications/paper-posts";
 import JsonLdScript from "@/components/seo/json-ld-script";
+import { describePage } from "@/lib/courses/public-courses";
 import { getPageEntry, getPageSlugs, readPageSource } from "@/lib/pages/index";
 import { loadPagePublication, loadPaperPages, loadPaperPosts } from "@/lib/publications/public-entries";
 import { buildPageMetadata } from "@/lib/seo/metadata";
@@ -85,11 +86,12 @@ export async function generateMetadata({
   const page = await loadSlugPage(slug);
   if (page) {
     const { entry, publication, pathname } = page;
+    const { title, description } = await describePage(entry);
     return {
       ...buildPageMetadata({
         cfg,
-        title: entry.title,
-        description: entry.description || (publication && publicationDescription(publication)) || cfg.seo.description,
+        title,
+        description: description || (publication && publicationDescription(publication)) || cfg.seo.description,
         pathname,
         type: "website",
         sharePicture: publication && paperSharePicture(cfg, pathname, { ...publication, title: entry.title }),

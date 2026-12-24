@@ -1,7 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
+import { todayInHalifax } from "../../lib/shared/presentation-time.ts";
 import { commitCollectionDraft, type CollectionHistory, type CollectionDraft } from "./site-admin-collection-draft.ts";
 import {
-  createComponentEntryId, moveDraftEntry, reorderDraftEntries, todayInHalifax,
+  createComponentEntryId, moveDraftEntry, reorderDraftEntries,
   type NewsComponentDraft, type NewsDraftEntry, type TeachingComponentDraft, type TeachingDraftEntry,
   type WorksComponentDraft, type WorksDraftEntry, type PublicationsComponentDraft, type PublicationDraftEntry, type DropPlacement,
 } from "./site-admin-structured-collection-model.ts";

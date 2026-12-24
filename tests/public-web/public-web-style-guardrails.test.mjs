@@ -610,6 +610,7 @@ test("public-web-style-guardrails: classic list page CSS does not reintroduce ca
     "app/(classic)/publications.css",
     "app/(classic)/works.css",
     "app/(classic)/teaching.css",
+    "app/(classic)/course.css",
     "app/(classic)/blog-index.css",
   ];
 

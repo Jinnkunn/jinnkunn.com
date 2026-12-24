@@ -91,6 +91,22 @@ test("single document edits preserve Live and refuse route changes or links to a
   assert.equal(publicationCandidate(linked, baseline, "all").sha, linked.sha);
 });
 
+test("the schedule of a course can be published on its own, unless it links to an unpublished page", () => {
+  const path = "pages/teaching/demo1234/2027-winter.mdx";
+  const page = (row) => `---\ntitle: Working with Data\ncourse:\n  code: "DEMO 1234"\n  term: "Winter 2027"\n  schedule:\n    - date: "2027-01-05"\n${row}---\n`;
+  const live = publicationSnapshot({ [path]: page('      topic: "Tables"\n'), [post]: baseline.sources[post] });
+  const saved = (row) => publicationSnapshot({
+    [path]: page(row), [post]: `${header}Not ready yet.`, "pages/teaching/demo1234/2027-winter/reading-list.mdx": "---\ntitle: Reading list\n---\nSoon.",
+  });
+  const edited = saved('      topic: "Joining tables"\n');
+  assert.deepEqual(publicationScopeOptions(edited, live), [
+    { id: `document:${path}`, label: "Working with Data" }, { id: `document:${post}`, label: "Example" },
+  ]);
+  assert.deepEqual(publicationCandidate(edited, live, `document:${path}`).sources, { ...live.sources, [path]: edited.sources[path] });
+  const linked = saved('      links:\n        - label: "Read"\n          url: "/teaching/demo1234/2027-winter/reading-list"\n');
+  assert.throws(() => publicationCandidate(linked, live, `document:${path}`), /unpublished content/);
+});
+
 test("Site settings can be published on their own, unless a link in them needs an unpublished page", () => {
   const file = "filesystem/site-config.json";
   const settings = (config) => JSON.stringify({ settings: { siteName: "Example", ...config.settings }, nav: config.nav || [] });

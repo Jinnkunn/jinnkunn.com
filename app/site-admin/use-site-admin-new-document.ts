@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { todayInHalifax } from "@/lib/shared/presentation-time";
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "./site-admin-draft-storage";
 import { emptyNewDocument, hasNewDocumentEdits, isNewDocument, type NewDocument, type NewDocumentKind } from "./site-admin-new-document";
-import { todayInHalifax } from "./site-admin-structured-collection-model";
 
 export function useSiteAdminNewDocument(actor: string) {
   const key = `${actor}:composer`;

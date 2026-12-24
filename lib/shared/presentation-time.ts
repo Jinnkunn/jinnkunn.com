@@ -4,6 +4,12 @@ const halifax = new Intl.DateTimeFormat("en-CA", {
   hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
 });
 
+/** The date in Halifax, such as "2027-01-05". */
+export function todayInHalifax(now = Date.now()): string {
+  const parts = Object.fromEntries(halifax.formatToParts(now).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 export function presentationTimestamp(value: string, endOfDay = false): number | null {
   const raw = value.trim();
   if (!raw) return null;

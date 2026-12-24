@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import type { ReactNode } from "react";
 import SiteNav from "@/components/site-nav";
 import SiteFooter from "@/components/site-footer";
+import { CourseHeader, CourseOverview } from "@/components/course/course-parts";
 import { HomeArticle, PageArticle, PostArticle } from "@/components/posts-mdx/document-layouts";
 import { PaperLead } from "@/components/publications/paper-lead";
 import { renderAnnouncementPreview } from "@/components/site-admin/announcement-preview";
@@ -15,6 +16,7 @@ import { loadPublishedSnapshot } from "@/lib/server/publication-review-service";
 import { pagePreviewContext, resolvePreviewEmbeds, type PagePreviewOptions } from "@/lib/site-admin/page-preview-context";
 import { resolvePagePreviewDocument } from "@/lib/site-admin/page-preview-document";
 import { announcementInitiallyExpanded, normalizeAnnouncement } from "@/lib/shared/announcements";
+import { todayInHalifax } from "@/lib/shared/presentation-time";
 import { isSiteComponentName } from "@/lib/site-admin/component-registry";
 import { isValidSlug } from "@/lib/posts/slug";
 import { isValidPageSlug } from "@/lib/pages/slug";
@@ -75,7 +77,9 @@ export async function POST(req: NextRequest) {
         let renderingError: unknown;
         const page = model.kind === "home" ? <HomeArticle title={model.title}>{body}</HomeArticle> : model.kind === "posts"
           ? <PostArticle entry={model.entry} headings={headings} prev={model.adjacent.prev} next={model.adjacent.next}>{body}</PostArticle>
-          : <PageArticle entry={model.entry} trail={model.trail} lead={model.paper && <PaperLead entry={model.paper} />}>{body}</PageArticle>;
+          : <PageArticle entry={model.entry} trail={model.trail} lead={model.course ? <CourseHeader context={model.course} /> : model.paper && <PaperLead entry={model.paper} />}>
+            {model.entry.course ? <CourseOverview course={model.entry.course} today={todayInHalifax()}>{body}</CourseOverview> : body}
+          </PageArticle>;
         const stream = await renderToReadableStream(<div className="super-root"
           data-announcement-active={visibleAnnouncement ? "true" : undefined}
           data-monochrome-mode={context.monochrome ? "true" : undefined}

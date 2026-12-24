@@ -2,6 +2,7 @@
 
 import matter from "gray-matter";
 
+import { readCourse } from "./course.ts";
 import type { PageEntry, PageFrontmatter } from "./pages-types.ts";
 import { extractDescriptionFromBody } from "./mdx-description.ts";
 
@@ -40,11 +41,13 @@ function validateFrontmatter(data: Record<string, unknown>, allowIncomplete = fa
   } else if (rawUpdated instanceof Date && Number.isFinite(rawUpdated.getTime())) {
     updated = rawUpdated.toISOString().slice(0, 10);
   }
+  const course = readCourse(data.course);
   return {
     title,
     description: typeof data.description === "string" ? data.description : undefined,
     draft: Boolean(data.draft),
     updated,
+    ...(course && { course }),
   };
 }
 
@@ -68,6 +71,7 @@ export function parsePageFile(
     draft: Boolean(frontmatter.draft),
     wordCount,
     readingMinutes,
+    ...(frontmatter.course && { course: frontmatter.course }),
   };
   return { frontmatter, body, entry };
 }
