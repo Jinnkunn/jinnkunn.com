@@ -42,7 +42,7 @@ const prepare = (sql, values = []) => ({
     if (statement.columns().length > 0) return { results: statement.all(...values), success: true };
     return { meta: { changes: Number(statement.run(...values).changes) }, results: [], success: true };
   },
-  bind: (...bound) => prepare(sql, bound),
+  bind: (...bound) => prepare(sql, bound.map((value) => (value instanceof ArrayBuffer ? new Uint8Array(value) : value))),
 });
 const binding = { batch: (statements) => Promise.all(statements.map((item) => item.all())), prepare };
 globalThis[Symbol.for("__cloudflare-context__")] = { ctx: { waitUntil() {} }, env: { SITE_ADMIN_DB: binding } };
