@@ -517,6 +517,8 @@ async function main() {
     await eventually(async () => assert.equal(await outline.locator('a[aria-current="true"]').getAttribute("href"), `#${encodeURIComponent(target)}`), "Current section follows scroll");
     assert.equal((await outline.locator("summary").boundingBox()).height, summaryHeight, "Long section titles do not resize the sticky outline");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    // The heading takes the focus while the page still glides to it. A click before it stands still stops it halfway.
+    let restingPlace; await eventually(async () => { const before = restingPlace; restingPlace = await page.evaluate(() => scrollY); assert.equal(restingPlace, before); }, "The article stands still after the jump");
     await outline.locator("summary").click();
     await page.waitForTimeout(500);
     await eventually(async () => assert.equal(await outline.locator('a[aria-current="true"]').getAttribute("href"), `#${encodeURIComponent(target)}`), "Opening the outline does not move the article or change the current section");
