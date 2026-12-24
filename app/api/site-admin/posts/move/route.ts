@@ -53,9 +53,7 @@ function parseCommand(
 // POST /api/site-admin/posts/move { fromSlug, toSlug, version }
 //
 // Renames a post — slugs stay flat (posts have no parent semantics).
-// Mirrors /pages/move including the redirect side-effect (writes an
-// entry into content/redirects.json so /blog/<oldSlug> 308s to the
-// new slug after the next deploy).
+// Mirrors /pages/move.
 export async function POST(req: NextRequest) {
   return withSiteAdminContext(
     req,
@@ -84,6 +82,7 @@ export async function POST(req: NextRequest) {
           fromSlug,
           toSlug: detail.entry.slug,
           version: detail.version,
+          access: detail.access,
         });
       } catch (err) {
         if (err instanceof ContentStoreConflictError) {

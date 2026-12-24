@@ -11,6 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Card } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/loading-state";
 import { StatusNotice } from "@/components/ui/status-notice";
+import type { ProtectedAccessMode } from "@/lib/shared/access";
 import type { PublicationReview } from "@/lib/shared/publication-snapshot";
 import type {
   SiteAdminHomeData,
@@ -1481,7 +1482,14 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       setError("Save content changes before renaming the slug.");
       return;
     }
-    const confirmed = window.confirm(`Rename ${selected.id} to ${toSlug}?`);
+    const below = selected.kind === "pages"
+      ? rawPageItems.filter(({ id }) => id.startsWith(`${selected.id}/`) && !id.startsWith(`${toSlug}/`)).length
+      : 0;
+    const confirmed = window.confirm([
+      `Rename ${selected.id} to ${toSlug}?`,
+      below === 1 ? "The page below it moves along." : below ? `The ${below} pages below it move along.` : "",
+      "Once published, the old address leads to the new one.",
+    ].filter(Boolean).join(" "));
     if (!confirmed) return;
     setBlockingMutation(true);
     setSaving(true);
@@ -1493,13 +1501,14 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
         selected.kind === "posts"
           ? "/api/site-admin/posts/move"
           : "/api/site-admin/pages/move";
-      const moved = await writeJson<{ toSlug?: string; version?: string }>(
+      const moved = await writeJson<{ toSlug?: string; version?: string; access?: ProtectedAccessMode | null }>(
         endpoint,
         "POST",
         {
           fromSlug: selected.id,
           toSlug,
           version: selected.version,
+          withSubpages: true,
         },
       );
       await refreshLists();
@@ -1507,7 +1516,12 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       await selectContent(selected.kind, moved.toSlug || toSlug, true);
       recordSavedContent();
       await refreshSummaryOnly();
-      setNotice(`${selected.title} renamed in drafts. Review publication to update the public site.`);
+      setNotice([
+        `${selected.title} renamed in drafts.`,
+        moved.access === "password" ? "The new address is protected by a password." : "",
+        moved.access === "github" ? "The new address needs GitHub sign-in, which works after the next site update." : "",
+        "Review publication to update the public site.",
+      ].filter(Boolean).join(" "));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

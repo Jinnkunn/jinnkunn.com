@@ -6,7 +6,7 @@
 import { CV_PATH } from "../shared/cv-link.ts";
 
 const SEGMENT_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
-const MAX_DEPTH = 4;
+export const MAX_DEPTH = 4;
 
 export function isValidPageSlug(slug: string): boolean {
   if (typeof slug !== "string" || !slug) return false;

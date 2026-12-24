@@ -1,7 +1,6 @@
-// Lists the persistent rename redirects (content/redirects.json) and
-// lets the user delete entries that are no longer worth keeping. Each
-// row is one (oldSlug → newSlug) mapping that next.config.mjs reads
-// at build time to emit a 308 to the new slug.
+// Lists the persistent rename redirects and lets the user delete
+// entries that are no longer worth keeping. Each row is one
+// (oldSlug → newSlug) mapping that the Worker answers with a 308.
 
 export interface RedirectsSectionProps {
   pages: Record<string, string>;
@@ -35,8 +34,8 @@ export function RedirectsSection({
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <p className="m-0 text-[12px] text-text-muted max-w-[640px]">
             Persistent <code>old-slug → new-slug</code> mappings written by
-            every successful rename. Take effect at the next deploy via{" "}
-            <code>next.config.mjs</code>. Delete entries you no longer need.
+            every successful rename. Take effect once the new address is
+            published. Delete entries you no longer need.
           </p>
           <button
             type="button"

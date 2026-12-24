@@ -3,14 +3,16 @@
 import {
   ContentStoreConflictError,
   ContentStoreNotFoundError,
+  type ContentEntry,
   type ContentStore,
   type ContentVersion,
 } from "@/lib/server/content-store";
 import { getContentStore } from "@/lib/server/content-store-resolver";
-import { appendRedirect } from "@/lib/redirects";
+import { moveDocuments, type DocumentMove } from "@/lib/server/move-documents";
+import type { ProtectedAccessMode } from "@/lib/shared/access";
 import { assertDocumentDraftSource } from "@/lib/shared/document-draft-validation";
 import { parsePageFile } from "./meta";
-import { assertPageSlugAvailable, assertValidPageSlug } from "./slug";
+import { assertPageSlugAvailable, assertValidPageSlug, isValidPageSlug, MAX_DEPTH } from "./slug";
 import type { PageEntry } from "./types";
 
 const PAGES_DIR = "pages";
@@ -103,13 +105,21 @@ export async function deletePage(
   await store.deleteFile(pageRelPath(slug), { ifMatch });
 }
 
-/** Move a page to a new slug. Used by the sidebar's drag-reparent flow.
- * The target must be vacant. The page keeps its earlier versions. */
+export type MovedPage = PageDetail & {
+  /** What protects the new address. */
+  access: ProtectedAccessMode | null;
+  /** How many pages below it moved along. */
+  subpages: number;
+};
+
+/** Move a page to a new slug, on request together with the pages below it.
+ * The new slugs must be vacant. See moveDocuments for what else moves. */
 export async function movePage(
   fromSlug: string,
   toSlug: string,
   ifMatch: ContentVersion,
-): Promise<PageDetail> {
+  { withSubpages = false }: { withSubpages?: boolean } = {},
+): Promise<MovedPage> {
   assertValidPageSlug(fromSlug);
   assertPageSlugAvailable(toSlug);
   if (fromSlug === toSlug) {
@@ -126,24 +136,36 @@ export async function movePage(
       actual: existing.sha,
     });
   }
-  // The slug is not stored in the source file's frontmatter (parsePageFile
-  // takes the slug as an argument), so we don't need to rewrite the source.
   const targetExisting = await store.readFile(pageRelPath(toSlug));
   if (targetExisting) {
     throw new Error(`page already exists at ${toSlug}`);
   }
-  const { sha } = await store.moveFile(pageRelPath(fromSlug), pageRelPath(toSlug), {
-    ifMatch: existing.sha,
-  });
-  // Persist the rename in the redirects manifest so old URLs keep
-  // resolving (next.config.mjs reads this at build time and emits 308s).
-  // Failures here don't undo the move — the page already lives at the
-  // new slug; we just lose the redirect, which is recoverable later.
-  try {
-    await appendRedirect("pages", fromSlug, toSlug);
-  } catch {
-    // ignore — see comment above
-  }
+  const subpages = withSubpages
+    ? subpageMoves(await store.listFiles(PAGES_DIR, { recursive: true }), fromSlug, toSlug)
+    : [];
+  // The slug is not stored in the source file's frontmatter (parsePageFile
+  // takes the slug as an argument), so we don't need to rewrite the source.
+  const access = await moveDocuments(store, PAGES_DIR, [
+    { from: fromSlug, to: toSlug, version: existing.sha },
+    ...subpages,
+  ]);
   const { entry } = parsePageFile(toSlug, existing.content, { allowIncomplete: true });
-  return { entry, version: sha, source: existing.content };
+  return { entry, version: existing.sha, source: existing.content, access, subpages: subpages.length };
+}
+
+function subpageMoves(files: ContentEntry[], fromSlug: string, toSlug: string): DocumentMove[] {
+  const versions = new Map(
+    files.map(({ relPath, sha }) => [relPath.slice(PAGES_DIR.length + 1).replace(/\.mdx$/, ""), sha]),
+  );
+  const moves = [...versions]
+    // A page can move to an address below its own. What is there already stays.
+    .filter(([slug]) => slug.startsWith(`${fromSlug}/`) && !slug.startsWith(`${toSlug}/`))
+    .map(([slug, version]) => ({ from: slug, to: toSlug + slug.slice(fromSlug.length), version }));
+  for (const { from, to } of moves) {
+    if (!isValidPageSlug(to)) {
+      throw new Error(`The subpage ${from} cannot move along: an address has at most ${MAX_DEPTH} parts.`);
+    }
+    if (versions.has(to)) throw new Error(`page already exists at ${to}`);
+  }
+  return moves;
 }

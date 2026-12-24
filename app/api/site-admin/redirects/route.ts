@@ -37,9 +37,9 @@ function parseDeleteCommand(
 
 // GET /api/site-admin/redirects → { pages: {...}, posts: {...} }
 //
-// Returns the full content/redirects.json table. Each entry is one
-// {oldSlug → newSlug} mapping that next.config.mjs reads at build time
-// to emit a 308. The admin UI uses this to render a deletable list.
+// Returns the full table of renames. Each entry is one {oldSlug → newSlug}
+// mapping that the Worker answers with a 308. The admin UI uses this to
+// render a deletable list.
 export async function GET(req: NextRequest) {
   return withSiteAdminContext(
     req,

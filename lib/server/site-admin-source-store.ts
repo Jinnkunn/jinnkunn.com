@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 import { createD1Executor, type D1DatabaseLike } from "./d1-executor.ts";
-import { hashProtectedRoutePassword } from "./protected-route-password.ts";
+import { hashProtectedRoutePassword, isScryptVerifier } from "./protected-route-password.ts";
 import { localContentOverridesEnabled } from "./local-content-overrides.ts";
 import { getCurrentSiteAdminActor } from "./site-admin-actor-context.ts";
 import {
@@ -14,6 +14,7 @@ import {
   type SiteAdminFileStat,
 } from "./site-admin-file-backend.ts";
 
+import { findProtectedMatch } from "../routes/strategy.ts";
 import type {
   SiteAdminProtectedRoute,
   SiteAdminRouteOverride,
@@ -28,7 +29,7 @@ import { parseDepthNumber } from "../shared/depth.ts";
 import { DEFAULT_SITE_CONFIG } from "../shared/default-site-config.ts";
 import { normalizeGoogleAnalyticsId } from "../shared/google-analytics.ts";
 import { parseGithubUserCsv } from "../shared/github-users.ts";
-import { compactId, normalizeRoutePath } from "../shared/route-utils.ts";
+import { compactId, normalizeRoutePath, pageAccessPath } from "../shared/route-utils.ts";
 import { normalizeSeoPageOverrides } from "../shared/seo-page-overrides.ts";
 import { parseSitemapExcludeEntries } from "../shared/sitemap-excludes.ts";
 import {
@@ -213,6 +214,10 @@ export interface SiteAdminSourceStore {
     delete?: boolean;
     expectedProtectedRoutesSha: string;
   }): Promise<SiteAdminRoutesSourceVersion>;
+  protectNewAddresses(
+    moves: readonly { from: string; to: string }[],
+  ): Promise<ProtectedAccessMode | null>;
+  dropProtected(paths: readonly string[]): Promise<void>;
   getSourceState(): Promise<SiteAdminSourceState>;
 }
 
@@ -468,31 +473,63 @@ class LocalSiteAdminSourceStore implements SiteAdminSourceStore {
     const auth = normalizeProtectedAccessMode(input.auth, "password");
     const password = String(input.password || "").trim();
 
-    const dir = localContentOverridesEnabled() ? CONTENT_LOCAL_DIR : CONTENT_FILESYSTEM_DIR;
-    const relPath = `${dir}/${PROTECTED_ROUTES_REL_PATH}`;
-    const file = await this.backend.readTextFile(relPath);
-    const source = await this.loadSourceSnapshot();
-    assertExpectedSha({
-      expected: input.expectedProtectedRoutesSha,
-      actual: source.version.protectedRoutesSha,
-    });
-
-    const next = upsertProtectedRoute(source.protectedRoutes, {
-      pageId,
-      path: routePath,
-      mode,
-      auth,
-      password,
-      delete: input.delete,
-    });
-    await this.writeTextFile({
-      relPath,
-      expectedSha: file?.sha ?? "",
-      content: `${JSON.stringify(next, null, 2)}\n`,
+    await this.editProtectedRoutes((rules) => {
+      assertExpectedSha({
+        expected: input.expectedProtectedRoutesSha,
+        actual: jsonSha(rules),
+      });
+      return upsertProtectedRoute(rules, {
+        pageId,
+        path: routePath,
+        mode,
+        auth,
+        password,
+        delete: input.delete,
+      });
     });
 
     const refreshed = await this.loadSourceSnapshot();
     return refreshed.version;
+  }
+
+  /**
+   * Pages keep their protection when their addresses change. Call this before
+   * they move, so that no page is ever without it. Returns what protects the
+   * first new address.
+   */
+  async protectNewAddresses(
+    moves: readonly { from: string; to: string }[],
+  ): Promise<ProtectedAccessMode | null> {
+    const rules = await this.editProtectedRoutes((saved) =>
+      moves.reduce((next, { from, to }) => protectNewAddress(next, from, to), saved));
+    return findProtectedMatch(moves[0].to, rules)?.auth ?? null;
+  }
+
+  /** For addresses that have no page any more. */
+  async dropProtected(paths: readonly string[]): Promise<void> {
+    await this.editProtectedRoutes((rules) => {
+      const kept = rules.filter((rule) => !paths.some((path) => isRuleFor(rule, path)));
+      return kept.length < rules.length ? kept : rules;
+    });
+  }
+
+  /** Saves what `edit` returns, unless it is the same list. */
+  private async editProtectedRoutes(
+    edit: (rules: StoredProtectedRoute[]) => StoredProtectedRoute[],
+  ): Promise<StoredProtectedRoute[]> {
+    const dir = localContentOverridesEnabled() ? CONTENT_LOCAL_DIR : CONTENT_FILESYSTEM_DIR;
+    const relPath = `${dir}/${PROTECTED_ROUTES_REL_PATH}`;
+    const file = await this.backend.readTextFile(relPath);
+    const rules = await this.readProtectedRoutes();
+    const next = edit(rules);
+    if (next !== rules) {
+      await this.writeTextFile({
+        relPath,
+        expectedSha: file?.sha ?? "",
+        content: `${JSON.stringify(next, null, 2)}\n`,
+      });
+    }
+    return next;
   }
 
   async getSourceState(): Promise<SiteAdminSourceState> {
@@ -1086,6 +1123,39 @@ function upsertProtectedRoute(
   if (idx >= 0) next[idx] = row;
   else next.push(row);
   return normalizeStoredProtectedRoutes(next);
+}
+
+const isRuleFor = (rule: StoredProtectedRoute, path: string) =>
+  pageAccessPath(rule.path) === pageAccessPath(path);
+
+function protectNewAddress(
+  rules: StoredProtectedRoute[],
+  from: string,
+  to: string,
+): StoredProtectedRoute[] {
+  const rule = findProtectedMatch(from, rules);
+  if (!rule) return rules;
+  // The new address may be protected already: by the same rule, by one of its
+  // own or, for a page that has none, by the rule of the page above it.
+  const current = findProtectedMatch(to, rules);
+  if (current && (current === rule || isRuleFor(current, to) || !isRuleFor(rule, from))) return rules;
+  if (rule.auth === "password" && !isScryptVerifier(rule.token)) {
+    // See verifyProtectedRoutePassword: this form is salted with the address.
+    throw new Error(
+      `The password for ${pageAccessPath(rule.path)} is saved in an older form that works only at that address. ` +
+        "Set it again under Access, then change this address.",
+    );
+  }
+  return normalizeStoredProtectedRoutes([...rules, {
+    ...rule,
+    // Not the id of the old rule: a new rule at the old address would get that
+    // id again, and the password of one would then open the other.
+    id: hashRowId(`protected:path:${to}`),
+    key: "path",
+    pageId: "",
+    path: to,
+    token: rule.auth === "password" ? rule.token : sha256Hex(`${to}\n__github__`),
+  }]);
 }
 
 function assertExpectedSha(input: { expected: string; actual: string }) {

@@ -10,7 +10,8 @@ import {
   type ContentVersion,
 } from "@/lib/server/content-store";
 import { getContentStore } from "@/lib/server/content-store-resolver";
-import { appendRedirect } from "@/lib/redirects";
+import { moveDocuments } from "@/lib/server/move-documents";
+import type { ProtectedAccessMode } from "@/lib/shared/access";
 import { assertDocumentDraftSource } from "@/lib/shared/document-draft-validation";
 import { parsePostFile } from "./meta";
 import { assertValidSlug } from "./slug";
@@ -107,15 +108,14 @@ export async function deletePost(
 }
 
 /** Rename a post to a new (still-flat) slug. Mirrors lib/pages/store's
- * movePage: the target must be vacant, and the post keeps its earlier
- * versions. Writes a redirect entry on success so /blog/<oldSlug> keeps
- * resolving via next.config.mjs.redirects(). Posts are flat by design,
- * so this is a pure rename with no reparent semantics. */
+ * movePage: the target must be vacant, and moveDocuments says what else
+ * moves. Posts are flat by design, so this is a pure rename with no
+ * reparent semantics. */
 export async function movePost(
   fromSlug: string,
   toSlug: string,
   ifMatch: ContentVersion,
-): Promise<PostDetail> {
+): Promise<PostDetail & { access: ProtectedAccessMode | null }> {
   assertValidSlug(fromSlug);
   assertValidSlug(toSlug);
   if (fromSlug === toSlug) {
@@ -136,14 +136,7 @@ export async function movePost(
   if (targetExisting) {
     throw new Error(`post already exists at ${toSlug}`);
   }
-  const { sha } = await store.moveFile(postRelPath(fromSlug), postRelPath(toSlug), {
-    ifMatch: existing.sha,
-  });
-  try {
-    await appendRedirect("posts", fromSlug, toSlug);
-  } catch {
-    // see movePage — losing the redirect is recoverable later
-  }
+  const access = await moveDocuments(store, POSTS_DIR, [{ from: fromSlug, to: toSlug, version: existing.sha }]);
   const { entry } = parsePostFile(toSlug, existing.content, { allowIncomplete: true });
-  return { entry, version: sha, source: existing.content };
+  return { entry, version: existing.sha, source: existing.content, access };
 }

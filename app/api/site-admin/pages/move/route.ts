@@ -23,6 +23,7 @@ interface MovePageCommand {
   fromSlug: string;
   toSlug: string;
   version: string;
+  withSubpages: boolean;
 }
 
 function parseCommand(
@@ -47,28 +48,27 @@ function parseCommand(
       status: 400,
     };
   }
-  return { ok: true, value: { fromSlug, toSlug, version } };
+  return { ok: true, value: { fromSlug, toSlug, version, withSubpages: body.withSubpages === true } };
 }
 
-// POST /api/site-admin/pages/move { fromSlug, toSlug, version }
+// POST /api/site-admin/pages/move { fromSlug, toSlug, version, withSubpages? }
 //
-// Reparents (or renames) a single page by re-writing its source file at
-// the new slug and deleting the old one. Two-step write/delete is not
-// atomic; on partial failure the source page survives at the old slug
-// until retry. Used by the sidebar's drag-reparent flow.
+// Renames a page or puts it below another one. Its versions, its access rule
+// and visitors of the old address follow, see lib/server/move-documents.ts.
+// Only this page moves, unless `withSubpages` asks for the pages below it too.
 export async function POST(req: NextRequest) {
   return withSiteAdminContext(
     req,
     async (actor) => {
       const parsed = await readSiteAdminJsonCommand(req, parseCommand);
       if (!parsed.ok) return parsed.res;
-      const { fromSlug, toSlug, version } = parsed.value;
+      const { fromSlug, toSlug, version, withSubpages } = parsed.value;
       let result: "success" | "source_conflict" | "error" = "success";
       let code = "OK";
       let message = "";
       let status = 200;
       try {
-        const detail = await movePage(fromSlug, toSlug, version);
+        const detail = await movePage(fromSlug, toSlug, version, { withSubpages });
         await writeSiteAdminAuditLog({
           actor: actor.login,
           action: "pages.move",
@@ -78,12 +78,14 @@ export async function POST(req: NextRequest) {
           result,
           code,
           message,
-          metadata: { fromSlug, toSlug, version },
+          metadata: { fromSlug, toSlug, version, subpages: detail.subpages },
         });
         return apiPayloadOk({
           fromSlug,
           toSlug: detail.entry.slug,
           version: detail.version,
+          access: detail.access,
+          subpages: detail.subpages,
         });
       } catch (err) {
         if (err instanceof ContentStoreConflictError) {
@@ -102,7 +104,7 @@ export async function POST(req: NextRequest) {
           if (raw.includes("already exists")) {
             result = "error";
             code = "TARGET_EXISTS";
-            message = `a page already exists at ${toSlug}`;
+            message = `a ${raw}`;
             status = 409;
           } else {
             result = "error";

@@ -3,54 +3,10 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { registerHooks } from "node:module";
-import test, { after, mock } from "node:test";
+import test from "node:test";
 
-import { createClient } from "@libsql/client";
+import { ADMIN, call, client, importFile } from "../helpers/admin-api.mjs";
 
-import { issueSiteAdminAppToken } from "../../lib/server/site-admin-app-token.ts";
-import { registerNextModuleHooks } from "../helpers/next-module-hooks.mjs";
-import { registerServerModuleHooks } from "../helpers/server-module-hooks.mjs";
-
-registerNextModuleHooks();
-registerServerModuleHooks();
-registerHooks({
-  resolve: (specifier, context, nextResolve) =>
-    nextResolve(/^next\/(server|cache|headers)$/.test(specifier) ? `${specifier}.js` : specifier, context),
-});
-
-const ADMIN = "owner@example.test";
-Object.assign(process.env, {
-  CLOUDFLARE_ACCOUNT_ID: "fixture",
-  CLOUDFLARE_API_TOKEN: "fixture",
-  SITE_ADMIN_APP_TOKEN_SECRET: "secret-for-tests",
-  SITE_ADMIN_AUDIT_D1_DATABASE_ID: "fixture",
-  SITE_ADMIN_AUTH_MODE: "legacy",
-  SITE_ADMIN_EMAILS: ADMIN,
-  SITE_ADMIN_STORAGE: "db",
-});
-// The audit log is written over HTTP. No test request may leave the machine.
-mock.method(globalThis, "fetch", async () => Response.json({ success: true }));
-
-// One database for the whole file: the routes keep their binding once they have it.
-const client = createClient({ url: ":memory:" });
-after(() => client.close());
-for (const name of ["001_content_files.sql", "002_content_files_history.sql"]) {
-  await client.executeMultiple(await readFile(new URL(`../../migrations/${name}`, import.meta.url), "utf8"));
-}
-const asD1 = (result) => ({ results: result.rows, meta: { changes: result.rowsAffected }, success: true });
-const prepare = (sql, args = []) => ({
-  sql,
-  args,
-  bind: (...values) => prepare(sql, values),
-  all: async () => asD1(await client.execute({ sql, args })),
-});
-globalThis[Symbol.for("__cloudflare-context__")] = {
-  env: { SITE_ADMIN_DB: { prepare, batch: async (statements) => (await client.batch(statements)).map(asD1) } },
-};
-
-const { NextRequest } = await import("next/server");
 const announcements = await import("../../app/api/site-admin/announcements/route.ts");
 const deletedItems = await import("../../app/api/site-admin/versions/deleted/route.ts");
 const pageItem = await import("../../app/api/site-admin/pages/[...slug]/route.ts");
@@ -59,31 +15,9 @@ const postItem = await import("../../app/api/site-admin/posts/[slug]/route.ts");
 const postMove = await import("../../app/api/site-admin/posts/move/route.ts");
 const versions = await import("../../app/api/site-admin/versions/route.ts");
 
-const { token } = issueSiteAdminAppToken(ADMIN, { environment: "staging" });
-async function call(handler, path, { body, method = body ? "POST" : "GET", params, signedIn = true } = {}) {
-  const request = new NextRequest(`https://staging.example.test/api/site-admin/${path}`, {
-    body: body && JSON.stringify(body),
-    headers: signedIn ? { authorization: `Bearer ${token}` } : {},
-    method,
-  });
-  const response = await handler(request, { params: Promise.resolve(params) });
-  const payload = await response.json();
-  return { status: response.status, code: payload.code, data: payload.data };
-}
 const listDeleted = async (kind) => (await call(deletedItems.GET, `versions/deleted?kind=${kind}`)).data.items;
 const history = async (path, limit = 12) =>
   (await call(versions.GET, `versions?path=${path}&limit=${limit}`)).data.history;
-
-/** A document that was copied into the database, so no save is on record. */
-async function importFile(path, body) {
-  const sha = createHash("sha1").update(body).digest("hex");
-  await client.execute({
-    sql: `INSERT INTO content_files (rel_path, body, is_binary, sha, size, updated_at, updated_by)
-          VALUES (?, ?, 0, ?, ?, ?, 'importer')`,
-    args: [path, body, sha, Buffer.byteLength(body), Date.UTC(2026, 3, 27)],
-  });
-  return sha;
-}
 
 test("a page deleted without an edit is listed and can be restored", async () => {
   const text = "---\ntitle: 奕玲的页面\n---\nNever edited.";

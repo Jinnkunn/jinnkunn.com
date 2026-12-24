@@ -36,7 +36,7 @@ export const reachedNext = async (response) => response.status === 404 && (await
 export function publishedSite(t, { sources = {}, rules = [], bundledRules = [], workerVersion = "worker" } = {}) {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
-  for (const file of ["004_static_shell_overlays.sql", "010_static_shell_overlay_active.sql"]) {
+  for (const file of ["001_content_files.sql", "004_static_shell_overlays.sql", "010_static_shell_overlay_active.sql"]) {
     db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), "utf8"));
   }
   const publish = (snapshotId, published, policy = { rules }, files = {}) => {
@@ -53,6 +53,9 @@ export function publishedSite(t, { sources = {}, rules = [], bundledRules = [], 
     db.prepare("INSERT OR REPLACE INTO static_shell_overlay_active VALUES (?, ?, NULL, 1)").run(workerVersion, snapshotId);
   };
   publish("first", sources);
+  /** What Site Admin saves, before anybody publishes it. */
+  const save = (path, text) => db.prepare(`INSERT OR REPLACE INTO content_files
+    (rel_path, body, sha, size, updated_at) VALUES (?, ?, 'fixture', 0, 1)`).run(path, Buffer.from(text));
 
   const statement = (sql, params = []) => ({
     bind: (...values) => statement(sql, values),
@@ -71,7 +74,7 @@ export function publishedSite(t, { sources = {}, rules = [], bundledRules = [], 
     },
   };
   const visit = (path, init) => worker.fetch(new Request(`${ORIGIN}${path}`, init), env, {});
-  return { env, publish, visit };
+  return { env, publish, save, visit };
 }
 
 /** Runs `render` the way the Next.js server renders a page of this site. */

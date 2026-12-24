@@ -120,6 +120,11 @@ path for public pages, and it is what keeps saved drafts out of them.
   paper. The HTML export draws it from the page's `og:image:alt`
   (`scripts/build/share-pictures.mjs`), and the publication stores it with the page.
   Where a picture is missing, the Worker redirects to the portrait.
+- An address without a page may belong to a page or post that was renamed. The
+  Worker then looks in the table of renames that Site Admin saves
+  (`redirects.json`) and answers `308` to the address where the publication has
+  that page, or where a GitHub rule covers it. That table is the only saved
+  content that public pages depend on without a publication.
 - The OpenNext runtime handles the rest: pages with no prerendered HTML, pages
   behind GitHub sign-in, and signed-out requests to staging.
 - Every answer from staging carries `x-robots-tag: noindex, nofollow`, which keeps

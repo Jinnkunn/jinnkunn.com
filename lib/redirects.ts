@@ -1,7 +1,7 @@
-// Persistent redirect map for renamed pages and posts. Lives at
-// `content/redirects.json` so it ships with the rest of the content
-// repo and is read by next.config.mjs at build time to emit proper
-// 308 redirects (`/old-slug` → `/new-slug`).
+// The table of renamed pages and posts, saved as `redirects.json` next to the
+// content. For an address without a page, cloudflare/worker-entry.mjs looks here
+// which page used to have it, and leads visitors to the address where that page
+// is published. The table itself is not part of a publication.
 //
 // Schema:
 //   {
@@ -9,10 +9,8 @@
 //     "posts": { "<oldSlug>": "<newSlug>" }
 //   }
 //
-// On every successful movePage / movePost, we call appendRedirect to
-// append a fresh entry. We also rewrite any existing entry whose
-// destination matches the from-slug so multi-hop renames don't form
-// chains: A → B → C becomes A → C and B → C, never A → B → C.
+// Every movePage / movePost adds an entry, and entries that led to the old
+// slug follow: A → B → C is saved as A → C and B → C.
 
 import {
   ContentStoreConflictError,
@@ -20,21 +18,34 @@ import {
   type ContentStore,
 } from "./server/content-store.ts";
 import { getContentStore } from "./server/content-store-resolver.ts";
-import {
-  buildNextRedirects,
-  emptyRedirectsTable,
-  normalizeRedirectsTable,
-  type RedirectKind,
-  type RedirectsTable,
-} from "./redirects-shape.ts";
 
-export {
-  buildNextRedirects,
-  emptyRedirectsTable,
-  normalizeRedirectsTable,
-  type RedirectKind,
-  type RedirectsTable,
-};
+export type RedirectKind = "pages" | "posts";
+
+export interface RedirectsTable {
+  pages: Record<string, string>;
+  posts: Record<string, string>;
+}
+
+function emptyRedirectsTable(): RedirectsTable {
+  return { pages: {}, posts: {} };
+}
+
+export function normalizeRedirectsTable(raw: unknown): RedirectsTable {
+  if (!raw || typeof raw !== "object") return emptyRedirectsTable();
+  const obj = raw as Record<string, unknown>;
+  const out = emptyRedirectsTable();
+  for (const kind of ["pages", "posts"] as const) {
+    const sub = obj[kind];
+    if (sub && typeof sub === "object" && !Array.isArray(sub)) {
+      for (const [from, to] of Object.entries(sub)) {
+        if (typeof from === "string" && typeof to === "string" && from && to) {
+          out[kind][from] = to;
+        }
+      }
+    }
+  }
+  return out;
+}
 
 const REDIRECTS_REL = "redirects.json";
 
@@ -104,31 +115,18 @@ export async function deleteRedirectFromStore(
   }
 }
 
-/** Append a single (fromSlug → toSlug) entry. Idempotent — overwrites
- * any prior entry for the same fromSlug. Also collapses chains: any
- * existing entry that pointed at fromSlug is rewritten to point at
- * toSlug. Falls through silently when fromSlug === toSlug. */
-export async function appendRedirect(
+/** Remember where documents went, one entry per move. */
+export async function appendRedirects(
   kind: RedirectKind,
-  fromSlug: string,
-  toSlug: string,
+  moves: readonly { from: string; to: string }[],
 ): Promise<void> {
-  if (!fromSlug || !toSlug || fromSlug === toSlug) return;
+  if (moves.length === 0) return;
   const store = await getContentStore();
   // Optimistic concurrency: read, mutate, write with ifMatch. Retry
   // once on conflict (rare — only happens when a parallel rename runs).
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const { table, sha } = await readRedirectsFile(store);
-    const sub = table[kind];
-    sub[fromSlug] = toSlug;
-    // Collapse chains: anyone aimed at the old slug now hops directly
-    // to the new one. Also drop any self-redirect that emerges.
-    for (const [from, to] of Object.entries(sub)) {
-      if (to === fromSlug) sub[from] = toSlug;
-      if (sub[from] === from) delete sub[from];
-    }
-    // Don't redirect a slug to itself or to a slug that points back.
-    if (sub[toSlug] === fromSlug) delete sub[toSlug];
+    for (const { from, to } of moves) addRename(table[kind], from, to);
     const next = serializeRedirectsTable(table);
     try {
       await store.writeFile(REDIRECTS_REL, next, { ifMatch: sha });
@@ -145,6 +143,16 @@ export async function appendRedirect(
       throw err;
     }
   }
+}
+
+function addRename(renames: Record<string, string>, fromSlug: string, toSlug: string): void {
+  renames[fromSlug] = toSlug;
+  // Anyone aimed at the old slug now goes directly to the new one.
+  for (const [from, to] of Object.entries(renames)) {
+    if (to === fromSlug) renames[from] = toSlug;
+  }
+  // A page lives at the new slug now, so that address leads nowhere else.
+  delete renames[toSlug];
 }
 
 function isRedirectsTableEmpty(table: RedirectsTable): boolean {

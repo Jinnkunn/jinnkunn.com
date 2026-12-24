@@ -294,6 +294,44 @@ async function serveSharePicture(request, env, key, assetPath) {
   return new Response(request.method === "HEAD" ? null : jpeg, { headers: { "content-type": "image/jpeg", ...headers } });
 }
 
+// The address where visitors find a page or post that has another address by
+// now. Site Admin saves a rename before it is published, so until then that is
+// still the earlier address. The table of renames is the one saved file that is
+// read without a publication; every address of a page leads to its latest one.
+async function findPublishedAddress(env, key, pathname, policy) {
+  const isPost = pathname.startsWith("/blog/");
+  const slug = pathname.replace(/^\/(?:blog\/|pages\/)?/, "");
+  try {
+    const db = staticOverlayDb(env);
+    const file = await db.prepare("SELECT CAST(body AS TEXT) AS body FROM content_files WHERE rel_path = 'redirects.json'").first();
+    const renames = JSON.parse(file?.body ?? "{}")[isPost ? "posts" : "pages"] ?? {};
+    const latest = typeof renames[slug] === "string" ? renames[slug] : slug;
+    for (const other of [latest, ...Object.keys(renames).filter((old) => renames[old] === latest)]) {
+      if (other === slug) continue;
+      const address = `${isPost ? "/blog/" : "/"}${other}`;
+      // The publication has no HTML for a page behind GitHub sign-in.
+      if (pickStaticProtectedRule(address, policy)?.auth === "github") return address;
+      const published = await db.prepare(`SELECT 1 FROM static_shell_overlay_active a
+        JOIN static_shell_overlay_versions v ON v.snapshot_id = a.snapshot_id AND v.asset_path IN (?, ?, ?, ?)
+        WHERE a.worker_version_id = ? LIMIT 1`)
+        .bind(...staticAssetPathForRoute(address), privatePasswordShellPath(address), key).first();
+      if (published) return address;
+    }
+  } catch {
+    // Without the table this is an address like any other.
+  }
+  return "";
+}
+
+function redirectToAddress(request, address) {
+  const url = new URL(request.url);
+  url.pathname = address;
+  // Browsers ask again each time: a new page may be created at the old address.
+  return new Response(null, { status: 308, headers: {
+    location: url.toString(), "cache-control": "public, max-age=0, must-revalidate", vary: RSC_VARY,
+  } });
+}
+
 async function tryServeVersionedShell(request, env, key, pathname) {
   if (shouldBypassStatic(pathname)) return null;
   if (pathname === CV_PATH) {
@@ -316,6 +354,11 @@ async function tryServeVersionedShell(request, env, key, pathname) {
   if (!Array.isArray(policy?.rules) || !/^[a-f0-9]{64}$/.test(row.publication_sha)) throw new Error("Active publication is unavailable.");
   const rule = pickStaticProtectedRule(pathname, policy);
   if (row.asset_path === passwordAsset && rule?.auth !== "password") throw new Error("Protected publication is unavailable.");
+  // Before the access check, because the other address asks for its own password.
+  if (!row.asset_path && rule?.auth !== "github") {
+    const address = await findPublishedAddress(env, key, pathname, policy);
+    if (address) return isRscRequest(request) ? requireDocumentNavigation() : redirectToAddress(request, address);
+  }
   const accessResponse = await enforceVersionedRouteAccess(request, env, pathname, rule);
   // A matching bundled GitHub rule still requires Next.js session checks.
   if (accessResponse || rule?.auth === "github") return accessResponse;
