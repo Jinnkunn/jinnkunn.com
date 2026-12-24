@@ -16,62 +16,42 @@ The active deployment is Cloudflare Workers. Choose the path that matches the ch
 
 Use [Production Promotion](docs/runbooks/production-promotion.md) for the production dry run, SHA confirmation, and rollback. Use [Content Draft/Live](docs/runbooks/content-draft-live.md) for content recovery and [Calendar Observation Sync](docs/runbooks/calendar-observation-sync.md) for calendar receipts and Live-only retries. A saved draft or a queued job is not confirmation that the frontend changed.
 
-## Content-Backed Site (Super-Like)
+## Content
 
-This repo can compile a page tree (via the configured content source) into a static Next.js site.
+The home page, posts, pages, collections, settings, and announcements live in
+Cloudflare D1, not in this repository. Edit them in Site Admin at `/site-admin`.
 
-### 1) Create "Site Admin" Page
+- Staging and production have separate databases with separate content.
+- Saving makes a draft. Visitors see it only after you review and publish it.
+- The files under `content/` are a copy that can be out of date. Local development,
+  tests, and CI read them. **Changing them does not change the live site.**
 
-- Create a page (e.g. `Site Admin`).
-- Under it, create child pages (these become site pages, recursive).
-- Add a **Code** block (language: `json`) containing site config (legacy/advanced). Example:
+See [Content Draft/Live](docs/runbooks/content-draft-live.md) for saving, publishing,
+and recovery, and [D1 Bindings](docs/runbooks/d1-bindings.md) for the databases.
 
-```json
-{
-  "siteName": "Jinkun Chen.",
-  "lang": "en",
-  "seo": {
-    "title": "Jinkun Chen",
-    "description": "Personal site.",
-    "favicon": "/assets/favicon.png",
-    "ogImage": "/assets/profile.png"
-  },
-  "nav": {
-    "top": [
-      { "href": "/", "label": "Home" },
-      { "href": "/publications", "label": "Publications" }
-    ],
-    "more": [{ "href": "/blog", "label": "Blog" }]
-  },
-  "content": {
-    "rootPageId": null,
-    "homePageId": null,
-    "sitemapAutoExclude": {
-      "enabled": true,
-      "excludeSections": [],
-      "maxDepthBySection": { "teaching": 5 }
-    }
-  }
-}
-```
+### Local Content
 
-#### Optional: Provision Databases (Recommended)
+`npm run dev` reads the files under `content/`. A Site Admin that runs locally also
+saves to those files, so check `git status` before you commit.
 
-To make the `Site Admin` page feel like a real backend, you can provision 3 inline databases:
+`npm run build` runs `prebuild` first. `CONTENT_SYNC_MODE` sets what it does:
 
-- `Site Settings` (site name, SEO, sitemap policy, content root/home page id)
-- `Navigation` (top nav + More dropdown)
-- `Route Overrides` (optional pageId -> route mapping)
+- `stubs` (default): use the files under `content/` as they are, and write the
+  indexes in `content/generated/`.
+- `db` (default when `SITE_ADMIN_STORAGE=db`): first copy the content of a D1
+  database into `content/`, without the password-protected pages.
+  `SITE_ADMIN_DB_ENV` picks the database: `staging` or `production`.
+- `notion`: the old import from Notion. The site no longer uses it.
 
-If these databases exist, `npm run sync:notion` will prefer them over the JSON code block.
+The release and publish commands fetch the right content themselves and set this
+mode for their own build.
 
-To auto-create and seed them from the existing JSON config:
+## Environment Variables
 
-```bash
-npm run provision:admin
-```
-
-### 2) Env Vars (Runtime + Admin)
+Staging and production keep plain values in `wrangler.toml` and secrets in the
+Worker. Set a secret only the way
+[Runner Secrets](docs/runbooks/runner-secrets.md#worker-side-secrets-staging-and-production)
+describes. Do not use `wrangler secret put`: all public pages would answer `503`.
 
 Required for `/site-admin` login:
 - `NEXTAUTH_SECRET` (or `AUTH_SECRET`)
@@ -87,9 +67,6 @@ Optional GitHub OAuth fallback:
 - `GITHUB_SECRET`
 - `SITE_ADMIN_GITHUB_USERS` (comma-separated GitHub usernames, e.g. `jinnkunn,@someone`)
 
-Required for Flags SDK:
-- `FLAGS_SECRET` (32-byte base64url secret, e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`)
-
 Optional:
 - `CONTENT_GITHUB_USERS` (allowlist for viewing protected content)
 - `DEPLOY_HOOK_URL` + `DEPLOY_TOKEN` (for signed deploy API / Site Admin deploy)
@@ -97,27 +74,13 @@ Optional:
 - `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_WORKER_NAME` (Cloudflare API deploy mode)
 - `SITE_ADMIN_AUDIT_D1_DATABASE_ID` (optional, writes admin save/deploy/conflict audit events to D1)
 - `DEPLOY_PROVIDER=cloudflare|generic` (optional override)
-- `GITHUB_APP_PRIVATE_KEY_FILE` (use PEM file path instead of inline `GITHUB_APP_PRIVATE_KEY`)
 - `DEPLOY_HOOK_TIMEOUT_MS` (default `10000`)
 - `DEPLOY_HOOK_MAX_ATTEMPTS` (default `3`)
 - `DEPLOY_HOOK_RETRY_BASE_DELAY_MS` (default `350`)
 
-GitHub Actions (`CI`, `UI Smoke`, `UI Compare`, `Search Snapshots`, `Production Quality`) read:
-- `FLAGS_SECRET` from repo/org secret `FLAGS_SECRET`
-- `NEXTAUTH_SECRET` from secret `NEXTAUTH_SECRET` (if missing, workflow auto-generates an ephemeral CI-only value)
-
-### 3) Content Sync Mode
-
-```bash
-npm run build
-```
-
-`prebuild` is controlled by `CONTENT_SYNC_MODE`:
-
-- `stubs` (default): generate minimal `content/generated/*` stubs, no external sync dependency.
-- `notion` (legacy): run `npm run sync:notion` (requires `NOTION_TOKEN` + `NOTION_SITE_ADMIN_PAGE_ID`).
-
-Primary content now lives under `content/{posts,pages,home.json,news.json,publications.json,teaching.json,works.json}` and is edited via `/site-admin` (web) or the Tauri workspace app.
+The GitHub workflows `CI`, `UI Smoke`, `UI Compare`, `Search Snapshots`, and
+`Production Quality` read `NEXTAUTH_SECRET` from the repository secret of the same
+name. If it is missing, they use a temporary value.
 
 ## Deploy API (Signed POST)
 
@@ -168,11 +131,9 @@ See `apps/workspace/README.md` for setup and scope.
 
 ## Site Admin Status
 
-The admin UI includes a quick sanity-check page:
-
-- `/site-admin/status`
-
-It shows key build info, content sync metadata, search index stats, and a best-effort freshness indicator.
+In `/site-admin`, open **Publish**, then **Diagnostics and recovery**. It shows the
+running build, the content sync, the generated files, and whether the required
+settings are present.
 
 Admin save/deploy/conflict audit logging can be enabled with D1 (`SITE_ADMIN_AUDIT_D1_DATABASE_ID`).
 
@@ -330,25 +291,20 @@ CI currently runs with `A11Y_FAIL_ALL=1` (the sampled audited pages are blocking
 
 Run the full pipeline:
 
-- sync raw HTML from the live site
-- audit Notion/Super blocks in use
 - run UI smoke checks
+- run accessibility checks
 - generate UI snapshots
 
 ```bash
 npm run check:ui
 ```
 
-To skip syncing (offline / only validate current local content):
-
-```bash
-SKIP_SYNC=1 npm run check:ui
-```
+Set `CHECK_COMPARE=1` to also run `snapshot:compare`.
 
 ## GitHub Actions
 
 - `CI`: `npm ci` + `check:scripts` + `build` + `test` + **quick UI smoke** + **full-site axe a11y checks** + **performance budgets**.
 - `UI Smoke`: manual only (workflow_dispatch). Runs build + E2E smoke checks against a local dev server.
-- `Production Quality`: manual only (workflow_dispatch). Runs Playwright smoke checks + sitemap/canonical/internal-link quality checks on the production origin.
+- `Production Quality`: every Monday, or manually. Runs Playwright smoke checks + sitemap/canonical/internal-link quality checks on the production origin.
 - `UI Compare`: manual, captures screenshots from orig vs clone.
 - `Search Snapshots`: manual, captures search overlay screenshots from a deployment.
