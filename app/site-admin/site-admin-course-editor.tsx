@@ -261,14 +261,17 @@ function CourseSchedule({ course, onChange }: { course: Course; onChange: (cours
     const same = (row: CourseRow, place: number) => row.kind === kind && (event.shiftKey ? place < index : place > index);
     const row = event.shiftKey ? schedule.findLast(same) : schedule.find(same);
     if (row) focusPart(row, "topic");
-    else if (kind === "class" && !event.shiftKey) add(newCourseRow("class", nextClassDate(schedule)));
+    // Not a new class at once: most often this was the last topic of the term.
+    else if (kind === "class" && !event.shiftKey) focusPart(undefined, "add");
   }
 
   function pasteTopics(event: ClipboardEvent<HTMLInputElement>, index: number) {
     const topics = pastedTopics(event.clipboardData.getData("text/plain"));
     if (!topics.length) return;
     event.preventDefault();
-    apply(fillTopics(schedule, index, topics), { message: `Filled in ${topics.length} topics.` });
+    const next = fillTopics(schedule, index, topics);
+    const more = next.length - schedule.length;
+    apply(next, { message: `Filled in ${topics.length} topics${more ? `, ${more} of them in new rows at the end` : ""}.` });
   }
 
   function leaveRow(event: FocusEvent<HTMLElement>) {

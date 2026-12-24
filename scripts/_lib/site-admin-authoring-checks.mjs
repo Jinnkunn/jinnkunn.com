@@ -174,10 +174,11 @@ export async function checkCourseAuthoring({ page, docs, eventually }) {
   await schedule.getByLabel("First class", { exact: true }).fill(`${year}-01-04`);
   await schedule.getByLabel("Last class", { exact: true }).fill(`${year}-01-17`);
   await schedule.getByRole("button", { name: "Add 2 classes", exact: true }).click();
-  // The cursor is in the first topic now, and Enter goes to the next one.
-  await page.keyboard.type("First topic");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("Second topic");
+  // The cursor is in the first topic now. Enter goes to the next one, and does not add a class after the last.
+  for (const topic of ["First topic", "Second topic"]) {
+    await page.keyboard.type(topic);
+    await page.keyboard.press("Enter");
+  }
   await schedule.getByRole("button", { name: /^Add a deadline/ }).last().click();
   await page.keyboard.type("Assignment 1");
   const rows = () => matter(docs.get(path), {}).data.course.schedule.map(({ kind = "class", topic }) => `${kind}: ${topic}`);
