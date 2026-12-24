@@ -1297,7 +1297,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     setWarning("");
     setNotice("");
     try {
-      await writeJson<MutationPayload>(
+      const { version: savedVersion } = await writeJson<MutationPayload>(
         endpointFor(selectedAtStart.kind, selectedAtStart.id),
         "PATCH",
         {
@@ -1312,7 +1312,12 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       // The author may have opened another document while the round-trip was
       // in flight; writing this response into it would overwrite their body.
       if (selectionGateRef.current.isStale(token)) return;
-      const next = toEditableDetail(selectedAtStart.kind, selectedAtStart.id, detail);
+      // Another window can save between these two requests. Its text was never shown here, so this
+      // window goes on from its own save, and its next save asks which text to keep.
+      const overtaken = savedVersion !== undefined && detail.version !== savedVersion;
+      const next = overtaken
+        ? { ...selectedAtStart, source: sourceAtStart, version: savedVersion }
+        : toEditableDetail(selectedAtStart.kind, selectedAtStart.id, detail);
       const newerLocalEdits = selectedSourceDraftRef.current !== sourceAtStart ||
         JSON.stringify(collectionDraftRef.current) !== JSON.stringify(collectionAtStart);
       setSelected(selectedAtStart.raw && newerLocalEdits ? { ...next, raw: true } : next);
@@ -1322,12 +1327,12 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
         selectedAtStart.id,
         detail,
       );
-      if (!newerLocalEdits) {
+      if (!newerLocalEdits && !overtaken) {
         setSourceDraft(next.source);
         if (!options.quiet) setContentForm(form);
       }
       setContentFormBaseline(
-        newerLocalEdits
+        newerLocalEdits || overtaken
           ? sourceAtStart
           : !detail.raw && (selectedAtStart.kind === "posts" || selectedAtStart.kind === "pages")
             ? sourceForEditedContent(selectedAtStart.kind, form)

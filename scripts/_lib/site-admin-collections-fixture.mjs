@@ -34,6 +34,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
   const published = new Map(saved);
   const versions = new Map([...saved.keys()].map((name) => [name, 1]));
   const failures = new Map();
+  const beforeRead = new Map();
   const writes = [];
   const unexpected = [];
   const jobs = [];
@@ -61,6 +62,13 @@ export function createCollectionsFixture({ includePost = false } = {}) {
       recommendedAction: { kind: activeJob() ? "watch-release" : pending() ? "smart-release" : "noop", label: "Publish", destructive: false },
     },
   });
+  function changeRemotely(name, source) { saved.set(name, source); versions.set(name, versions.get(name) + 1); }
+  function read(name) {
+    const change = beforeRead.get(name);
+    beforeRead.delete(name);
+    if (change) changeRemotely(name, change(saved.get(name)));
+    return name === POST_PATH ? postDetail() : detail(name);
+  }
   function detail(name) {
     const definition = SITE_COMPONENT_DEFINITIONS.find((def) => def.name === name);
     return { name, title: definition.label, href: definition.primaryRoute, definition,
@@ -99,7 +107,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
       if (path === "/api/site-admin/home") return json({ data: { title: "Home", bodyMdx: "Fixture home" }, sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/now") return json({ data: { current: { text: "", context: "", location: "", updatedAt: "" }, updates: [] }, sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/posts") return json({ count: includePost ? 1 : 0, posts: includePost ? [postDetail()] : [] });
-      if (includePost && path === `/api/site-admin/posts/${POST_SLUG}`) return json(postDetail());
+      if (includePost && path === `/api/site-admin/posts/${POST_SLUG}`) return json(read(POST_PATH));
       if (path === "/api/site-admin/pages") return json({ count: 0, pages: [] });
       if (path === "/api/site-admin/pages/tree") return json({ slugs: [], sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/routes") return json({ protectedRoutes: [], sourceVersion: { protectedRoutesSha: "fixture" } });
@@ -107,7 +115,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
       if (path === "/api/site-admin/versions") return json({ path: url.searchParams.get("path"), sourceVersion: { fileSha: "fixture" }, sessions: [], hasOlder: false });
       if (path === "/api/site-admin/components") return json({ components: SITE_COMPONENT_DEFINITIONS, summaries: summaries(), usage: {} });
       const name = path.match(/^\/api\/site-admin\/components\/([^/]+)$/)?.[1];
-      if (saved.has(name)) return json(detail(name));
+      if (saved.has(name)) return json(read(name));
       if (path === "/api/site-admin/release-jobs") return json({ jobs, runners: { agents: summary().release.runners, queuedCount: jobs.filter((job) => job.status === "queued").length, runningCount: jobs.filter((job) => job.status === "running").length } });
     }
     if (req.method() === "PATCH") {
@@ -158,5 +166,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
   return { handle, saved, published, writes, unexpected, jobs, failures, entries, completeRelease,
     setRunnerOnline(value) { runnerOnline = value; },
     setCalendarSync(value) { calendarSync = value; },
-    changeRemotely(name, source) { saved.set(name, source); versions.set(name, versions.get(name) + 1); } };
+    changeRemotely,
+    /** Another window that saves right before this text is read the next time. */
+    changeBeforeNextRead(name, change) { beforeRead.set(name, change); } };
 }

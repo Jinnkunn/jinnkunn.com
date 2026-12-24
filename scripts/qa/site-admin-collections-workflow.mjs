@@ -42,10 +42,15 @@ async function main() {
     assert.equal(auth.ok, true, auth.reason);
     browser = await launchBrowser({ args: ["--host-resolver-rules=MAP staging.jinkunchen.com 127.0.0.1", "--no-proxy-server"] });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-    await context.addCookies(auth.cookie.split("; ").filter((part) => !part.startsWith("__Secure-")).map((part) => {
+    const cookies = auth.cookie.split("; ").filter((part) => !part.startsWith("__Secure-")).map((part) => {
       const index = part.indexOf("=");
       return { name: part.slice(0, index), value: part.slice(index + 1), url: origin, secure: false };
-    }));
+    });
+    await context.addCookies(cookies);
+    const fromLocalServer = async (route, url) => {
+      const response = await route.fetch({ url: `${localOrigin}${url.pathname}${url.search}`, headers: { ...route.request().headers(), cookie: auth.cookie }, maxRedirects: 0 });
+      await route.fulfill({ response });
+    };
     const fixture = createCollectionsFixture();
     const qaPosts = [
       { slug: "when-an-ai-agent-says-i-who-are-we-trusting", title: "Long title: When an AI Agent Says I, Who Are We Trusting? A publication title that must never overlap the date column", dateText: "October 4, 2026", dateIso: "2026-10-04", href: "/blog/when-an-ai-agent-says-i-who-are-we-trusting", version: "fixture-post-one" },
@@ -69,8 +74,7 @@ async function main() {
       }
       if (url.pathname.startsWith("/api/site-admin/")) return fixture.handle(route);
       if (req.method() !== "GET") throw new Error(`Unexpected write outside fixture: ${req.url()}`);
-      const response = await route.fetch({ url: `${localOrigin}${url.pathname}${url.search}`, headers: { ...req.headers(), cookie: auth.cookie }, maxRedirects: 0 });
-      await route.fulfill({ response });
+      await fromLocalServer(route, url);
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
@@ -126,7 +130,8 @@ async function main() {
     const saved = async (name, check) => {
       await eventually(() => check(fixture.entries(name)), `${name} saved`);
       await eventually(async () => {
-        const saving = page.getByRole("button", { name: "Saving draft", exact: true });
+        // In a list the save button keeps its label; the status line says that a save is running.
+        const saving = page.getByRole("status").filter({ hasText: /^Saving draft/ });
         const readyToSave = page.getByRole("button", { name: "Save draft", exact: true })
           .and(page.locator("button:enabled"));
         assert.equal(await saving.or(readyToSave).count(), 0);
@@ -599,6 +604,44 @@ async function main() {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     assert.deepEqual(fixture.unexpected, [], "All admin requests must remain inside the fixture");
+
+    log("Two windows: one saves between the other's save and the read that follows it");
+    await Promise.all([
+      { name: "news", title: "News", address: "view=collections&kind=components&id=news",
+        change: (source) => source.replace("<NewsEntry", '<NewsEntry entryId="news-two" date="2026-10-02">\n\nWords of the other window.\n\n</NewsEntry>\n\n<NewsEntry'),
+        async field(tab) {
+          await tab.locator("[data-entry-trigger]").filter({ hasText: "Initial news body." }).click();
+          return tab.getByRole("region", { name: /^Edit / }).locator('[contenteditable="true"][aria-label="Body"]');
+        } },
+      { name: "posts/mobile-fixture.mdx", title: "Mobile fixture post", address: "view=posts&kind=posts&id=mobile-fixture",
+        change: (source) => source.replace("Second paragraph.", "Words of the other window."),
+        field: async (tab) => tab.getByLabel("Title", { exact: true }) },
+    ].map(async ({ name, title, address, change, field }) => {
+      const other = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+      await other.addCookies(cookies);
+      const store = createCollectionsFixture({ includePost: true });
+      await other.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort("blockedbyclient");
+        return url.pathname.startsWith("/api/site-admin/") ? store.handle(route) : fromLocalServer(route, url);
+      });
+      const tab = await other.newPage();
+      tab.setDefaultTimeout(12_000);
+      await tab.goto(`${origin}/site-admin?area=content&${address}`);
+      const input = await field(tab);
+      await input.waitFor();
+      store.changeBeforeNextRead(name, change);
+      await input.fill("First words of this window");
+      await eventually(() => assert.match(store.saved.get(name), /First words of this window[^]*Words of the other window|Words of the other window[^]*First words of this window/), `${title}: both windows saved`);
+      // Longer than an editor waits before it saves by itself.
+      await tab.waitForTimeout(2_200);
+      assert.match(store.saved.get(name), /Words of the other window/, `${title}: an automatic save must not replace the other window's text`);
+      await input.fill("Second words of this window");
+      await tab.getByText(`${title} changed elsewhere`, { exact: true }).waitFor();
+      assert.match(store.saved.get(name), /Words of the other window/, `${title}: the other window's text stays until the author decides`);
+      assert.deepEqual(store.unexpected, []);
+      await other.close();
+    }));
     assert.deepEqual(errors, [], "No browser runtime errors");
     log(`Network diagnostics: ${JSON.stringify({ blockedRequests, missingResources })}`);
     assert.deepEqual(missingResources, [], "No local assets or public-page prefetches may be missing");

@@ -35,3 +35,14 @@ test("fixture version checks, failures and publish snapshots model separate draf
   const summary = (await request(fixture, "mobile/summary")).data.summary;
   assert.equal(summary.source.pendingDeploy, true);
 });
+test("fixture lets another window save between a save and the read that follows it", async () => {
+  const fixture = createCollectionsFixture();
+  const { source, version } = (await request(fixture, "components/news")).data;
+  fixture.changeBeforeNextRead("news", (text) => text.replace("Initial news body.", "Other window."));
+  const saved = (await request(fixture, "components/news", "PATCH", { source: `${source}\n`, version })).data;
+  const read = (await request(fixture, "components/news")).data;
+  assert.match(read.source, /Other window\./);
+  assert.notEqual(read.version, saved.version);
+  assert.equal((await request(fixture, "components/news", "PATCH", { source, version: saved.version })).status, 409);
+  assert.equal((await request(fixture, "components/news")).data.version, read.version, "it happens once");
+});
