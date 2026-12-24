@@ -26,11 +26,13 @@ registerHooks({
 });
 const { default: worker } = await import("../../cloudflare/worker-entry.mjs");
 
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const START = Date.parse("2026-12-21T15:37:00.000Z");
 const OWNER = "owner@example.test";
 const AGENT = "mac-mini";
+const STATUS_URL = "https://status.jinnkunn.com/api/v1/public/status";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const iso = (time) => new Date(time).toISOString();
@@ -68,7 +70,8 @@ const mailer = (send) => ({ send: async (mail) => send(mail) });
 async function openSite(t) {
   t.mock.timers.enable({ apis: ["Date"], now: START - DAY });
   const logs = ["log", "warn"].map((method) => t.mock.method(console, method, () => {}));
-  t.mock.method(globalThis, "fetch", async (url, init) => site.github(Date.now(), url, init));
+  t.mock.method(globalThis, "fetch", async (url, init) =>
+    url === STATUS_URL ? site.statusPage(Date.now()) : site.github(Date.now(), url, init));
 
   const production = database(t, "007_calendar_observations", "013_calendar_collector_logins");
   const control = database(t, "014_release_backup_report");
@@ -95,6 +98,11 @@ async function openSite(t) {
       lastBackup: { at: iso(now - DAY), bytes: 48e6, files: 171, seconds: 30 },
     }),
     github: (now) => Response.json({ workflow_runs: [workflowRun(1, "success", now - DAY)] }),
+    /** When the last good check of each service was. */
+    services: { "Login API": (now) => now, Editor: (now) => now },
+    statusPage: (now) => Response.json({
+      monitors: Object.entries(site.services).map(([name, workedAt]) => watched(name, workedAt(now), now)),
+    }),
 
     async release(action, status) {
       await createReleaseJob({ action, actor: "owner", executor });
@@ -130,6 +138,13 @@ async function openSite(t) {
   await site.release("publish-content-production", "succeeded");
   t.mock.timers.setTime(START);
   return site;
+}
+
+/** A service on the status page, with one check a minute for the last hour. */
+function watched(name, workedAt, now) {
+  const heartbeats = Array.from({ length: 60 }, (_, minutes) => now - minutes * MINUTE)
+    .map((time) => ({ checked_at: time / 1000, status: time > workedAt ? "down" : "up" }));
+  return { name, status: heartbeats[0].status, heartbeats };
 }
 
 const workflowRun = (id, conclusion, time) => ({
@@ -171,6 +186,9 @@ const PROBLEMS = [
   ["the weekly check no longer runs", "每周质量检查很久没有运行", "已恢复：每周质量检查",
     (site) => { site.github = () => Response.json({ workflow_runs: [workflowRun(1, "success", START - 9 * DAY)] }); },
     (site) => { site.github = checkEndedWith("success"); }],
+  ["a service on the status page stops", "Login API 停了", "已恢复：状态页上的服务",
+    (site) => { site.services["Login API"] = () => START; },
+    (site) => { site.services["Login API"] = (now) => now; }],
 ];
 
 for (const [name, mail, over, begin, end] of PROBLEMS) {
@@ -371,6 +389,54 @@ test("owner alerts: a refused request to GitHub does not count as a failed check
   const [url, headers] = requests[0];
   assert.match(url, /\/workflows\/prod-smoke\.yml\/runs\?branch=main&status=completed&/);
   assert.ok(headers["user-agent"], "GitHub refuses requests without one");
+});
+
+test("owner alerts: a service has to be down for half an hour", async (t) => {
+  const site = await openSite(t);
+  const lastWorked = (minutes) => { site.services["Login API"] = (now) => now - minutes * MINUTE; };
+  lastWorked(29);
+  assert.deepEqual(await site.run(1), []);
+  lastWorked(30);
+  assert.deepEqual(await site.run(2), ["Login API 停了"]);
+  assert.match(site.sent[0].text, /^Login API：最后一次正常是 12月21日 13:07（不到 1 小时前）\n/);
+  // It came back, but has stopped again since. That is not over yet.
+  lastWorked(5);
+  assert.deepEqual(await site.run(3), []);
+  lastWorked(0);
+  assert.deepEqual(await site.run(4), ["已恢复：状态页上的服务"]);
+});
+
+test("owner alerts: services that stop together get one email", async (t) => {
+  const site = await openSite(t);
+  site.services["Login API"] = site.services.Editor = () => START;
+  assert.deepEqual(await site.run(2), ["Login API、Editor 停了"]);
+  site.services["Login API"] = (now) => now;
+  assert.deepEqual(await site.run(3), ["Editor 停了"]);
+  // Paused on the status page, because it is meant to be off.
+  site.statusPage = () => Response.json({ monitors: [{ name: "Editor", status: "paused", heartbeats: [] }] });
+  assert.deepEqual(await site.run(4), ["已恢复：状态页上的服务"]);
+});
+
+test("owner alerts: a status page that cannot tell never counts as fine", async (t) => {
+  const site = await openSite(t);
+  const { statusPage } = site;
+  site.services["Login API"] = () => START;
+  assert.deepEqual(await site.run(2), ["Login API 停了"]);
+  // The service is back, but the page cannot see that.
+  site.services["Login API"] = (now) => now;
+  const answers = [
+    new Response("", { status: 503 }),
+    Response.json({ monitors: [] }),
+    Response.json({ monitors: [{ name: "Login API", status: "unknown", heartbeats: [] }] }),
+  ];
+  for (const [index, answer] of answers.entries()) {
+    site.statusPage = () => answer;
+    assert.deepEqual(await site.run(3 + index), []);
+  }
+  site.statusPage = () => Response.json({});
+  assert.deepEqual(await site.run(6), ["读不到状态页"]);
+  site.statusPage = statusPage;
+  assert.deepEqual(await site.run(7), ["已恢复：状态页上的服务", "已恢复：又能读到状态页"]);
 });
 
 test("owner alerts: a canceled weekly check says nothing", async (t) => {

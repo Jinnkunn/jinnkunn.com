@@ -1,17 +1,19 @@
-// Runs every hour in production. It looks at the background jobs and emails the
-// owner when one stops, once a day while it stays broken, and when it works again.
-// The rules and the texts are in lib/shared/owner-alerts.ts. How to switch this on,
-// test it and switch it off: docs/runbooks/owner-alerts.md.
+// Runs every hour in production. It looks at the background jobs and the status page
+// and emails the owner when something stops, once a day while it stays broken, and
+// when it works again. The rules and the texts are in lib/shared/owner-alerts.ts. How
+// to switch this on, test it and switch it off: docs/runbooks/owner-alerts.md.
 
 import { COLLECTOR_LOGIN_SQL, CURRENT_COLLECTOR_SQL } from "../lib/server/calendar-collector-sql.ts";
 import { parseBackupReport } from "../lib/shared/backup-health.ts";
 import {
+  STATUS_PAGE,
   TEST_TOPIC,
   decideAlert,
   judgeBackup,
   judgeCalendar,
   judgeReleases,
   judgeSource,
+  judgeStatusPage,
   judgeTest,
   judgeWeeklyCheck,
 } from "../lib/shared/owner-alerts.ts";
@@ -73,7 +75,20 @@ async function checkWeeklyCheck(_env, now) {
   return judgeWeeklyCheck((await response.json()).workflow_runs, now);
 }
 
-const CHECKS = { calendar: checkCalendar, release: checkRelease, "weekly-check": checkWeeklyCheck };
+async function checkStatusPage(_env, now) {
+  const response = await fetch(`${STATUS_PAGE}/api/v1/public/status`, {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`the status page answered ${response.status}`);
+  return judgeStatusPage((await response.json()).monitors, now);
+}
+
+const CHECKS = {
+  calendar: checkCalendar,
+  release: checkRelease,
+  "weekly-check": checkWeeklyCheck,
+  "status-page": checkStatusPage,
+};
 
 async function send(env, { subject, text }) {
   try {

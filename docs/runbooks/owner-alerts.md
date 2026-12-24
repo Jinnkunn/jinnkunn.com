@@ -1,21 +1,27 @@
 # Alert Emails
 
-Once an hour the production Worker checks the jobs that run in the background and
-emails the owner when one of them stops. Without this, the owner finds out only by
-opening Site Admin.
+Once an hour the production Worker checks the jobs that run in the background and the
+services on the [status page](https://status.jinnkunn.com), and emails the owner when
+one of them stops. Without this, the owner finds out only by opening Site Admin or the
+status page.
 
-| Job | An email goes out when | Read from |
+| Checked | An email goes out when | Read from |
 | --- | --- | --- |
 | Calendar | Nothing has synced for 24 hours, or the website sign-in of Jinnkunn Docs has ended or ends within 7 days | Production D1 |
 | Weekly backup | The last run failed, or the newest backup is more than 8 days old | Control-plane D1 (staging) |
 | Publishing and releases | The newest job of an action failed, or has made no progress for an hour | Control-plane D1 |
 | Mac mini | Its release agent has been silent for an hour | Control-plane D1 |
 | Weekly quality check | The last `prod-smoke.yml` run failed, or is more than 9 days old | GitHub's public API |
-| The checks above | A database could not be read for 3 hours, or GitHub for 48 hours | |
+| Services on the status page | One has had no good check for half an hour | Its public API |
+| The checks above | A database or the status page could not be read for 3 hours, or GitHub for 48 hours | |
 
 - Each problem gets one email when it starts and one when it is over. While it lasts,
   a reminder follows once a day. The exceptions: reminders about a failed release stop
   after three days, and there are none about the weekly check.
+- Services that stop together get one email. When the list of stopped services changes,
+  a new one follows.
+- To leave a service off without reminders, pause it in the admin of the status page.
+  A new service needs no change here: every service on that page is watched.
 - Data that cannot be read never counts as "fine". A known problem then stays open.
 - An email that could not be sent is tried again an hour later.
 
@@ -136,10 +142,12 @@ npx wrangler d1 execute SITE_ADMIN_DB --env production --remote \
 
 ## What it cannot do
 
-If the production Worker or its database is down, it cannot send anything. The checks
-on GitHub stay in place for that, and GitHub itself emails about a failed run. They are
-slower: `prod-smoke.yml` looks at the site once a week, and
-`public-calendar-health.yml` is planned every hour but starts only every few hours.
+- If the production Worker or its database is down, it cannot send anything. The checks
+  on GitHub stay in place for that, and GitHub itself emails about a failed run. They
+  are slower: `prod-smoke.yml` looks at the site once a week, and
+  `public-calendar-health.yml` is planned every hour but starts only every few hours.
+- It looks once an hour. The email about a stopped service therefore comes 30 to 90
+  minutes after the last good check, and an outage that ends before then may bring none.
 
 ## See also
 

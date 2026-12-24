@@ -159,8 +159,9 @@ binding = "SITE_WORKER_VERSION"
 enabled = true
 head_sampling_rate = 1
 
-# Every hour the Worker checks the background jobs and emails the owner when one
-# stops. Releases do not apply this schedule; docs/runbooks/owner-alerts.md says how.
+# Every hour the Worker checks the background jobs and the status page, and emails the
+# owner when something stops. Releases do not apply this schedule;
+# docs/runbooks/owner-alerts.md says how.
 [env.production.triggers]
 crons = ["37 * * * *"]
 

@@ -1,7 +1,7 @@
-// Decides which emails the owner gets when a background job of the site stops.
-// This file judges and writes the texts. cloudflare/owner-alerts.mjs reads the
-// data every hour, sends, and remembers what was sent. The setup is described in
-// docs/runbooks/owner-alerts.md.
+// Decides which emails the owner gets when a background job of the site, or a
+// service on the status page, stops. This file judges and writes the texts.
+// cloudflare/owner-alerts.mjs reads the data every hour, sends, and remembers what
+// was sent. The setup is described in docs/runbooks/owner-alerts.md.
 
 import { backupHealth, type BackupReport } from "./backup-health.ts";
 import { calendarSyncState, type CalendarSync } from "./calendar-sync-status.ts";
@@ -49,6 +49,15 @@ export type WorkflowRun = {
   html_url: string;
 };
 
+/** A service on the status page, which checks each of them once a minute. */
+export type WatchedService = {
+  name: string;
+  /** The page says `unknown` when its last check is too old. */
+  status: string;
+  /** The checks of the last hour. Their times are in seconds. */
+  heartbeats: { checked_at: number; status: string }[];
+};
+
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -61,10 +70,13 @@ const JOB_STUCK_MS = HOUR_MS;
 const FAILED_JOB_MAX_AGE_MS = 3 * DAY_MS;
 // The check runs on Mondays, and GitHub can start it a day late.
 const WEEKLY_CHECK_MAX_AGE_MS = 9 * DAY_MS;
+// Most outages end by themselves within minutes.
+const SERVICE_DOWN_MS = HOUR_MS / 2;
 
 const RUNBOOKS = "https://github.com/Jinnkunn/jinnkunn.com/blob/main/docs/runbooks";
 export const WEEKLY_CHECK_URL =
   "https://github.com/Jinnkunn/jinnkunn.com/actions/workflows/prod-smoke.yml";
+export const STATUS_PAGE = "https://status.jinnkunn.com";
 
 /** Which email is due, and what to remember. `next: null` forgets the problem. */
 export function decideAlert(
@@ -257,6 +269,37 @@ export function judgeWeeklyCheck(runs: WorkflowRun[], now: number): Finding[] {
   return [{ ...finding, problem: { reason: `failed:${run.id}`, mail, remind } }];
 }
 
+const SERVICE_STATES = new Set(["up", "down", "maintenance", "paused"]);
+
+/** One email covers all services. Throws if the page does not know how they are. */
+export function judgeStatusPage(services: WatchedService[], now: number): Finding[] {
+  const down = services
+    .filter(({ status }) => status === "down")
+    .map(({ name, heartbeats }) => {
+      const good = heartbeats.filter(({ status }) => status === "up");
+      // Zero if no check went well in the last hour.
+      return { name, workedAt: Math.max(0, ...good.map(({ checked_at }) => checked_at)) * 1000 };
+    });
+  const recovered = writeMail("已恢复：状态页上的服务", [`现在没有停着的服务：${STATUS_PAGE}`]);
+  const finding = { topic: "status-page", recovered };
+
+  const stopped = down.filter(({ workedAt }) => now - workedAt >= SERVICE_DOWN_MS);
+  if (stopped.length > 0) {
+    const names = stopped.map(({ name }) => name).join("、");
+    const facts = stopped.map(({ name, workedAt }) =>
+      workedAt ? `${name}：最后一次正常是 ${when(workedAt, now)}` : `${name}：已经停了超过 1 小时`,
+    );
+    const advice = `几项一起停，多半是它们所在的电脑或网络断了。只停一项，就看那一项自己的程序。如果是有意关掉的，在状态页后台把它暂停，就不再提醒。详情：${STATUS_PAGE}`;
+    const mail = writeMail(`${names} 停了`, facts, advice);
+    return [{ ...finding, problem: { reason: names, mail } }];
+  }
+  if (services.length === 0 || !services.every(({ status }) => SERVICE_STATES.has(status))) {
+    throw new Error("the status page does not know how every service is");
+  }
+  // A short outage is not a problem yet, but it is not "fine" either.
+  return down.length > 0 ? [] : [finding];
+}
+
 const DATABASE = {
   advice: `可能是数据库出了故障。先看 https://www.cloudflarestatus.com ，再按手册查日志：${RUNBOOKS}/owner-alerts.md`,
   graceHours: 3,
@@ -271,6 +314,12 @@ const SOURCES = {
     graceHours: 48,
     name: "每周质量检查的结果",
     remind: false,
+  },
+  "status-page": {
+    advice: `先看状态页能不能打开：${STATUS_PAGE} 。能打开的话，按手册查日志：${RUNBOOKS}/owner-alerts.md`,
+    graceHours: 3,
+    name: "状态页",
+    remind: true,
   },
 };
 export type AlertSource = keyof typeof SOURCES;
