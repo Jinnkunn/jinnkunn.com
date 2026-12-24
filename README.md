@@ -16,10 +16,6 @@ The active deployment is Cloudflare Workers. Choose the path that matches the ch
 
 Use [Production Promotion](docs/runbooks/production-promotion.md) for the production dry run, SHA confirmation, and rollback. Use [Content Draft/Live](docs/runbooks/content-draft-live.md) for content recovery and [Calendar Observation Sync](docs/runbooks/calendar-observation-sync.md) for calendar receipts and Live-only retries. A saved draft or a queued job is not confirmation that the frontend changed.
 
-## Legacy Vercel Upload Scope
-
-Local `vercel deploy` / `vercel --prod` now uses `.vercelignore` to exclude local caches and debug artifacts (for example `.next`, `node_modules`, `output`, `.playwright-cli`, `tests`) to reduce upload size and speed up deploys.
-
 ## Content-Backed Site (Super-Like)
 
 This repo can compile a page tree (via the configured content source) into a static Next.js site.
@@ -100,8 +96,7 @@ Optional:
 - `SITE_ADMIN_APP_TOKEN_SECRET` (optional dedicated signer for desktop app bearer tokens; falls back to `NEXTAUTH_SECRET`)
 - `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_WORKER_NAME` (Cloudflare API deploy mode)
 - `SITE_ADMIN_AUDIT_D1_DATABASE_ID` (optional, writes admin save/deploy/conflict audit events to D1)
-- `DEPLOY_PROVIDER=cloudflare|vercel|generic` (optional override)
-- `VERCEL_DEPLOY_HOOK_URL` (legacy fallback only)
+- `DEPLOY_PROVIDER=cloudflare|generic` (optional override)
 - `GITHUB_APP_PRIVATE_KEY_FILE` (use PEM file path instead of inline `GITHUB_APP_PRIVATE_KEY`)
 - `DEPLOY_HOOK_TIMEOUT_MS` (default `10000`)
 - `DEPLOY_HOOK_MAX_ATTEMPTS` (default `3`)
@@ -191,7 +186,7 @@ Outputs go to `output/ui-snapshots/<timestamp>/`.
 
 ## Script Syntax Check (.mjs)
 
-To prevent Vercel/GitHub CI failures caused by accidentally adding TypeScript syntax to `.mjs` files:
+To prevent CI failures caused by accidentally adding TypeScript syntax to `.mjs` files:
 
 ```bash
 npm run check:scripts
@@ -202,7 +197,7 @@ This is also run in GitHub Actions `CI`.
 ## Search Regression Snapshots (Production)
 
 ```bash
-CLONE_ORIGIN="https://your-deployment.vercel.app" npm run snapshot:search
+CLONE_ORIGIN="https://jinkunchen.com" npm run snapshot:search
 ```
 
 Outputs go to `output/playwright/search/<timestamp>/`.
@@ -210,7 +205,7 @@ Outputs go to `output/playwright/search/<timestamp>/`.
 ## Orig vs Clone Compare Screenshots
 
 ```bash
-ORIG_ORIGIN="https://jinkunchen.com" CLONE_ORIGIN="https://your-deployment.vercel.app" npm run snapshot:compare
+ORIG_ORIGIN="https://jinkunchen.com" CLONE_ORIGIN="http://localhost:3000" npm run snapshot:compare
 ```
 
 Outputs go to `output/playwright/compare/<timestamp>/` and include:

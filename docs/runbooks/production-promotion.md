@@ -17,7 +17,6 @@ static baseline/version ids in this document; always read live status from the
   - required checks: `build`, `workspace-quality`
   - strict status checks: enabled
   - force pushes and branch deletion: disabled
-  - Vercel status contexts are intentionally not required.
 - Production content is reviewed and published in the web Site Admin. It is
   not promoted from staging; see [Routine Release](#routine-release-recommended).
 - Production code promotion requires explicit approval and one of:
@@ -362,18 +361,15 @@ Use this as the PR/release body before asking for production approval:
 - `npm run verify:cf:staging`
 - GitHub PR checks: `build`, `workspace-quality`
 
-## Vercel Decommission Note
+## Old Vercel Projects
 
-Production and staging are deployed through Cloudflare. The Vercel projects
-`jinnkunn-com` and `jinnkunn-com-staging` had their Git integration
-disconnected on 2026-04-25.
+Staging and production run only on Cloudflare. The two old Vercel projects,
+`jinnkunn-com` and `jinnkunn-com-staging`, were deleted on 2026-12-24. Do not run
+`vercel` in this repository: it could create a new public copy of the site.
 
-Historical commits and PRs can still show old Vercel status contexts because
-GitHub keeps previous commit statuses. New PRs should only require GitHub
-Actions checks (`build`, `workspace-quality`). If GitHub sends new mail from
-the `vercel` bot after the integration disconnect, check the Vercel GitHub App
-installation and project webhooks; code changes in this repository cannot stop
-an external GitHub App from posting statuses.
+Old commits and pull requests can still show Vercel checks, because GitHub keeps
+them. New ones only need the GitHub Actions checks (`build`,
+`workspace-quality`).
 
 ## Rollback
 
