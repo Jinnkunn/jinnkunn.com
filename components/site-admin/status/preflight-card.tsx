@@ -21,19 +21,6 @@ export function SiteAdminPreflightCard({ payload }: StatusViewCoreProps) {
       ) : (
         <dl className="site-admin-kv">
           <div className="site-admin-kv__row">
-            <dt>Generated routes</dt>
-            <dd>
-              <StatusBadge ok={pre.generatedFiles.ok}>{pre.generatedFiles.ok ? "ok" : "missing"}</StatusBadge>
-              <span className="site-admin-kv__muted">
-                expected {pre.generatedFiles.expected}
-                {pre.generatedFiles.missingRoutes.length > 0
-                  ? ` · ${summarize(pre.generatedFiles.missingRoutes)}`
-                  : ""}
-              </span>
-            </dd>
-          </div>
-
-          <div className="site-admin-kv__row">
             <dt>Route overrides</dt>
             <dd>
               <StatusBadge ok={pre.routeOverrides.ok}>{pre.routeOverrides.ok ? "ok" : "issue"}</StatusBadge>
@@ -54,21 +41,6 @@ export function SiteAdminPreflightCard({ payload }: StatusViewCoreProps) {
                 {pre.navigation.invalidInternalHrefs.length > 0
                   ? summarize(pre.navigation.invalidInternalHrefs)
                   : "all internal links are valid"}
-              </span>
-            </dd>
-          </div>
-
-          <div className="site-admin-kv__row">
-            <dt>Unsupported blocks</dt>
-            <dd>
-              <StatusBadge ok={pre.notionBlocks.ok}>
-                {pre.notionBlocks.ok ? "none" : `${pre.notionBlocks.unsupportedBlockCount}`}
-              </StatusBadge>
-              <span className="site-admin-kv__muted">
-                pages {pre.notionBlocks.pagesWithUnsupported}
-                {pre.notionBlocks.sampleRoutes.length > 0
-                  ? ` · ${summarize(pre.notionBlocks.sampleRoutes)}`
-                  : ""}
               </span>
             </dd>
           </div>

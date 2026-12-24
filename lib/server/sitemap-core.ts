@@ -149,6 +149,12 @@ function readGeneratedContentRoutes(): GeneratedContentRoute[] {
   return routes;
 }
 
+/** Every address that this build has a page for, protected pages included. */
+export function builtRoutePaths(): string[] {
+  const pages = readGeneratedContentRoutes().filter((row) => !row.draft).map((row) => row.routePath);
+  return [...new Set(["/", ...EXTRA_ROUTES, ...pages])];
+}
+
 function contentRouteLastmodMs(lastmod: string | null): number {
   if (!lastmod) return 0;
   const ms = Date.parse(lastmod);

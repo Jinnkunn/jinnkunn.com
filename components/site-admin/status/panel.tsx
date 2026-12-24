@@ -6,7 +6,7 @@ import { useSiteAdminStatusData } from "@/components/site-admin/status/use-statu
 import styles from "./status-panel.module.css";
 
 /**
- * Renders build, content-sync, and diagnostics state inside the console so the
+ * Renders build, content, and diagnostics state inside the console so the
  * author never has to leave a page with unsaved edits to read raw API JSON.
  */
 export function SiteAdminStatusPanel() {
@@ -15,8 +15,6 @@ export function SiteAdminStatusPanel() {
     res,
     payload,
     deploymentLink,
-    stale,
-    generated,
     readiness,
     banner,
     deployBusy,
@@ -37,8 +35,6 @@ export function SiteAdminStatusPanel() {
         payload={payload}
         banner={banner}
         deploymentLink={deploymentLink}
-        stale={stale}
-        generated={generated}
         readiness={readiness}
         deployBusy={deployBusy}
         deployRes={deployRes}

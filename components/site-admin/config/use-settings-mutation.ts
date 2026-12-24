@@ -55,8 +55,6 @@ export function useSiteAdminSettingsMutation({
         sitemapAutoExcludeDepthBlog: draftSettings.sitemapAutoExcludeDepthBlog,
         sitemapAutoExcludeDepthPublications: draftSettings.sitemapAutoExcludeDepthPublications,
         sitemapAutoExcludeDepthTeaching: draftSettings.sitemapAutoExcludeDepthTeaching,
-        rootPageId: draftSettings.rootPageId,
-        homePageId: draftSettings.homePageId,
       };
       const data = await siteAdminBackend.postConfig({
         kind: "settings",

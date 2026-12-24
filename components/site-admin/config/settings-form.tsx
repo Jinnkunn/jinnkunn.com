@@ -296,20 +296,6 @@ export function SiteAdminSettingsForm({
               if (key === "teaching") updateField("sitemapAutoExcludeDepthTeaching", next);
             }}
           />
-          <SiteAdminTextFieldRow
-            label="Root page ID"
-            value={draftSettings.rootPageId}
-            onChange={(next) => updateField("rootPageId", next)}
-            placeholder="Page ID"
-            mono
-          />
-          <SiteAdminTextFieldRow
-            label="Home page ID"
-            value={draftSettings.homePageId}
-            onChange={(next) => updateField("homePageId", next)}
-            placeholder="Page ID"
-            mono
-          />
         </div>
       </details>
       ) : null}

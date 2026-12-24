@@ -17,6 +17,7 @@ import {
 } from "./deploy-metadata.ts";
 import { safeStat } from "@/lib/server/fs-stats";
 import { getSiteAdminSourceStore } from "@/lib/server/site-admin-source-store";
+import { builtRoutePaths } from "@/lib/server/sitemap-core";
 import type { SiteAdminStatusPayload } from "@jinnkunn/contracts/api";
 import { parseAllowedContentUsers } from "@/lib/content-auth";
 import { parseAllowedAdminEmails, parseAllowedAdminUsers } from "@/lib/site-admin-auth";
@@ -314,14 +315,12 @@ function isExternalHref(href: string): boolean {
 function buildPreflight(input: {
   manifest: ReturnType<typeof getRoutesManifest>;
   site: ReturnType<typeof getSiteConfig>;
+  routes: string[];
 }): NonNullable<SiteAdminStatusResponsePayload["preflight"]> {
-  const { manifest, site } = input;
+  const { manifest, site, routes } = input;
 
-  const manifestRouteSet = new Set<string>();
   const manifestPageIdSet = new Set<string>();
   for (const row of manifest) {
-    const route = normalizeRoutePath(row.routePath);
-    if (route) manifestRouteSet.add(route);
     const id = compactId(row.id);
     if (id) manifestPageIdSet.add(id);
   }
@@ -348,13 +347,7 @@ function buildPreflight(input: {
     .slice(0, 100);
 
   const invalidInternalHrefs: string[] = [];
-  const allowedInternalRoutes = new Set<string>([
-    ...manifestRouteSet,
-    "/blog",
-    CV_PATH,
-    "/sitemap",
-    "/site-admin",
-  ]);
+  const allowedInternalRoutes = new Set<string>([...routes, CV_PATH, "/site-admin"]);
   const navItems = [
     ...(Array.isArray(site?.nav?.top) ? site.nav.top : []),
     ...(Array.isArray(site?.nav?.more) ? site.nav.more : []),
@@ -391,6 +384,7 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
   const syncMeta = getSyncMeta();
   const site = getSiteConfig();
   const manifest = getRoutesManifest();
+  const routes = builtRoutePaths();
   const generatedDir = getGeneratedContentDir();
 
   // For db mode, override siteConfig + protectedRoutes with the real
@@ -437,7 +431,7 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
     searchIndex: normalizeGeneratedFileMtime(baseFiles.searchIndex, syncedAtMs),
     routesJson: normalizeGeneratedFileMtime(baseFiles.routesJson, syncedAtMs),
   };
-  const searchIndexItems = files.searchIndex.exists ? getSearchIndex().length : null;
+  const searchIndexItems = getSearchIndex().length;
 
   const commitSha = pickCommitSha();
   const deployedCommitSha = commitSha ? commitSha.toLowerCase() : null;
@@ -452,7 +446,7 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
   ]);
 
   const effectiveSyncMs = Number.isFinite(syncedAtMs) ? syncedAtMs : generatedLatestMs;
-  const preflight = buildPreflight({ manifest, site });
+  const preflight = buildPreflight({ manifest, site, routes });
   let source: SiteAdminStatusResponsePayload["source"] = {
     storeKind: "local",
     repo: null,
@@ -585,7 +579,7 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
         top: site.nav.top.length,
         more: site.nav.more.length,
       },
-      routesDiscovered: manifest.length,
+      routesDiscovered: routes.length,
       searchIndexItems,
       syncMeta,
     },

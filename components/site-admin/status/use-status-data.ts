@@ -7,15 +7,7 @@ import { siteAdminBackend } from "@/lib/client/site-admin-backend";
 import type { SiteAdminDeployResult } from "@jinnkunn/contracts/api";
 import { triggerSiteAdminDeploy } from "@/lib/client/site-admin-deploy";
 import { isSiteAdminStatusOk } from "@jinnkunn/site-admin-client/contracts";
-import {
-  deriveSiteAdminStatus,
-  type BannerState,
-  type GeneratedState,
-  type ReadinessState,
-  type StatusFreshness,
-} from "@/lib/site-admin/status-model";
-
-export type { BannerState, GeneratedState, ReadinessState, StatusFreshness };
+import { deriveSiteAdminStatus } from "@/lib/site-admin/status-model";
 
 export function useSiteAdminStatusData() {
   const [busy, setBusy] = useState(false);
@@ -63,8 +55,6 @@ export function useSiteAdminStatusData() {
     res,
     payload,
     deploymentLink: derived.deploymentLink,
-    stale: derived.stale,
-    generated: derived.generated,
     readiness: derived.readiness,
     banner: derived.banner,
     load,

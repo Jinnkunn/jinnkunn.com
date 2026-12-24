@@ -131,8 +131,8 @@ See `apps/workspace/README.md` for setup and scope.
 ## Site Admin Status
 
 In `/site-admin`, open **Publish**, then **Diagnostics and recovery**. It shows the
-running build, the content sync, the generated files, and whether the required
-settings are present.
+running build, where the content is saved, whether the required settings are
+present, and whether every menu link leads to a page.
 
 Admin save/deploy/conflict audit logging can be enabled with D1 (`SITE_ADMIN_AUDIT_D1_DATABASE_ID`).
 

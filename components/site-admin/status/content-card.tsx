@@ -2,14 +2,11 @@
 
 import { StatusBadge } from "@/components/site-admin/status/badge";
 import { Card } from "@/components/ui/card";
-import { fmtIso, fmtWhen } from "@/components/site-admin/status/utils";
-import type { StatusViewCoreProps, StatusViewDerivedProps } from "@/components/site-admin/status/view-types";
-
-type SiteAdminContentSyncCardProps = StatusViewCoreProps & Pick<StatusViewDerivedProps, "stale" | "generated">;
+import { fmtIso } from "@/components/site-admin/status/utils";
+import type { StatusViewCoreProps } from "@/components/site-admin/status/view-types";
 
 function formatPendingDeployReason(reason: string | null | undefined): string {
   const raw = String(reason || "").trim();
-  if (!raw) return "Active deployment sha unavailable";
   if (raw === "ACTIVE_DEPLOYMENT_SOURCE_SHA_UNAVAILABLE") {
     return "Active deployment does not expose source sha";
   }
@@ -22,11 +19,11 @@ function formatPendingDeployReason(reason: string | null | undefined): string {
   return raw;
 }
 
-export function SiteAdminContentSyncCard({ payload, stale, generated }: SiteAdminContentSyncCardProps) {
+export function SiteAdminContentCard({ payload }: StatusViewCoreProps) {
   const hasDeployTarget = payload.env.hasDeployTarget || payload.env.hasDeployHookUrl;
   return (
     <Card className="site-admin-card">
-      <div className="site-admin-card__title">Content + Sync</div>
+      <div className="site-admin-card__title">Content</div>
       <dl className="site-admin-kv">
         <div className="site-admin-kv__row">
           <dt>Source Store</dt>
@@ -81,40 +78,9 @@ export function SiteAdminContentSyncCard({ payload, stale, generated }: SiteAdmi
           </dd>
         </div>
         <div className="site-admin-kv__row">
-          <dt>Sync Meta</dt>
-          <dd>
-            {payload.content.syncMeta?.syncedAt ? (
-              <code className="code">{fmtIso(payload.content.syncMeta.syncedAt)}</code>
-            ) : (
-              <span>—</span>
-            )}
-          </dd>
-        </div>
-        <div className="site-admin-kv__row">
-          <dt>Freshness</dt>
-          <dd>
-            <StatusBadge ok={stale.ok}>{stale.ok ? "up-to-date" : "stale"}</StatusBadge>
-            {!stale.ok && stale.reason ? <span className="site-admin-status__hint"> {stale.reason}</span> : null}
-          </dd>
-        </div>
-        <div className="site-admin-kv__row">
-          <dt>Generated</dt>
-          <dd>
-            {Number.isFinite(generated.mtimeMs) ? (
-              <>
-                <code className="code">{fmtWhen(generated.mtimeMs)}</code>{" "}
-                <StatusBadge ok={generated.ok}>{generated.ok ? "ok" : "mismatch"}</StatusBadge>
-                {!generated.ok && generated.reason ? <span className="site-admin-status__hint"> {generated.reason}</span> : null}
-              </>
-            ) : (
-              <span>—</span>
-            )}
-          </dd>
-        </div>
-        <div className="site-admin-kv__row">
           <dt>Action</dt>
           <dd>
-            {((!stale.ok || !generated.ok || payload.source.pendingDeploy === true) && hasDeployTarget) ? (
+            {payload.source.pendingDeploy === true && hasDeployTarget ? (
               <span>Deploy recommended</span>
             ) : (
               <span>—</span>
@@ -126,44 +92,12 @@ export function SiteAdminContentSyncCard({ payload, stale, generated }: SiteAdmi
           <dd>{payload.source.error ? <span>{payload.source.error}</span> : <span>—</span>}</dd>
         </div>
         <div className="site-admin-kv__row">
-          <dt>Admin Edited</dt>
-          <dd>
-            {payload.notion.adminPage?.lastEdited ? (
-              <code className="code">{fmtIso(payload.notion.adminPage.lastEdited)}</code>
-            ) : (
-              <span>—</span>
-            )}
-          </dd>
-        </div>
-        <div className="site-admin-kv__row">
-          <dt>Root Edited</dt>
-          <dd>
-            {payload.notion.rootPage?.lastEdited ? (
-              <code className="code">{fmtIso(payload.notion.rootPage.lastEdited)}</code>
-            ) : (
-              <span>—</span>
-            )}
-          </dd>
-        </div>
-        <div className="site-admin-kv__row">
-          <dt>Pages</dt>
-          <dd>{payload.content.syncMeta?.pages ?? "—"}</dd>
-        </div>
-        <div className="site-admin-kv__row">
           <dt>Routes</dt>
           <dd>{payload.content.routesDiscovered}</dd>
         </div>
         <div className="site-admin-kv__row">
           <dt>Search Index</dt>
           <dd>{typeof payload.content.searchIndexItems === "number" ? <span>{payload.content.searchIndexItems} items</span> : <span>—</span>}</dd>
-        </div>
-        <div className="site-admin-kv__row">
-          <dt>Overrides</dt>
-          <dd>{payload.content.syncMeta?.routeOverrides ?? "—"}</dd>
-        </div>
-        <div className="site-admin-kv__row">
-          <dt>Protected rules</dt>
-          <dd>{payload.content.syncMeta?.protectedRules ?? "—"}</dd>
         </div>
       </dl>
     </Card>
