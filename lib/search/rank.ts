@@ -33,6 +33,11 @@ function hasPhrase(hay: string, ql: string): boolean {
   return hay.includes(ql);
 }
 
+/**
+ * Compute a stable numeric score for search results (lower is better).
+ * The goal is to match user intent, but keep the function conservative so
+ * behavior doesn't drift wildly over time.
+ */
 export function scoreSearchResult(input: SearchScoreInput): number {
   const title = String(input?.title || "");
   const route = String(input?.route || "");

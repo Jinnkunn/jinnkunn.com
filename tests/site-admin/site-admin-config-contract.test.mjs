@@ -6,7 +6,7 @@ import {
   isSiteAdminConfigPostOk,
   parseSiteAdminConfigGet,
   parseSiteAdminConfigPost,
-} from "../../lib/site-admin/config-contract.ts";
+} from "@jinnkunn/site-admin-client/contracts";
 
 function makeSettings() {
   return {

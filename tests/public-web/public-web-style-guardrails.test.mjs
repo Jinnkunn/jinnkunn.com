@@ -227,9 +227,7 @@ test("public-web-style-guardrails: classic list pages keep production Notion mar
   );
 
   for (const [name, source] of Object.entries(sources)) {
-    assertExcludes(source, "@/components/ui/list-row", `${name} page`);
     assertExcludes(source, "@/components/ui/card", `${name} page`);
-    assertExcludes(source, "ListRow", `${name} page`);
     assertExcludes(source, "<Card", `${name} page`);
   }
 });

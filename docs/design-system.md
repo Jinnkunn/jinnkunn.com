@@ -22,8 +22,7 @@ This repo now has a code-first design system built as a compatibility layer on t
 
 - New visual decisions should be expressed through `--ds-*` tokens first.
 - Legacy `--color-*` and `--navbar-*` variables are bridge output only.
-- New shared UI should use `Button`, `IconButton`, `Badge`, `Field`, `Textarea`, `CheckboxRow`, `Card`, `Panel`, `SectionHeader`, `StatusNotice`, or `NavItem` before adding feature-local primitives.
-- New repeated UI patterns should use `TextLink`, `EmptyState`, `ListRow`, `Toolbar`, `LoadingState`, or `DialogPanel` before adding feature-local pattern markup.
+- New shared UI should use `Button`, `IconButton`, `Badge`, `Field`, `Textarea`, `CheckboxRow`, `Card`, `Panel`, `StatusNotice`, `LoadingState`, or `NavItem` before adding feature-local primitives.
 - Route-scoped CSS may still exist, but it should consume design-system tokens instead of introducing new hard-coded colors.
 - Public classic pages are protected compatibility surfaces. Do not replace their
   Notion/Super markup with shared admin primitives unless a visual migration is
@@ -132,7 +131,7 @@ address belong to it. `components/course/course-parts.tsx` draws the parts, and
 
 - Design-system owned surfaces:
   - public shell, including navigation, footer, search, state pages, lightbox, publications, and sitemap-like utility pages
-  - site-admin shell, status, deploy, config, and routes views
+  - site-admin shell, status, deploy, and config views
   - shared interaction primitives under [`components/ui`](/Users/jinnkunn/Desktop/jinnkunn.com/components/ui)
 - Compatibility/legacy surfaces:
   - raw content rendering through `public/styles/super*.css`

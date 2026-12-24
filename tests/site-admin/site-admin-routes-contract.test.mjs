@@ -6,7 +6,7 @@ import {
   isSiteAdminRoutesPostOk,
   parseSiteAdminRoutesPost,
   parseSiteAdminRoutesResult,
-} from "../../lib/site-admin/routes-contract.ts";
+} from "@jinnkunn/site-admin-client/contracts";
 
 test("site-admin-routes-contract: parses valid success payload", () => {
   const parsed = parseSiteAdminRoutesResult({

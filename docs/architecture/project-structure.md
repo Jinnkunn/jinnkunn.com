@@ -51,7 +51,7 @@ directly under `scripts/` unless they are short-lived migration helpers.
 | `tests/release/` | Cloudflare deploy, release metadata, jobs, guards, and runner wake behavior. |
 | `tests/search/` | Search API model, service, ranking, and contracts. |
 | `tests/security/` | Auth, rate limiting, protected routes, and access-mode parsing. |
-| `tests/site-admin/` | Site Admin contracts, source store, route explorer, preview, and sync service. |
+| `tests/site-admin/` | Site Admin contracts, source store, preview, and sync service. |
 | `tests/shared/` | Small shared utilities and cross-runtime facades. |
 | `tests/workspace/` | Tauri/workspace engineering guardrails and MCP behavior. |
 

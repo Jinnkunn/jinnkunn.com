@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   isSiteAdminDeployOk,
   parseSiteAdminDeployResult,
-} from "../../lib/site-admin/deploy-contract.ts";
+} from "@jinnkunn/site-admin-client/contracts";
 
 test("site-admin-deploy-contract: parses valid success payload", () => {
   const parsed = parseSiteAdminDeployResult({

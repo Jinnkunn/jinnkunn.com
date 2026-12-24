@@ -25,9 +25,9 @@ import {
   parseSiteAdminHomePost,
   parseSiteAdminNowGet,
   parseSiteAdminNowPost,
-} from "../../lib/site-admin/content-contract.ts";
+} from "@jinnkunn/site-admin-client/contracts";
+import { normalizeHomeData } from "@jinnkunn/content-core/home";
 import { normalizeNowData } from "../../lib/site-admin/now-normalize.ts";
-import { normalizeHomeData } from "../../lib/site-admin/home-normalize.ts";
 import {
   normalizePublicCalendarData,
   publicCalendarJson,

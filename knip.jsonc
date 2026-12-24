@@ -16,21 +16,26 @@
     "tests/**/*.mjs"
   ],
 
-  // Two classes knip structurally cannot see. Left in, they bury the ~30 real
-  // candidates under 22 guaranteed false positives and the report stops being
-  // read at all — so each is delegated to a test that *can* see it.
+  // Two classes knip structurally cannot see. Left in, they bury a real find
+  // under guaranteed false positives and the report stops being read at all —
+  // so each is delegated to a test that *can* see it.
   //
   // 1. lib/**/*.mjs: this repo ships hand-written `X.mjs` / `X.ts` twins
   //    (scripts import the .mjs, the app imports the .ts — see
   //    tests/shared/ts-mjs-boundary.test.mjs). knip's `srcDir === outDir`
   //    heuristic reads the .mjs as build output of the .ts and rewrites every
-  //    importer's specifier, so all 21 live twins report as unused. Orphan
+  //    importer's specifier, so every live twin reports as unused. Orphan
   //    twins are caught by tests/shared/shared-mjs-twins-referenced.test.mjs,
   //    which resolves specifiers itself.
-  // 2. tests/helpers/empty-module.mjs is reached through a node loader hook
-  //    (`registerHooks` in tests/helpers/server-module-hooks.mjs), which
-  //    passes it as a path string rather than importing it.
-  "ignore": ["lib/**/*.mjs", "tests/helpers/empty-module.mjs"],
+  // 2. Test helpers that tests hand to node as a path string rather than
+  //    importing them: tests/helpers/empty-module.mjs (`registerHooks` in
+  //    tests/helpers/server-module-hooks.mjs) and
+  //    tests/helpers/fake-cloudflare.mjs (`--import`).
+  "ignore": [
+    "lib/**/*.mjs",
+    "tests/helpers/empty-module.mjs",
+    "tests/helpers/fake-cloudflare.mjs"
+  ],
 
   "ignoreExportsUsedInFile": true,
   "includeEntryExports": false

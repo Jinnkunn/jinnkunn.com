@@ -13,7 +13,8 @@ export type SiteAdminApiError = { ok: false; error: string; code: string };
  *
  * The `*Payload` types in this file are the *parsed* form: `{ ok: true }`
  * merged with the inner payload. That's what the `parse*` contracts return
- * and what clients should hold — see lib/site-admin/content-contract.ts. */
+ * and what clients should hold — see
+ * packages/site-admin-client/src/content-contract.ts. */
 export type SiteAdminApiEnvelope<T> = { ok: true; data: T } | SiteAdminApiError;
 
 /** Optimistic-lock token for single-file content (Now, Home, calendar). */

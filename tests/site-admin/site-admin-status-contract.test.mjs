@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   isSiteAdminStatusOk,
   parseSiteAdminStatusResult,
-} from "../../lib/site-admin/status-contract.ts";
+} from "@jinnkunn/site-admin-client/contracts";
 
 function makeStat(overrides = {}) {
   return { exists: true, mtimeMs: 1, size: 2, count: 3, ...overrides };

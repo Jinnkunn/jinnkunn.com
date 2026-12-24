@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { buildPublicCalendarIcs } from "../../lib/shared/calendar-ics.ts";
+import { buildPublicCalendarIcs } from "@jinnkunn/calendar-core/ics";
 import { identifyPublicCalendarOccurrences } from "../../lib/shared/public-calendar.ts";
 
 // RFC 5545 contract tests for the public calendar feed. The generator

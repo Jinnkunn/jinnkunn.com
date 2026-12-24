@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { parseSiteAdminStatusResult } from "../../lib/site-admin/status-contract.ts";
+import { parseSiteAdminStatusResult } from "@jinnkunn/site-admin-client/contracts";
 import { deriveSiteAdminStatus } from "../../lib/site-admin/status-model.ts";
 import { importComponentModule } from "../helpers/component-hooks.mjs";
 import { importServerModule } from "../helpers/server-module-hooks.mjs";

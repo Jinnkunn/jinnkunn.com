@@ -55,18 +55,9 @@ Shared primitives:
 - `CheckboxRow`
 - `Card`
 - `Panel`
-- `SectionHeader`
 - `StatusNotice`
-- `NavItem`
-
-Shared patterns:
-
-- `TextLink`
-- `EmptyState`
-- `ListRow`
-- `Toolbar`
 - `LoadingState`
-- `DialogPanel`
+- `NavItem`
 
 Rules:
 
@@ -85,10 +76,10 @@ Rules:
 | Home layout | `/` | Classic home CSS + content schema. Do not substitute generic hero components. |
 | List pages | `/publications`, `/works`, `/teaching`, `/blog` | The entry pattern in `docs/design-system.md` ("Lists of entries"), in the existing classic list markup. |
 | Dated notes | `/news` | A small gray date above each note, in the existing classic markup. |
-| Admin dashboard | `/site-admin` | `SectionHeader`, `StatusNotice`, `Card`, `Button`, `TextLink`. |
-| Admin config/routes | `/site-admin/config`, `/site-admin/routes` | `Field`, `Badge`, `Button`, `ListRow`, `Toolbar`. |
-| Empty/error/loading states | Web + Tauri | `EmptyState`, `StatusNotice`, `LoadingState`. |
-| Dialog/popover content | Web + Tauri | `DialogPanel`, `Button`, `StatusNotice`. |
+| Admin dashboard | `/site-admin` | `StatusNotice`, `Card`, `Button`, `IconButton`. |
+| Admin settings | Settings in `/site-admin` | `Field`, `Textarea`, `CheckboxRow`, `Button`. |
+| Empty/error/loading states | Web + Tauri | `StatusNotice`, `LoadingState`. |
+| Dialogs | `/site-admin` | `SiteAdminActionDialog`, `Button`, `StatusNotice`. |
 
 ## Regression Gates
 

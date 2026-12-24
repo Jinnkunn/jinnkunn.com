@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { normalizeHomeData } from "../../lib/site-admin/home-normalize.ts";
+import { normalizeHomeData } from "@jinnkunn/content-core/home";
 import {
   createNowData,
   saveCurrentNowData,

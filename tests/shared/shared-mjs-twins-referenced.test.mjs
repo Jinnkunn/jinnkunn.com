@@ -13,7 +13,7 @@ const SCAN_FILES = ["middleware.ts"];
 // that silently drifts from its facade (that is how search-group.mjs rotted).
 // knip cannot catch this: its `srcDir === outDir` heuristic treats a `.mjs`
 // sitting next to a same-named `.ts` as build output and rewrites every
-// importer's specifier to the `.ts`, so all 21 twins come back as "unused
+// importer's specifier to the `.ts`, so every twin comes back as "unused
 // files". knip.jsonc therefore ignores `lib/**/*.mjs` outright and this guard
 // owns the class instead — which means it has to resolve specifiers for real,
 // not just substring-match, or it would stop being a guard at all.

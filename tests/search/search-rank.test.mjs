@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { scoreSearchResult } from "../../lib/search/rank.mjs";
+import { scoreSearchResult } from "../../lib/search/rank.ts";
 
 test("search-rank: title matches outrank content-only matches", () => {
   const q = "reasoning drift";
