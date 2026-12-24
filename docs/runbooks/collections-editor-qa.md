@@ -17,7 +17,8 @@ The test starts a local Next production server with a synthetic administrator se
 
 Covered workflows:
 
-- Teaching academic year/season, term inheritance, trailing spaces, autosave.
+- Teaching academic year/season, term inheritance, months that go along with the term, trailing
+  spaces, autosave, and adding a course that has a page on this site.
 - Works cross-group drag, month selection, duplicate/delete/undo/redo.
 - Publication author names containing commas, renaming and moving an author, and preservation of
   rich author metadata.

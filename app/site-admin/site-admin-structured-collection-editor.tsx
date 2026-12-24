@@ -14,7 +14,7 @@ import { CollectionListField, CollectionTermField } from "./site-admin-collectio
 import {
   formatMonthRangePeriod,
   parseMonthRangePeriod,
-} from "./site-admin-month-range";
+} from "@/lib/shared/month-range";
 import {
   componentEntryDomId,
   type ComponentEntryIssue,

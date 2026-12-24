@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { launchBrowser } from "../_lib/playwright.mjs";
 import { chooseEditorMode, editorOptions } from "../_lib/site-admin-editor-options.mjs";
 import { PNG } from "pngjs";
-import { createCollectionsFixture, LOOKUP_PAPER } from "../_lib/site-admin-collections-fixture.mjs";
+import { COURSE_PAGE, createCollectionsFixture, LOOKUP_PAPER } from "../_lib/site-admin-collections-fixture.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
 import { ensureNextBuild, findAvailablePort, startNextServer, waitForHttp } from "../_lib/local-next.mjs";
 
@@ -51,7 +51,7 @@ async function main() {
       const response = await route.fetch({ url: `${localOrigin}${url.pathname}${url.search}`, headers: { ...route.request().headers(), cookie: auth.cookie }, maxRedirects: 0 });
       await route.fulfill({ response });
     };
-    const fixture = createCollectionsFixture();
+    const fixture = createCollectionsFixture({ pages: [COURSE_PAGE] });
     const qaPosts = [
       { slug: "when-an-ai-agent-says-i-who-are-we-trusting", title: "Long title: When an AI Agent Says I, Who Are We Trusting? A publication title that must never overlap the date column", dateText: "October 4, 2026", dateIso: "2026-10-04", href: "/blog/when-an-ai-agent-says-i-who-are-we-trusting", version: "fixture-post-one" },
       { slug: "when-ai-reasoning-starts-to-drift", title: "Another fixture post", dateText: "October 3, 2026", dateIso: "2026-10-03", href: "/blog/when-ai-reasoning-starts-to-drift", version: "fixture-post-two" },
@@ -232,7 +232,11 @@ async function main() {
     assert.equal(await panel().getByLabel("Course code", { exact: true }).inputValue(), "CSCI ");
     await panel().getByLabel("Course code", { exact: true }).fill("CSCI2000");
     await panel().getByLabel("Course name", { exact: true }).fill("Winter fixture");
-    await saved("teaching", (rows) => assert.ok(rows.some((row) => row.courseCode === "CSCI2000" && row.term === "2026/27 Winter Term")));
+    await saved("teaching", (rows) => {
+      const added = rows.find((row) => row.courseCode === "CSCI2000");
+      assert.equal(added?.term, "2026/27 Winter Term");
+      assert.equal(added.period, "Jan 2027 – Apr 2027", "The months of the course before it do not stay");
+    });
     await panel().getByRole("button", { name: "Close entry editor" }).click();
     await entry("CSCI1000").click();
     const liveTeaching = panel().getByRole("link", { name: "View live", exact: true });
@@ -252,11 +256,12 @@ async function main() {
     await group.getByLabel("Season", { exact: true }).selectOption("Summer");
     await group.getByLabel("Role", { exact: true }).fill("Assistant ");
     assert.equal(await group.getByLabel("Role", { exact: true }).inputValue(), "Assistant ");
-    await group.getByLabel("Start month").fill("2027-05");
-    await group.getByLabel("End month").fill("2027-08");
+    assert.equal(await group.getByLabel("Start month").inputValue(), "2027-05", "The usual months go along with the term");
+    assert.equal(await group.getByLabel("End month").inputValue(), "2027-08");
     await group.getByRole("button", { name: "Apply to group", exact: true }).click();
     await saved("teaching", (rows) => {
-      assert.equal(rows.filter((row) => row.term === "2026/27 Summer Term").length, 2);
+      const moved = rows.filter((row) => row.term === "2026/27 Summer Term");
+      assert.deepEqual(moved.map((row) => row.period), ["May 2027 – Aug 2027", "May 2027 – Aug 2027"]);
       assert.equal(rows.find((row) => row.courseCode === "CSCI1000").role, "Instructor");
     });
     await page.getByRole("button", { name: "Add entry to 2026/27 Summer Term" }).click();
@@ -276,6 +281,7 @@ async function main() {
     await group.getByLabel("Role", { exact: true }).fill("Instructor");
     await group.getByRole("button", { name: "Create term and add course", exact: true }).click();
     assert.equal(await panel().getByLabel("Academic year").inputValue(), "2027/28");
+    assert.equal(await panel().getByLabel("Period start month").inputValue(), "2027-09");
     await panel().getByLabel("Course code", { exact: true }).fill("CSCI3000");
     await saved("teaching", (rows) => assert.ok(rows.some((row) => row.term === "2027/28 Fall Term")));
     await page.getByLabel("Search courses", { exact: true }).fill("CSCI3000");
@@ -284,6 +290,19 @@ async function main() {
     assert.equal(await page.getByLabel("Search courses", { exact: true }).inputValue(), "CSCI3000");
     assert.equal(await panel().getByLabel("Course code", { exact: true }).inputValue(), "CSCI3000");
     await page.getByLabel("Search courses", { exact: true }).fill("");
+
+    log("Teaching: a course with a page on this site is added with one click");
+    const unlisted = page.getByText("The page of DEMO 1234, Fall 2027 is not in this list.");
+    await unlisted.getByRole("button", { name: "Add it", exact: true }).click();
+    assert.equal(await panel().getByLabel("Course URL", { exact: true }).inputValue(), `/${COURSE_PAGE.slug}`);
+    await saved("teaching", (rows) => {
+      const added = rows.find((row) => row.courseCode === "DEMO 1234");
+      assert.deepEqual([added?.term, added?.period, added?.role, added?.courseName, added?.courseUrl],
+        ["2027/28 Fall Term", "Sep 2027 – Dec 2027", "Instructor", COURSE_PAGE.title, `/${COURSE_PAGE.slug}`]);
+    });
+    assert.equal(await unlisted.count(), 0);
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
+    await entry("CSCI3000").click();
     await page.setViewportSize({ width: 1280, height: 720 });
     await eventually(async () => {
       const bounds = await panel().boundingBox();

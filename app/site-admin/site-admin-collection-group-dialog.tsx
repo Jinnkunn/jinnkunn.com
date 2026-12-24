@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CollectionTermField } from "./site-admin-collection-fields";
 import { SiteAdminActionDialog } from "./site-admin-action-dialog";
-import { formatMonthRangePeriod, parseMonthRangePeriod } from "./site-admin-month-range";
-import { parseTeachingTerm } from "./site-admin-teaching-term";
+import { formatMonthRangePeriod, parseMonthRangePeriod } from "@/lib/shared/month-range";
+import { parseTeachingTerm, withTeachingTerm } from "./site-admin-teaching-term";
 import styles from "./site-admin-dashboard.module.css";
 
 export type CollectionGroupEdit =
@@ -34,6 +34,12 @@ export function SiteAdminCollectionGroupDialog({ group, onClose, onApply }: {
   const [fillEmpty, setFillEmpty] = useState(false);
   const title = group.kind === "teaching" ? group.term === null ? "New term" : "Edit term"
     : group.kind === "publications" ? "Edit publication year" : "Move work group";
+  function changeTerm(term: string) {
+    const before = range.valid ? formatMonthRangePeriod(range) : period;
+    const { period: after } = withTeachingTerm({ term: label, period: before }, term);
+    setLabel(term);
+    if (after !== before) setRange(parseMonthRangePeriod(after));
+  }
   const parsedTerm = parseTeachingTerm(label.trim());
   const valid = Boolean(label.trim()) && (group.kind !== "publications" || /^\d{4}(?: and Before)?$/.test(label.trim()))
     && (group.kind !== "teaching" || (!parsedTerm || Boolean(parsedTerm.season)))
@@ -41,7 +47,7 @@ export function SiteAdminCollectionGroupDialog({ group, onClose, onApply }: {
   return <SiteAdminActionDialog title={title} onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); if (valid) onApply({ label: label.trim(), role, period: range.valid ? formatMonthRangePeriod(range) : period, fillEmpty }); }}>
       {group.kind === "teaching" ? <>
-        <CollectionTermField value={label} onChange={setLabel} disabled={false} />
+        <CollectionTermField value={label} onChange={changeTerm} disabled={false} />
         <fieldset className={styles.collectionFieldGroup}>
           <legend>New course defaults</legend>
           <label className={styles.fieldLabel}>Role<input className={styles.textField} value={role} onChange={(event) => setRole(event.target.value)} /></label>

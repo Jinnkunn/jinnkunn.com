@@ -1157,8 +1157,15 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   }
 
 
-  /** The number of entries in the lists follows the collection that was just read or saved. */
-  function rememberCollectionSummary(id: string, { summary: latest, source }: EditableDetailPayload) {
+  /** The lists follow the collection or the page that was just read or saved. */
+  function rememberSummary(kind: EditableKind, id: string, detail: EditableDetailPayload) {
+    const { summary: latest, source, title, draft } = detail;
+    if (kind === "pages" && title && !detail.raw) {
+      const course = formFromEditablePayload(kind, id, detail).course ?? undefined;
+      setPages((current) => current && {
+        ...current, pages: current.pages.map((page) => page.slug === id ? { ...page, title, draft, course } : page),
+      });
+    }
     if (!latest || !isSiteComponentName(id)) return;
     setComponents((current) => current && { ...current, summaries: { ...current.summaries, [id]: { ...latest, source } } });
   }
@@ -1171,7 +1178,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   ) {
     if (selectionGateRef.current.isStale(token)) return null;
     const next = toEditableDetail(nextKind, id, detail);
-    rememberCollectionSummary(id, detail);
+    rememberSummary(nextKind, id, detail);
     setKind(nextKind);
     if (nextKind === "posts" || nextKind === "pages") {
       setDocumentKind(nextKind);
@@ -1296,7 +1303,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       const detail = await readJson<EditableDetailPayload>(
         endpointFor(selectedAtStart.kind, selectedAtStart.id),
       );
-      rememberCollectionSummary(selectedAtStart.id, detail);
+      rememberSummary(selectedAtStart.kind, selectedAtStart.id, detail);
       // The author may have opened another document while the round-trip was
       // in flight; writing this response into it would overwrite their body.
       if (selectionGateRef.current.isStale(token)) return;
@@ -2854,7 +2861,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                         selected={selected} collectionSource={collectionSource} applyCollectionSource={applyCollectionSource}
                         blockingMutation={blockingMutation} dragPropsForEntry={collectionDrag.entryProps}
                         issuesForComponentEntry={issuesForComponentEntry} componentBaselineFingerprints={componentBaselineFingerprints}
-                        toggleComponentEntry={toggleComponentEntry} addCourseToTerm={addCourseToTerm} setGroupEdit={setGroupEdit} teachingDefaultsRef={teachingDefaultsRef}
+                        toggleComponentEntry={toggleComponentEntry} addCourseToTerm={addCourseToTerm} setGroupEdit={setGroupEdit} teachingDefaultsRef={teachingDefaultsRef} pages={pages?.pages ?? []}
                       />
                     ) : (
                       <div className={styles.editorBodyShell} data-document-field="body">

@@ -2,68 +2,88 @@ import "server-only";
 
 import type { ReactElement } from "react";
 
-import { loadTeachingEntries } from "@/lib/components/source";
 import type { TeachingComponentEntry } from "@/lib/components/parse";
-import { rankTeachingTerm } from "@/lib/shared/teaching-term";
+import { loadTeachingEntries } from "@/lib/components/source";
+import { TEACHING_NOW_SCRIPT } from "@/lib/courses/date-scripts";
+import { orderTeaching, teachingHeading } from "@/lib/courses/teaching-list";
+import { isPagePreview } from "@/lib/posts/preview-context";
+import { todayInHalifax } from "@/lib/shared/presentation-time";
 
 import { TeachingEntry } from "./teaching-entry";
 
 interface TeachingBlockProps {
-  /** Cap rendered teaching entries (top of the list first). Omit for
-   * all entries. The page MDX already orders entries newest-first. */
+  /** Shows only this many courses, in the order of the editor and without their notes. */
   limit?: number;
 }
 
-function TermList({ term, entries, id }: { term: string; entries: TeachingComponentEntry[]; id?: string }) {
-  const sharedPeriod = entries.every((entry) => entry.period === entries[0].period) ? entries[0].period : "";
+/** `heading` stands above the list, so a role that only repeats it is left out. */
+function Courses({ entries, heading = "", latest }: {
+  entries: TeachingComponentEntry[];
+  heading?: string;
+  latest?: TeachingComponentEntry;
+}) {
   return (
-    <div id={id} className="teaching-term">
-      <h3>{term || "Other teaching"}</h3>
-      {sharedPeriod ? <p className="teaching-term-period">{sharedPeriod}</p> : null}
-      <ul className="notion-bulleted-list teaching-list">
-        {entries.map((entry, index) => (
-          <TeachingEntry key={entry.entryId || `${entry.courseCode}-${index}`} {...entry}
-            period={sharedPeriod ? "" : entry.period} showTerm={false} />
-        ))}
-      </ul>
+    <ul className="notion-bulleted-list teaching-list">
+      {entries.map((entry, index) => (
+        <TeachingEntry
+          key={entry.entryId || `${entry.courseCode}-${index}`}
+          {...entry}
+          id={entry === latest ? "latest-term" : undefined}
+          role={!entry.instructor && entry.role.trim().toLowerCase() === heading.toLowerCase() ? "" : entry.role}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/** The courses of the terms that are not over, then the others by role. Without a day it is
+ * left to the browser to say what is taught now, see TEACHING_NOW_SCRIPT. */
+function TeachingSections({ entries, today }: { entries: TeachingComponentEntry[]; today?: string }) {
+  const { terms, roles, latest } = orderTeaching(entries, today ?? todayInHalifax());
+  const headings = terms.map((term) => today ? teachingHeading(term, today) : term.term);
+  return (
+    <div className="teaching-sections">
+      {terms.length > 0 && (
+        <div id="latest-term" className="teaching-current">
+          {terms.map(({ term, starts, ends, entries: courses }, index) => (
+            <section key={term} className="teaching-section" data-teaching-starts={starts} data-teaching-ends={ends} suppressHydrationWarning>
+              <h2 hidden={index > 0 && headings[index] === headings[index - 1]} suppressHydrationWarning>{headings[index]}</h2>
+              <Courses entries={courses} />
+            </section>
+          ))}
+          {!today && <script dangerouslySetInnerHTML={{ __html: TEACHING_NOW_SCRIPT }} />}
+        </div>
+      )}
+      {roles.map(({ heading, entries: courses }) => (
+        <section key={heading} className="teaching-section">
+          <h2>{heading}</h2>
+          <Courses entries={courses} heading={heading} latest={terms.length > 0 ? undefined : latest} />
+        </section>
+      ))}
     </div>
   );
 }
 
-/** Show terms newest-first and preserve editor order within each term. */
-export async function TeachingBlock({
-  limit,
-}: TeachingBlockProps): Promise<ReactElement> {
-  const entries = await loadTeachingEntries();
-  const cap = typeof limit === "number" && limit > 0 ? Math.trunc(limit) : undefined;
-  const visible = cap ? entries.slice(0, cap) : entries;
-
-  if (visible.length === 0) {
+/** What `<TeachingBlock>` shows for these courses. */
+export function TeachingList({ entries, limit, today }: {
+  entries: TeachingComponentEntry[];
+  limit?: number;
+  today?: string;
+}): ReactElement {
+  if (entries.length === 0) {
     return (
       <p className="notion-text notion-text__content notion-semantic-string">
         No teaching activities yet.
       </p>
     );
   }
-
-  if (cap) return <ul className="notion-bulleted-list teaching-list">
-    {visible.map((entry, index) => <TeachingEntry key={entry.entryId || `${entry.courseCode}-${index}`} {...entry} body={undefined} />)}
-  </ul>;
-
-  const groups = new Map<string, TeachingComponentEntry[]>();
-  for (const entry of visible) {
-    const term = entry.term.trim();
-    const group = groups.get(term);
-    if (group) group.push(entry);
-    else groups.set(term, [entry]);
+  if (typeof limit === "number" && limit > 0) {
+    return <Courses entries={entries.slice(0, Math.trunc(limit)).map((entry) => ({ ...entry, body: undefined }))} />;
   }
-  const terms = [...groups].sort(([a], [b]) => rankTeachingTerm(b) - rankTeachingTerm(a));
-  return (
-    <div className="teaching-terms">
-      <h2 className="sr-only">Teaching terms</h2>
-      {terms.map(([term, courses], index) => (
-        <TermList key={term} term={term} entries={courses} id={index === 0 ? "latest-term" : undefined} />
-      ))}
-    </div>
-  );
+  return <TeachingSections entries={entries} today={today} />;
+}
+
+export async function TeachingBlock({ limit }: TeachingBlockProps): Promise<ReactElement> {
+  // A preview runs no scripts, and it is never kept, so the day is known here.
+  return <TeachingList entries={await loadTeachingEntries()} limit={limit} today={isPagePreview() ? todayInHalifax() : undefined} />;
 }

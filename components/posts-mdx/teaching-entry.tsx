@@ -1,33 +1,32 @@
 import "server-only";
 
-import type { ReactElement, ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 
-import { ClassicLink } from "@/components/classic/classic-link";
+import { ClassicLink, isExternalHref } from "@/components/classic/classic-link";
 import { renderPostMarkdown } from "@/components/classic/markdown";
 
 interface TeachingEntryProps {
+  /** Lets a link lead to this course. */
+  id?: string;
   /** Stable editor identity. It is intentionally not rendered. */
   entryId?: string;
-  /** Term label (e.g. "Fall 2024"), in bold. */
+  /** Such as "2026/27 Fall Term". */
   term?: string;
   period?: string;
   role?: string;
   courseCode?: string;
   courseName?: string;
-  /** When set, the courseCode is rendered as a yellow-highlighted
-   * link to this URL; external URLs (`https?:`) get the
-   * `target="_blank"` affordance. */
+  /** The page of the course, on this site or another one. */
   courseUrl?: string;
+  /** Whoever the course was taught with. */
   instructor?: string;
   body?: string;
   children?: ReactNode;
-  /** Grouped TeachingBlock entries put their shared term above the list. */
-  showTerm?: boolean;
-  linkCourseName?: boolean;
 }
 
-/** A course and its optional notes share a list item in the term timeline. */
+/** A course, with quieter lines below its name, and notes that open if there are any. */
 export async function TeachingEntry({
+  id,
   term = "",
   period = "",
   role = "",
@@ -37,66 +36,50 @@ export async function TeachingEntry({
   instructor,
   body,
   children,
-  showTerm = true,
-  linkCourseName = false,
 }: TeachingEntryProps): Promise<ReactElement> {
   const notes = children ?? await renderPostMarkdown(body);
-  const nameIsLinked = Boolean(courseUrl && linkCourseName && courseName);
-  const label = nameIsLinked ? [courseCode, courseName].filter(Boolean).join(" - ") : courseCode || courseName;
-  const courseLabel =
-    courseUrl ? (
-      <span className="highlighted-background bg-yellow">
-        <strong>
-          <ClassicLink
-            href={courseUrl}
-            {...(/^https?:\/\//.test(courseUrl)
-              ? { target: "_blank", rel: "noopener noreferrer" }
-              : {})}
-          >
-            {label}
-          </ClassicLink>
-        </strong>
+  const course = [courseCode, courseName].filter(Boolean).join(" ") || "Untitled course";
+  const lines = [
+    <strong key="course">{course}</strong>,
+    (role || instructor) && (
+      <span key="role" className="highlighted-color color-gray">
+        {role}
+        {role && instructor && " with "}
+        {instructor && <strong>{instructor}</strong>}
       </span>
-    ) : (
-      <span className="highlighted-color color-gray">{label}</span>
-    );
-
-  const summary = (
-    <>
-      {showTerm && term ? <><strong>{term}</strong><br /></> : null}
-      {period ? <><span className="highlighted-color color-gray">{period}</span><br /></> : null}
-      <strong>{role}</strong>
-      <span className="highlighted-color color-gray"> for </span>
-      {courseLabel}
-      {courseName && courseCode && !nameIsLinked && (
-        <span className="highlighted-color color-gray">
-          {" "}
-          ({courseName}
-          {instructor && (
-            <>
-              , <strong>{instructor}</strong>
-            </>
-          )}
-          )
-        </span>
-      )}
-      {(nameIsLinked || !courseCode) && instructor ? <span className="highlighted-color color-gray"> ({instructor})</span> : null}
-    </>
-  );
+    ),
+    (term || period) && (
+      <span key="time" className="highlighted-color color-gray">
+        {term}
+        {term && period && ", "}
+        {period && <span>{period}</span>}
+      </span>
+    ),
+    courseUrl && (
+      <ClassicLink
+        key="page"
+        href={courseUrl}
+        aria-label={`Course page of ${course}${isExternalHref(courseUrl) ? " (opens in a new tab)" : ""}`}
+      >
+        Course page
+      </ClassicLink>
+    ),
+  ].filter(Boolean);
+  const label = lines.map((line, index) => <Fragment key={index}>{index > 0 && <br />}{line}</Fragment>);
 
   return (
-    <li className="notion-list-item notion-semantic-string teaching-item">
+    <li id={id} className="notion-list-item notion-semantic-string teaching-item">
       {notes ? (
         <>
-          <div className="teaching-item__label">{summary}</div>
+          <div className="teaching-item__label">{label}</div>
           <details>
-            <summary aria-label={`Course notes for ${courseCode || courseName || term || "this course"}`}>
+            <summary aria-label={`Course notes for ${course}`}>
               <span className="notion-toggle__trigger_icon" aria-hidden="true"><span>‣</span></span>
             </summary>
             <div className="teaching-item__notes">{notes}</div>
           </details>
         </>
-      ) : summary}
+      ) : label}
     </li>
   );
 }

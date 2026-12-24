@@ -6,6 +6,7 @@ import {
   type NewsComponentDraft, type NewsDraftEntry, type TeachingComponentDraft, type TeachingDraftEntry,
   type WorksComponentDraft, type WorksDraftEntry, type PublicationsComponentDraft, type PublicationDraftEntry, type DropPlacement,
 } from "./site-admin-structured-collection-model.ts";
+import { withTeachingTerm } from "./site-admin-teaching-term.ts";
 import { reorderWorksEntriesAcrossGroups } from "./site-admin-works-drag.ts";
 
 export function createCollectionActions({
@@ -111,13 +112,12 @@ export function createCollectionActions({
       ? commitCollectionDraft(current, { name: "teaching", value: updater(current.present.value) }, group) : current);
   }
 
-  function addTeachingEntry(term = teachingTerm, defaults?: Pick<TeachingDraftEntry, "role" | "period">) {
+  function addTeachingEntry(term = teachingTerm, fields?: Partial<Omit<TeachingDraftEntry, "id">>) {
     const id = createComponentEntryId("teaching");
     updateTeachingDraft((draft) => {
       const previous = draft.items.find((item) => item.term === term);
       const entry = {
-        id, term, period: defaults?.period ?? previous?.period ?? "",
-        role: defaults?.role ?? previous?.role ?? "", courseCode: "", courseName: "",
+        term, period: previous?.period ?? "", role: previous?.role ?? "", courseCode: "", courseName: "", ...fields, id,
       };
       const groupIndex = draft.items.findIndex((item) => item.term === term);
       const insertAt = groupIndex < 0 ? 0 : groupIndex;
@@ -131,9 +131,9 @@ export function createCollectionActions({
     updateTeachingDraft((draft) => ({
       ...draft,
       items: draft.items.map((item) => item.term !== term ? item : {
-        ...item, term: nextTerm,
-        role: fillEmpty && !item.role.trim() ? defaults.role : item.role,
-        period: fillEmpty && !item.period.trim() ? defaults.period : item.period,
+        ...withTeachingTerm(item, nextTerm),
+        ...(fillEmpty && !item.role.trim() && { role: defaults.role }),
+        ...(fillEmpty && !item.period.trim() && { period: defaults.period }),
       }),
     }));
   }
@@ -145,6 +145,13 @@ export function createCollectionActions({
         item.id === nextItem.id ? nextItem : item,
       ),
     }), `edit:${nextItem.id}`);
+  }
+
+  /** Adds a course that has a page, or only the link if the course is in the list already. */
+  function addTeachingCourse(entry: TeachingDraftEntry) {
+    if (!entry.id) return addTeachingEntry(entry.term, entry);
+    updateTeachingItem(entry);
+    setComponentExpandedIds([entry.id]);
   }
 
   function deleteTeachingItem(id: string) {
@@ -352,7 +359,7 @@ export function createCollectionActions({
   return {
     addNewsEntry, addNewsDivider, updateNewsItem, deleteNewsItem,
     duplicateNewsItem, moveSelectedNewsItem,
-    addTeachingEntry, updateTeachingTerm, updateTeachingItem, deleteTeachingItem,
+    addTeachingEntry, addTeachingCourse, updateTeachingTerm, updateTeachingItem, deleteTeachingItem,
     duplicateTeachingItem, moveSelectedTeachingItem,
     addWorksEntry, moveWorksGroup, updateWorksItem, deleteWorksItem,
     duplicateWorksItem, moveSelectedWorksItem,

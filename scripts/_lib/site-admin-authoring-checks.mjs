@@ -157,7 +157,7 @@ export async function checkDocumentAuthoring({ page, writes, docs, eventually })
   await library("Posts");
 }
 
-/** A teacher makes a course and types its schedule, and the draft of the public page shows it. */
+/** A teacher makes a course, types its schedule, looks at the draft and finds the course again in Teaching. */
 export async function checkCourseAuthoring({ page, docs, eventually }) {
   const year = String(new Date().getFullYear());
   const path = `pages/teaching/demo1234/${year}-winter.mdx`;
@@ -193,5 +193,10 @@ export async function checkCourseAuthoring({ page, docs, eventually }) {
   const shown = preview.frameLocator("iframe").locator("#schedule ~ .course-rows");
   for (const text of ["First topic", "Second topic", "Assignment 1"]) await shown.getByText(text).waitFor();
   await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Show on the public site" }).click();
+  await eventually(() => assert.equal(matter(docs.get(path), {}).data.draft, false), "The page is visible");
+  await page.getByRole("button", { name: /^Teaching/ }).click();
+  await page.getByText(`The page of DEMO 1234, Winter ${year} is not in this list.`).waitFor();
   docs.delete(path);
 }

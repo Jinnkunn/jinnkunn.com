@@ -70,14 +70,17 @@ test("Teaching group defaults apply to new courses, without copying course-speci
 
 test("renaming a Teaching term is atomic, scoped and only fills empty fields on request", () => {
   const initial = [
-    { id: "one", term: "2026/27 Fall Term", role: "Instructor", period: "Sep 2026 - Dec 2026", courseCode: "CSCI1000" },
+    { id: "one", term: "2026/27 Fall Term", role: "Instructor", period: "Oct 2026 - Dec 2026", courseCode: "CSCI1000" },
     { id: "two", term: "2026/27 Fall Term", role: "", period: "", courseCode: "CSCI1001" },
     { id: "other", term: "2025/26 Fall Term", role: "", period: "", courseCode: "CSCI1002" },
+    { id: "usual", term: "2026/27 Fall Term", role: "TA", period: "Sep 2026 - Dec 2026", courseCode: "CSCI1003" },
   ];
   const { actions, state } = fixture("teaching", initial);
   const defaults = { role: "Assistant", period: "Jan 2027 - Apr 2027" };
   actions.updateTeachingTerm("2026/27 Fall Term", "2026/27 Winter Term", defaults);
   assert.equal(state().history.present.value.items[1].role, "");
+  assert.equal(state().history.present.value.items[1].period, "");
+  assert.equal(state().history.present.value.items[3].period, "Jan 2027 – Apr 2027", "The usual months go along with the term");
   assert.deepEqual(undoCollectionDraft(state().history).present.value.items, initial);
   actions.updateTeachingTerm("2026/27 Winter Term", "2026/27 Winter Term", defaults, true);
   const rows = state().history.present.value.items;

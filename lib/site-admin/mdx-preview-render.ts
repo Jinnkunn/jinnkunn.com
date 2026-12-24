@@ -239,13 +239,16 @@ function renderWorksEntry(lines: string[], index: number): RenderRangeResult {
 }
 
 function renderTeachingEntry(attrs: Record<string, string>, notes = ""): string {
-  const title = [attrs.courseCode, attrs.courseName].filter(Boolean).join(" · ") || "Untitled course";
-  const detail = [attrs.term, attrs.role, attrs.period, attrs.instructor].filter(Boolean).join(" · ");
+  const title = [attrs.courseCode, attrs.courseName].filter(Boolean).join(" ") || "Untitled course";
+  const role = [attrs.role, attrs.instructor].filter(Boolean).join(" with ");
+  const time = [attrs.term, attrs.period].filter(Boolean).join(", ");
   const href = safeUrl(attrs.courseUrl || "");
-  const titleHtml = href
-    ? `<a class="notion-link link" href="${escapeAttr(href)}">${renderInline(title)}</a>`
-    : renderInline(title);
-  const summary = `<strong>${titleHtml}</strong>${detail ? `<br /><span>${renderInline(detail)}</span>` : ""}`;
+  const summary = [
+    `<strong>${renderInline(title)}</strong>`,
+    role && `<span>${renderInline(role)}</span>`,
+    time && `<span>${renderInline(time)}</span>`,
+    href && `<a class="notion-link link" href="${escapeAttr(href)}">Course page</a>`,
+  ].filter(Boolean).join("<br />");
   return notes
     ? `<div class="mdx-preview-entry teaching-item"><div class="teaching-item__label">${summary}</div><details><summary aria-label="Course notes for ${escapeAttr(title)}"><span class="notion-toggle__trigger_icon" aria-hidden="true"><span>‣</span></span></summary><div class="teaching-item__notes">${notes}</div></details></div>`
     : `<p class="notion-text notion-text__content notion-semantic-string">${summary}</p>`;

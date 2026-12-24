@@ -6,9 +6,10 @@ import type { ReactElement, ReactNode } from "react";
 import { PublicationList } from "@/components/publications/publication-list";
 import { postMdxComponents } from "@/components/posts-mdx/components";
 import { NewsEntry } from "@/components/posts-mdx/news-entry";
-import { TeachingEntry } from "@/components/posts-mdx/teaching-entry";
+import { TeachingList } from "@/components/posts-mdx/teaching-block";
 import { WorksEntry } from "@/components/posts-mdx/works-entry";
 import { compilePostMdx } from "@/lib/posts/compile";
+import { todayInHalifax } from "@/lib/shared/presentation-time";
 import type { SiteComponentName } from "@jinnkunn/content-core/components";
 
 import {
@@ -101,24 +102,6 @@ async function renderNewsPreview(
   );
 }
 
-function renderTeachingPreview(source: string, limit?: number): ReactElement {
-  const entries = capEntries(parseTeachingEntries(source), limit);
-  if (entries.length === 0) {
-    return <EmptyPreview>No teaching activities yet.</EmptyPreview>;
-  }
-  return (
-    <ul className="notion-bulleted-list teaching-list">
-      {entries.map((entry, index) => (
-        <TeachingEntry
-          key={`${entry.term}-${entry.courseCode}-${index}`}
-          {...entry}
-          body={typeof limit === "number" && limit > 0 ? undefined : entry.body}
-        />
-      ))}
-    </ul>
-  );
-}
-
 async function renderWorksRow(
   entry: WorksComponentEntry,
   key: string,
@@ -200,7 +183,7 @@ export async function renderComponentPreviewElement(
   limit?: number,
 ): Promise<ReactElement> {
   if (name === "news") return await renderNewsPreview(source, limit);
-  if (name === "teaching") return renderTeachingPreview(source, limit);
+  if (name === "teaching") return <TeachingList entries={parseTeachingEntries(source)} limit={limit} today={todayInHalifax()} />;
   if (name === "publications") return renderPublicationsPreview(source, limit);
   return await renderWorksPreview(source, limit);
 }

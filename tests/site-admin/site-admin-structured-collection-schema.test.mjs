@@ -11,7 +11,7 @@ import {
 import {
   formatMonthRangePeriod,
   parseMonthRangePeriod,
-} from "../../app/site-admin/site-admin-month-range.ts";
+} from "../../lib/shared/month-range.ts";
 
 function field(fields, key) {
   const result = fields.find((candidate) => candidate.key === key);

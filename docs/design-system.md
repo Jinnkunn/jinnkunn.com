@@ -70,10 +70,16 @@ Publications, Works, Teaching, and Blog are one pattern. Use it for a new list t
   column.
 - The first line is bold. The lines below it have the size of the text and are gray,
   apart from bold names and links.
-- Entries are 16px apart, and 8px in Teaching, where an entry is a line or two.
+- Entries are 16px apart.
 - What an entry opens starts 8px below it and stays in the text column.
 - `npm run check:classic-style` measures the title gap, the heading sizes, and the text
   column on desktop and phone.
+
+Teaching starts with the terms that are not over, and lists the other courses by role.
+`lib/courses/teaching-list.ts` sorts them when the content is published. A small script
+then says which term is taught now, because the HTML is older than the visit. After the
+last month of a term, its courses keep the name of the term as their heading until the
+next publication moves them to the lists.
 
 ## Course pages
 
@@ -90,6 +96,8 @@ address belong to it. `components/course/course-parts.tsx` draws the parts, and
 - "This week" is chosen in the browser, because the HTML is built when the content is
   published. All weeks are in the page, and a small script shows one before the page is
   painted.
+- Teaching links to a course only if one of its entries does. The Teaching editor offers to
+  add each visible course page that none of them links to.
 
 ## Site Admin
 

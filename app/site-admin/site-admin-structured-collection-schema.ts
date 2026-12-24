@@ -4,7 +4,8 @@ import type {
   TeachingDraftEntry,
   WorksDraftEntry,
 } from "./site-admin-structured-collection-model";
-import { formatMonthRangePeriod, parseMonthRangePeriod, type MonthRangeValue } from "./site-admin-month-range.ts";
+import { formatMonthRangePeriod, parseMonthRangePeriod, type MonthRangeValue } from "../../lib/shared/month-range.ts";
+import { withTeachingTerm } from "./site-admin-teaching-term.ts";
 
 export type StructuredCollectionFieldOption = {
   label: string;
@@ -169,7 +170,7 @@ export const TEACHING_ENTRY_FIELDS: readonly StructuredCollectionFieldSchema<Tea
     half: true,
   }),
   stringField<TeachingDraftEntry, "courseUrl">("courseUrl", "Course URL", { inputType: "url", half: true }),
-  stringField<TeachingDraftEntry, "term">("term", "Term", { control: "term" }),
+  { ...stringField<TeachingDraftEntry, "term">("term", "Term", { control: "term" }), write: withTeachingTerm },
   { ...periodField<TeachingDraftEntry>(), section: "Course details" },
   stringField<TeachingDraftEntry, "instructor">("instructor", "Instructor", { section: "Course details", half: true }),
   stringField<TeachingDraftEntry, "body">("body", "Course notes", { control: "markdown", wide: true }),

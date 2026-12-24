@@ -9,7 +9,6 @@
   margin: 0;
 }
 
-/* A course is one or two lines, so it needs less room than a paper or a job. */
 .teaching-item {
   margin: 0;
   padding: 0;
@@ -17,7 +16,12 @@
 }
 
 .teaching-item + .teaching-item {
-  margin-top: var(--ds-space-2);
+  margin-top: var(--ds-prose-rich-block-gap);
+}
+
+/* A name or a period goes to the next line in one piece. */
+:is(.teaching-item, .teaching-item__label) > .color-gray > * {
+  display: inline-block;
 }
 
 /* The whole label opens the notes. The triangle's button lies behind it, so a link
@@ -62,16 +66,27 @@
   margin-top: 0;
 }
 
-.teaching-terms {
-  margin-block: var(--ds-prose-section-gap);
+.teaching-sections {
+  margin-block-end: var(--ds-prose-section-gap);
+}
+
+/* A term that has ended since the page was published gets a place below the others,
+ * see TEACHING_NOW_SCRIPT. */
+.teaching-current {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The heading above already says it. */
+.teaching-section > h2[hidden] + .teaching-list {
+  margin-top: var(--ds-prose-rich-block-gap);
 }
 
 #latest-term {
   scroll-margin-top: 5rem;
 }
 
-/* The period belongs to the heading above it. */
-.mdx-post__body .teaching-term-period {
-  margin-block: calc(var(--ds-space-1) - var(--ds-prose-heading-gap)) var(--ds-space-2);
-  color: var(--ds-text-muted);
+/* The first heading in here has a margin of its own. */
+#latest-term.teaching-current {
+  scroll-margin-top: calc(5rem - var(--ds-prose-section-gap));
 }

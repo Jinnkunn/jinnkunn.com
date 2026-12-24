@@ -6,7 +6,7 @@ import {
 
 import { ClassicLink, externalAnchorProps } from "@/components/classic/classic-link";
 import type { CourseContext } from "@/lib/courses/course-pages";
-import { COURSE_WEEK_SCRIPT } from "@/lib/courses/week-script";
+import { COURSE_WEEK_SCRIPT } from "@/lib/courses/date-scripts";
 import { renderSimpleMarkdown } from "@/lib/posts/simple-markdown";
 
 /** Which course this is, and its pages. Every page of the course starts with it. */

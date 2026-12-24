@@ -8,7 +8,7 @@ import {
 import { todayInHalifax } from "../../lib/shared/presentation-time.ts";
 import { legacyPublicationsSource, publicationEntryProblems, readPublicationsDocument, type PublicationStructuredEntry } from "../../packages/content-core/src/publications.ts";
 import type { SiteComponentName } from "@jinnkunn/content-core/components";
-import { parseMonthRangePeriod, type MonthRangeValue } from "./site-admin-month-range.ts";
+import { parseMonthRangePeriod, type MonthRangeValue } from "../../lib/shared/month-range.ts";
 import { parseTeachingTerm } from "./site-admin-teaching-term.ts";
 
 export type NewsDraftEntry = {

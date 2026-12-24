@@ -319,26 +319,31 @@ async function main() {
       await latestTermLink.click();
       await page.waitForURL(`${origin}/teaching#latest-term`);
       const teachingBody = page.locator(".mdx-post__body");
-      const terms = teachingBody.locator(".teaching-terms > .teaching-term");
-      const latest = terms.first();
-      await latest.getByRole("heading", { level: 3, name: "2026/27 Fall Term", exact: true }).waitFor();
-      assert.equal(await latest.getAttribute("id"), "latest-term");
-      assert.deepEqual((await terms.locator(":scope > h3").allTextContents()).slice(0, 3), [
-        "2026/27 Fall Term", "2024/25 Winter Term", "2024/25 Fall Term",
-      ]);
-      const termGaps = await terms.evaluateAll((elements) => {
-        const boxes = elements.map((element) => element.getBoundingClientRect());
-        return boxes.slice(1).map((box, index) => box.top - boxes[index].bottom);
-      });
-      assert.ok(termGaps.every((gap) => Math.abs(gap - termGaps[0]) < 1), "Teaching terms have even spacing");
-      assert.equal(await teachingBody.getByRole("heading", { name: /^(Latest term|Past terms)$/ }).count(), 0);
-      assert.equal(await latest.getByRole("link", { name: "CSCI 4152/6509", exact: true }).getAttribute("href"), "https://vlado.cs.dal.ca/csci6509/");
-      assert.equal(await teachingBody.locator('a[href="/teaching/archive"]').count(), 1);
-      assert.equal(await teachingBody.getByRole("link", { name: "CSCI3141", exact: true }).getAttribute("href"), "/teaching/archive/2024-25-fall/csci3141");
-      const labs = latest.locator(".teaching-item").filter({ hasText: "CSCI 4152/6509" });
+      // What stands above the lists by role depends on the day of the build and on today.
+      const teachingHeadings = await teachingBody.locator("h2:visible").allTextContents();
+      assert.deepEqual(
+        teachingHeadings.filter((name) => !/^(?:Teaching now|Coming up|\d{4}\/\d{2} \w+ Term)$/.test(name)),
+        ["Instructor", "Teaching assistant and marker"],
+      );
+      assert.equal(teachingHeadings.at(-1), "Teaching assistant and marker");
+      const labs = teachingBody.locator(".teaching-item").filter({ hasText: "CSCI 4152/6509" });
       const evaluation = teachingBody.locator(".teaching-item").filter({ hasText: "CSCI3141" });
-      await labs.getByRole("link", { name: /CSCI 4152\/6509/ }).click({ trial: true });
-      await evaluation.getByRole("link", { name: "CSCI3141", exact: true }).click({ trial: true });
+      const labPage = labs.getByRole("link", { name: "Course page of CSCI 4152/6509 Natural Language Processing (opens in a new tab)", exact: true });
+      const evaluationPage = evaluation.getByRole("link", { name: "Course page of CSCI3141 Foundations/Data Science", exact: true });
+      const latestTerm = page.locator("#latest-term");
+      assert.match(await latestTerm.innerText(), /CSCI 4152\/6509 Natural Language Processing\nTA with .+\n2026\/27 Fall Term, Sep 2026 - Dec 2026\nCourse page/);
+      const latestTop = await latestTerm.evaluate((element) => element.getBoundingClientRect().top);
+      assert.ok(latestTop > 0 && latestTop < viewport.height, "The link leads to the latest term");
+      const courseGaps = await teachingBody.locator(".teaching-section").last().locator(".teaching-item").evaluateAll((elements) => {
+        const boxes = elements.map((element) => element.getBoundingClientRect());
+        return boxes.slice(1).map((box, index) => Math.round(box.top - boxes[index].bottom));
+      });
+      assert.deepEqual([...new Set(courseGaps)], [16], "Courses are as far apart as papers and jobs");
+      assert.equal(await labPage.getAttribute("href"), "https://vlado.cs.dal.ca/csci6509/");
+      assert.equal(await teachingBody.locator('a[href="/teaching/archive"]').count(), 1);
+      assert.equal(await evaluationPage.getAttribute("href"), "/teaching/archive/2024-25-fall/csci3141");
+      await labPage.click({ trial: true });
+      await evaluationPage.click({ trial: true });
       const labHeading = labs.locator("#evaluating-language-models-in-the-nlp-lab");
       const sleq = evaluation.locator("#csci-3141-course-evaluation");
       const labMarker = labs.locator("summary .notion-toggle__trigger_icon > span");

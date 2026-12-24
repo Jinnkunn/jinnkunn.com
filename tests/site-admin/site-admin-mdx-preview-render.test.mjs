@@ -67,6 +67,18 @@ test("site-admin mdx preview renderer explains the BIO experience shortcode", ()
   assert.doesNotMatch(html, /BioExperienceBlock/);
 });
 
+test("site-admin mdx preview renderer shows a course with the same lines as the site", () => {
+  const html = renderMdxPreviewHtml(
+    '<TeachingEntry term="2026/27 Fall Term" period="Sep 2026 - Dec 2026" role="TA" courseCode="DEMO 1" courseName="Testing" courseUrl="https://example.com/demo" instructor="Dr. Example" />',
+  );
+  assert.equal(html.replace(/^<p [^>]*>|<\/p>$/g, ""), [
+    "<strong>DEMO 1 Testing</strong>",
+    "<span>TA with Dr. Example</span>",
+    "<span>2026/27 Fall Term, Sep 2026 - Dec 2026</span>",
+    '<a class="notion-link link" href="https://example.com/demo">Course page</a>',
+  ].join("<br />"));
+});
+
 test("site-admin generic mdx preview endpoint prefers the published renderer with a static fallback", () => {
   const source = fs.readFileSync("app/api/site-admin/preview/mdx/route.ts", "utf8");
   assert.ok(source.includes("compilePostMdx"));

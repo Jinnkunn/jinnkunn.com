@@ -1,5 +1,7 @@
 "use client";
 import type { ComponentProps, Dispatch, MutableRefObject, SetStateAction } from "react";
+import { Button } from "@/components/ui/button";
+import { StatusNotice } from "@/components/ui/status-notice";
 import { StructuredCollectionDivider, StructuredCollectionEditor, StructuredCollectionEmpty, StructuredCollectionEntry, StructuredCollectionEntryForm } from "./site-admin-structured-collection-editor";
 import { componentEntryState as deriveComponentEntryState, componentItemMatches as matchesComponentItem, type ComponentEntryIssue, type ComponentGrouping, type NewsComponentDraft, type TeachingComponentDraft, type WorksComponentDraft, type PublicationsComponentDraft } from "./site-admin-structured-collection-model";
 import { NEWS_ENTRY_FIELDS, TEACHING_ENTRY_FIELDS, WORKS_ENTRY_FIELDS, PUBLICATION_ENTRY_FIELDS, structuredCollectionSearchValues } from "./site-admin-structured-collection-schema";
@@ -8,6 +10,7 @@ import { newsHeading, publicationHeading, teachingHeading, worksHeading } from "
 import type { createCollectionActions } from "./site-admin-collection-actions";
 import type { CollectionGroupEdit } from "./site-admin-collection-group-dialog";
 import { SiteAdminNewPublication } from "./site-admin-publication-dialog";
+import { unlistedCourses } from "./site-admin-teaching-courses";
 import type { useCollectionDrag } from "./use-collection-drag";
 
 type Props = {
@@ -27,15 +30,16 @@ type Props = {
   componentBaselineFingerprints: Map<string, string>; toggleComponentEntry: (id: string) => void;
   addCourseToTerm: (term: string) => void; setGroupEdit: Dispatch<SetStateAction<CollectionGroupEdit | null>>;
   teachingDefaultsRef: MutableRefObject<Map<string, { role: string; period: string }>>;
+  pages: Parameters<typeof unlistedCourses>[0];
 };
 export function SiteAdminCollectionEditors({
   draft, actions, collectionEditorActions, componentSearch, setComponentSearch, componentGrouping, setComponentGrouping,
   componentExpandedIds, setComponentExpandedIds, selectedComponentIssues, reviewComponentIssue, selected, collectionSource,
   applyCollectionSource, blockingMutation, dragPropsForEntry, issuesForComponentEntry, componentBaselineFingerprints,
-  toggleComponentEntry, addCourseToTerm, setGroupEdit, teachingDefaultsRef,
+  toggleComponentEntry, addCourseToTerm, setGroupEdit, teachingDefaultsRef, pages,
 }: Props) {
   const { addNewsEntry, addNewsDivider, updateNewsItem, deleteNewsItem, duplicateNewsItem, moveSelectedNewsItem,
-    updateTeachingItem, deleteTeachingItem, duplicateTeachingItem, moveSelectedTeachingItem,
+    addTeachingCourse, updateTeachingItem, deleteTeachingItem, duplicateTeachingItem, moveSelectedTeachingItem,
     addWorksEntry, updateWorksItem, deleteWorksItem, duplicateWorksItem, moveSelectedWorksItem,
     addPublicationEntry, updatePublicationItem, deletePublicationItem, duplicatePublicationItem, moveSelectedPublicationItem } = actions;
   function renderNewsEditor(draft: NewsComponentDraft) {
@@ -181,6 +185,12 @@ export function SiteAdminCollectionEditors({
           disabled: blockingMutation,
         }}
       >
+        {searching ? null : unlistedCourses(pages, draft.items).map(({ name, entry }) => (
+          <StatusNotice key={entry.courseUrl} tone="info">
+            The page of {name} is not in this list.{" "}
+            <Button variant="subtle" size="sm" disabled={blockingMutation} onClick={() => addTeachingCourse(entry)}>Add it</Button>
+          </StatusNotice>
+        ))}
         {items.length === 0 ? (
           <StructuredCollectionEmpty noun="courses" searching={searching} />
         ) : null}

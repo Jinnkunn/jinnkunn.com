@@ -160,7 +160,7 @@
 /* Section headings own the space on either side, also those that an embedded list
  * brings along. */
 .notion-root :is(
-  .mdx-post__body.ds-prose, .publication-year, .teaching-term, .bio-page, .reading-guide,
+  .mdx-post__body.ds-prose, .publication-year, .teaching-section, .bio-page, .reading-guide,
   .notion-collection
 ) > :where(h1, h2, h3, h4, h5, h6) {
   margin-block: var(--ds-prose-section-gap) var(--ds-prose-heading-gap);

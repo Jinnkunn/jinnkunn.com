@@ -13,6 +13,10 @@ const INITIAL_SOURCES = {
   works: '---\ntitle: Works\n---\n<WorksEntry entryId="recent-one" category="recent" role="Intern" affiliation="QA Labs" period="Nov 2025 - Now">\nRecent body.\n</WorksEntry>\n<WorksEntry entryId="past-one" category="passed" role="Analyst" affiliation="QA Labs" period="Jan 2024 - Dec 2024">\nPast body.\n</WorksEntry>\n',
   publications: `---\ntitle: Publications\n---\n<PublicationsEntry data='${JSON.stringify({ entryId: "pub-one", title: "Fixture paper", year: "2026", labels: ["conference"], authorsRich: [{ name: "Chen, Jinkun", isSelf: true, url: "https://example.test/author" }] })}' />\n`,
 };
+export const COURSE_PAGE = {
+  slug: "teaching/demo1234/2027-fall", href: "/pages/teaching/demo1234/2027-fall", title: "Fixture course page", version: "fixture",
+  course: { code: "DEMO 1234", term: "Fall 2027", school: "Example University" },
+};
 // The lookup finds this one paper. It answers every other identifier with a timeout.
 export const LOOKUP_PAPER = {
   source: "arXiv", title: "Looked-up paper", authors: ["Lovelace, Ada", "Chen, Jinkun"], year: "2026",
@@ -28,7 +32,7 @@ const POST_SLUG = "mobile-fixture";
 const POST_PATH = `posts/${POST_SLUG}.mdx`;
 
 // This transport never forwards admin requests. Saves and releases live only in memory.
-export function createCollectionsFixture({ includePost = false } = {}) {
+export function createCollectionsFixture({ includePost = false, pages = [] } = {}) {
   const saved = new Map(Object.entries(INITIAL_SOURCES));
   if (includePost) saved.set(POST_PATH, '---\ntitle: Mobile fixture post\ndate: "2026-10-01"\ndraft: false\n---\n\nInitial mobile post body.\n\nSecond paragraph.\n');
   const published = new Map(saved);
@@ -108,7 +112,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
       if (path === "/api/site-admin/now") return json({ data: { current: { text: "", context: "", location: "", updatedAt: "" }, updates: [] }, sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/posts") return json({ count: includePost ? 1 : 0, posts: includePost ? [postDetail()] : [] });
       if (includePost && path === `/api/site-admin/posts/${POST_SLUG}`) return json(read(POST_PATH));
-      if (path === "/api/site-admin/pages") return json({ count: 0, pages: [] });
+      if (path === "/api/site-admin/pages") return json({ count: pages.length, pages });
       if (path === "/api/site-admin/pages/tree") return json({ slugs: [], sourceVersion: { fileSha: "fixture" } });
       if (path === "/api/site-admin/routes") return json({ protectedRoutes: [], sourceVersion: { protectedRoutesSha: "fixture" } });
       if (path === "/api/site-admin/assets") return json({ assets: FILES });
