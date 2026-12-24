@@ -52,6 +52,7 @@ export async function GET(req: NextRequest) {
           draft: entry.draft,
           wordCount: entry.wordCount,
           readingMinutes: entry.readingMinutes,
+          ...(entry.course && { course: { code: entry.course.code, term: entry.course.term, school: entry.course.school } }),
           version,
         })),
       });

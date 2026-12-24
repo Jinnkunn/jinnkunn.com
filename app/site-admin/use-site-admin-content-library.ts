@@ -7,7 +7,7 @@ import { contentMatchesTask, type ContentTaskFilter } from "./site-admin-content
 import { buildPageTree, filterPageTree } from "./site-admin-page-tree-model";
 import { useSiteAdminContentPins } from "./use-site-admin-content-pins";
 
-export type ContentLibraryItem = { id: string; title: string; href: string; meta: string; draft?: boolean; version?: string; pending?: boolean; issueCount?: number; modifiedAt?: string | null; pinned?: boolean };
+export type ContentLibraryItem = { id: string; title: string; href: string; meta: string; draft?: boolean; version?: string; pending?: boolean; issueCount?: number; modifiedAt?: string | null; pinned?: boolean; course?: { code: string } };
 export type ContentLibraryKind = "posts" | "pages" | "components";
 
 export function useSiteAdminContentLibrary({ actor, rawPages, rawPosts, collections, review, pageTreeOrder }: {

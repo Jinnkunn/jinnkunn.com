@@ -22,6 +22,7 @@ import {
   isSiteComponentName,
   type SiteComponentName,
 } from "@jinnkunn/content-core/components";
+import { coursePageTitle, courseSlug, type Course } from "@jinnkunn/content-core/course";
 import type { DeletedItem } from "@/lib/site-admin/deleted-items";
 import type { SiteAdminMobileSummary } from "@/lib/site-admin/mobile-summary";
 import { calendarSyncReport } from "@/lib/shared/calendar-sync-status";
@@ -62,7 +63,9 @@ import { useSiteAdminNavigationGuard, type SiteAdminNavigationActions } from "./
 import { SiteAdminNavigationDialog } from "./site-admin-navigation-dialog";
 import { SiteAdminActionDialog } from "./site-admin-action-dialog";
 import { useSiteAdminNewDocument } from "./use-site-admin-new-document";
-import { hasNewDocumentEdits, slugFromTitle } from "./site-admin-new-document";
+import { hasNewDocumentEdits, newDocumentSlug, sourceForNewContent, type NewDocumentKind } from "./site-admin-new-document";
+import { CourseNameFields, SiteAdminCourseEditor } from "./site-admin-course-editor";
+import { EMPTY_COURSE } from "./site-admin-course-model";
 import { useSiteAdminDocumentSession, type EditableDetail } from "./use-site-admin-document-session";
 import { SiteAdminCollectionEditors } from "./site-admin-collection-editors";
 import { SiteAdminHomeEditor } from "./site-admin-home-editor";
@@ -129,6 +132,7 @@ type PageListItem = {
   draft?: boolean;
   wordCount?: number;
   readingMinutes?: number;
+  course?: Pick<Course, "code" | "term" | "school">;
   version: string;
 };
 
@@ -195,6 +199,7 @@ type EditableSummary = {
   issueCount?: number;
   modifiedAt?: string | null;
   pinned?: boolean;
+  course?: { code: string };
 };
 
 type EditableDetailPayload = {
@@ -343,33 +348,6 @@ function findManagedComponentForPage(
   );
 }
 
-function sourceForNewContent(input: {
-  kind: "posts" | "pages";
-  title: string;
-  description: string;
-  date: string;
-  body: string;
-  visible: boolean;
-}) {
-  const title = input.title.trim() || (input.kind === "posts" ? "Untitled Post" : "Untitled Page");
-  const description = input.description.trim();
-  const body = input.body;
-  const lines = [
-    "---",
-    `title: ${frontmatterString(title)}`,
-    ...(input.kind === "posts" ? [`date: ${input.date || todayInHalifax()}`] : []),
-    `description: ${frontmatterString(description)}`,
-    `draft: ${input.visible ? "false" : "true"}`,
-    "---",
-    "",
-    body,
-    "",
-  ];
-  return lines.join("\n");
-}
-
-
-
 function encodePathSegments(value: string) {
   return value
     .split("/")
@@ -389,13 +367,14 @@ function versionPathFor(kind: EditableKind, id: string): string {
   return `content/components/${id}.mdx`;
 }
 
-function titleForKind(kind: EditableKind) {
+function titleForKind(kind: EditableKind | NewDocumentKind) {
   if (kind === "pages") return "Pages";
+  if (kind === "courses") return "Courses";
   if (kind === "posts") return "Posts";
   return "Collections";
 }
 
-const KIND_NOUNS: Record<EditableKind, string> = { posts: "post", pages: "page", components: "collection" };
+const KIND_NOUNS: Record<EditableKind | NewDocumentKind, string> = { posts: "post", pages: "page", components: "collection", courses: "course" };
 
 
 function readScopedPublicationReview(scope: string, signal: AbortSignal) {
@@ -452,7 +431,9 @@ function contentItems(input: {
     const definitions = componentDefinitionsFromPayload(input.components);
     return (input.pages?.pages || []).map((item) => ({
       id: item.slug,
-      title: item.title || item.slug,
+      // Every term of a course has the same title.
+      title: item.course ? coursePageTitle(item.course, item.title || item.slug) : item.title || item.slug,
+      course: item.course,
       href: item.href,
       meta: (() => {
         const managed = findManagedComponentForPage(item, definitions);
@@ -520,6 +501,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   const [componentExpandedIds, setComponentExpandedIds] = useState<string[]>([]);
   const [groupEdit, setGroupEdit] = useState<CollectionGroupEdit | null>(null);
   const [deletedItemsOpen, setDeletedItemsOpen] = useState(false);
+  const removedCourseRef = useRef<{ id: string | undefined; course: Course } | null>(null);
   const teachingDefaultsRef = useRef(new Map<string, { role: string; period: string }>());
   const [componentReturnTarget, setComponentReturnTarget] =
     useState<ComponentReturnTarget | null>(null);
@@ -533,6 +515,9 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   } = useSiteAdminDocumentSession();
   const composer = useSiteAdminNewDocument(actor);
   const { kind: createKind, slug: createSlug, title: createTitle, description: createDescription, date: createDate, body: createBody, visible: createVisible } = composer.form;
+  // The school of the last course is most likely the school of the next one.
+  const createCourse = composer.form.course ?? { code: "", term: "", school: pages?.pages.findLast((page) => page.course?.school)?.course?.school ?? "" };
+  const resolvedCreateSlug = newDocumentSlug(composer.form);
   const creatingRef = useRef(false);
   const localDocumentSource = useRef<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -798,6 +783,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   const selectedIsStructured = !selected?.raw && (selected?.kind === "posts" || selected?.kind === "pages");
   const documentIssues = selectedIsStructured && selected && selected.kind !== "components" ? documentFieldProblems(contentForm, selected.kind) : [];
   const documentSaveIssues = selectedIsStructured && selected && selected.kind !== "components" ? documentDraftProblems(contentForm, selected.kind) : [];
+  const selectedCourse = selectedIsStructured && selected?.kind === "pages" ? contentForm.course : null;
   const selectedSourceDraft = selected
     ? selectedIsStructured
       ? sourceForEditedContent(selected.kind, contentForm)
@@ -827,6 +813,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     discard: () => discardActiveDraftsRef.current(),
     error,
   });
+  const selectedCourseSlug = selectedCourse ? courseSlug(selectedCourse.code, selectedCourse.term) : "";
   const slugDirty = Boolean(
     selected &&
       (selected.kind === "posts" || selected.kind === "pages") &&
@@ -1570,33 +1557,27 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
 
   async function createContent(): Promise<boolean> {
     if (creatingRef.current) return false;
-    const slug = createSlug.trim() || slugFromTitle(createTitle, createKind);
+    const slug = resolvedCreateSlug;
     if (!slug || !createTitle.trim()) {
-      setError("Give the draft a title before creating it.");
+      setError(createKind === "courses" ? "Fill in the title, the code and the term before creating the course." : "Give the draft a title before creating it.");
       return false;
     }
+    const kind = createKind === "posts" ? "posts" : "pages";
     creatingRef.current = true;
     setSaving(true);
     setError("");
     setWarning("");
     setNotice("");
     try {
-      await writeJson<CreatePayload>(`/api/site-admin/${createKind}`, "POST", {
+      await writeJson<CreatePayload>(`/api/site-admin/${kind}`, "POST", {
         slug,
-        source: sourceForNewContent({
-          kind: createKind,
-          title: createTitle,
-          description: createDescription,
-          date: createDate,
-          body: createBody,
-          visible: createVisible,
-        }),
+        source: sourceForNewContent({ ...composer.form, course: createCourse }, todayInHalifax()),
       });
       // The POST is committed. Do not offer to create it again if the detail read fails.
       composer.clear();
       const listsRefreshed = await refreshLists();
       setContentMode("browse");
-      await selectContent(createKind, slug, true);
+      await selectContent(kind, slug, true);
       setContentSavedAt(new Date().toISOString());
       recordSavedContent();
       await refreshSummaryOnly();
@@ -1862,13 +1843,36 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     });
   }
 
+  function renderDocumentIssues(issues: typeof documentIssues) {
+    if (!issues.length) return null;
+    return (
+      <section className={styles.validationSummary} aria-label="Fields needing attention">
+        <strong>{issues.length} {issues.length === 1 ? "field needs" : "fields need"} attention before publication</strong>
+        {!documentSaveIssues.length ? <p>Incomplete drafts can still be saved.</p> : null}
+        <ul>{issues.map((issue) => <li key={issue.field}><button type="button" onClick={() => focusDocumentField(issue.field)}>{issue.message}</button></li>)}</ul>
+      </section>
+    );
+  }
+
+  function makeCoursePage(on: boolean) {
+    const { course } = contentForm;
+    if (!on && course?.schedule.length && !window.confirm("Remove the schedule and the course details from this page? They stay in its earlier versions.")) return;
+    if (!on && course) removedCourseRef.current = { id: selected?.id, course };
+    const removed = removedCourseRef.current;
+    updateContentField("course", !on ? null : removed && removed.id === selected?.id ? removed.course : EMPTY_COURSE);
+  }
+
   function focusDocumentField(field: string) {
     const metadata = ["date", "updated", "cover", "ogImage"].includes(field);
     setInspectorOpen(metadata);
     if (field === "body") setDocumentFocusRequest((value) => value + 1);
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-      const root = document.querySelector<HTMLElement>(`[data-document-field="${field}"]`);
-      const control = root?.matches("input,textarea,select") ? root : root?.querySelector<HTMLElement>('input,textarea,select,[contenteditable="true"]');
+      const find = (name: string) => document.querySelector<HTMLElement>(`[data-document-field="${name}"]`);
+      // A link in a schedule has one button for its name and its address.
+      const root = find(field) ?? find(field.replace(/\.\w+$/, ""));
+      const closed = root?.closest<HTMLDetailsElement>("details:not([open])");
+      if (closed) closed.open = true;
+      const control = root?.matches("input,textarea,select,button") ? root : root?.querySelector<HTMLElement>('input,textarea,select,[contenteditable="true"]');
       root?.scrollIntoView({ block: "center" });
       control?.focus({ preventScroll: true });
     }));
@@ -2561,8 +2565,6 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     </Card>;
   }
 
-  const resolvedCreateSlug = createSlug.trim() || slugFromTitle(createTitle, createKind);
-
   return (
     <main ref={shellRef} className={styles.shell} data-area={area} data-workspace-ready={workspaceRestored ? "true" : "false"}>
       <header ref={chromeRef} className={styles.adminChrome}>
@@ -2676,7 +2678,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                           ? "Back to collections"
                           : `Back to ${selected.kind}`}
                     </Button>
-                    {collectionDraft ? (
+                    {collectionDraft || selectedCourse ? (
                       <Button onClick={() => setCollectionPreviewOpen(true)} variant="subtle" size="sm">Preview draft</Button>
                     ) : null}
                     {documentLiveHref ? (
@@ -2753,11 +2755,8 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                   </div>
                 </div>
               </div>
-                {documentIssues.length ? <section className={styles.validationSummary} aria-label="Fields needing attention">
-                  <strong>{documentIssues.length} {documentIssues.length === 1 ? "field needs" : "fields need"} attention before publication</strong>
-                  {!documentSaveIssues.length ? <p>Incomplete drafts can still be saved.</p> : null}
-                  <ul>{documentIssues.map((issue) => <li key={issue.field}><button type="button" onClick={() => focusDocumentField(issue.field)}>{issue.message}</button></li>)}</ul>
-                </section> : selected.raw ? <p className={styles.validationSummary} role="status">This document could not be read as structured content. Repair the source, then save to return to the regular editor.</p> : null}
+                {renderDocumentIssues(documentIssues.filter(({ field }) => !field.startsWith("course.")))}
+                {selected.raw ? <p className={styles.validationSummary} role="status">This document could not be read as structured content. Repair the source, then save to return to the regular editor.</p> : null}
                 {selectedIsStructured ? (
                   <>
                     {selectedManagedComponent ? (
@@ -2795,13 +2794,24 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                         </details>
                       </>
                     ) : (
+                      <>
+                      {selectedCourse ? <>
+                        <SiteAdminCourseEditor key={selected.id} course={selectedCourse} disabled={blockingMutation}
+                          onChange={(course) => updateContentField("course", course)} />
+                        {/* Below the schedule: a row that is not filled in yet must not push the others down. */}
+                        {renderDocumentIssues(documentIssues.filter(({ field }) => field.startsWith("course.")))}
+                        <div className={styles.editorSectionHeading}>
+                          <h3>Page text</h3>
+                          <p className={styles.editorHint}>Optional. It comes between the course details and the schedule.</p>
+                        </div>
+                      </> : null}
                       <div className={styles.editorBodyShell} data-document-field="body">
                         <SiteAdminMarkdownEditor
                           label={`${selected.title} body`}
                           persistenceKey={`${actor}:${selected.kind}:${selected.id}`}
                           focusRequest={documentFocusRequest}
                           bioTemplate={selected.kind === "pages" && selected.id.toLowerCase() === "bio"}
-                          pagePreview={{ title: contentForm.title, routePath: selected.href, document: { kind: selected.kind === "posts" ? "posts" : "pages", slug: selected.id, source: selectedSourceDraft } }}
+                          pagePreview={selectedCourse ? undefined : { title: contentForm.title, routePath: selected.href, document: { kind: selected.kind === "posts" ? "posts" : "pages", slug: selected.id, source: selectedSourceDraft } }}
                           value={contentForm.body}
                           onChange={(body) =>
                             setContentForm((current) => ({
@@ -2809,12 +2819,13 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                               body,
                             }))
                           }
-                          minHeight={560}
+                          minHeight={selectedCourse ? 240 : 560}
                           size="large"
                           blocking={blockingMutation}
                           onEditComponent={editComponentByEmbedTag}
                         />
                       </div>
+                      </>
                     )}
                   </>
                 ) : (
@@ -2941,6 +2952,12 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                         </Button>
                       </div>
                     ) : null}
+                    {selectedCourseSlug && selectedCourseSlug !== slugDraft.trim() ? (
+                      <p className={styles.editorHint}>
+                        The usual address of this course is /{selectedCourseSlug}.{" "}
+                        <Button variant="ghost" size="sm" onClick={() => setSlugDraft(selectedCourseSlug)}>Use it</Button>
+                      </p>
+                    ) : null}
                     {selected.kind === "posts" ? (
                       <label className={styles.fieldLabel}>
                         Date
@@ -2979,6 +2996,16 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
                       />
                       Visible on the public site
                     </label>
+                    {selected.kind === "pages" && !selectedManagedComponent ? (
+                      <label className={styles.checkField}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedCourse)}
+                          onChange={(event) => makeCoursePage(event.target.checked)}
+                        />
+                        Course page with a schedule
+                      </label>
+                    ) : null}
                     <label className={styles.fieldLabel}>
                       Description
                       <textarea
@@ -3137,16 +3164,22 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       ) : null}
 
       {area === "content" && contentMode === "create" ? (
-        <SiteAdminActionDialog title={createKind === "posts" ? "New post" : "New page"} onClose={() => void closeComposer()} closeOnBackdrop busy={saving} wide>
+        <SiteAdminActionDialog title={`New ${KIND_NOUNS[createKind]}`} onClose={() => void closeComposer()} closeOnBackdrop busy={saving} wide>
           <fieldset className={styles.composerFields} disabled={saving}>
             <div className={styles.segmented} role="group" aria-label="New content type">
-              {(["posts", "pages"] as const).map((value) => <button type="button" key={value}
+              {(["posts", "pages", "courses"] as const).map((value) => <button type="button" key={value}
                 aria-pressed={createKind === value} data-active={createKind === value} onClick={() => composer.update({ kind: value })}>{titleForKind(value)}</button>)}
             </div>
             <input className={styles.editableTitle} data-start-here aria-label="Title" placeholder="Untitled" value={createTitle}
               onChange={(event) => composer.update({ title: event.target.value })} />
-            <SiteAdminMarkdownEditor label="New content body" value={createBody} onChange={(body) => composer.update({ body })}
-              minHeight={220} placeholder="Start writing, or type / for commands…" blocking={saving} immediate />
+            {createKind === "courses" ? <>
+              <CourseNameFields course={createCourse} onChange={(change) => composer.update({ course: { ...createCourse, ...change } })} />
+              <p className={styles.editorHint}>{resolvedCreateSlug
+                ? `The address will be /${resolvedCreateSlug}. It stays the same when the term is over.`
+                : "The code and the term make the address of the course."} The schedule comes next.</p>
+            </> : null}
+            {createKind !== "courses" || createBody.trim() ? <SiteAdminMarkdownEditor label="New content body" value={createBody} onChange={(body) => composer.update({ body })}
+              minHeight={220} placeholder="Start writing, or type / for commands…" blocking={saving} immediate /> : null}
             <details className={styles.editorDetails}>
               <summary>Publication settings</summary>
               <div className={styles.editorDetailsBody}>
@@ -3164,7 +3197,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
             <div className={styles.composerFooter}>
               <span role="status">{composer.storageFailed ? "Local recovery unavailable. Keep this editor open." : createDirty ? "Saved on this device only" : ""}</span>
               {createDirty ? <Button size="sm" variant="ghost" onClick={() => { if (window.confirm("Discard this new draft from this device?")) { composer.clear(); setContentMode("browse"); } }}>Discard draft</Button> : null}
-              <Button onClick={() => void createContent()} tone="accent" size="sm" disabled={saving || !resolvedCreateSlug || !createTitle.trim()}>Create {createKind === "posts" ? "post" : "page"}</Button>
+              <Button onClick={() => void createContent()} tone="accent" size="sm" disabled={saving || !resolvedCreateSlug || !createTitle.trim()}>Create {KIND_NOUNS[createKind]}</Button>
             </div>
           </fieldset>
         </SiteAdminActionDialog>
@@ -3447,6 +3480,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       {groupEdit ? <SiteAdminCollectionGroupDialog group={groupEdit} onClose={() => setGroupEdit(null)} onApply={applyGroupChange} /> : null}
 
       {collectionPreviewOpen && selected?.kind === "components" ? <SiteAdminPagePreview title={selected.title} routePath={selected.href} component={selectedComponentName || undefined} source={selectedSourceDraft} onClose={() => setCollectionPreviewOpen(false)} /> : null}
+      {collectionPreviewOpen && selected && selectedCourse ? <SiteAdminPagePreview title={contentForm.title} routePath={selected.href} document={{ kind: "pages", slug: selected.id, source: selectedSourceDraft }} source={contentForm.body} onClose={() => setCollectionPreviewOpen(false)} /> : null}
 
       {publishReviewOpen ? <SiteAdminPublicationReviewDialog
         review={publicationReview} loading={publicationReviewLoading} error={publicationReviewError}

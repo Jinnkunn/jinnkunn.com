@@ -1,0 +1,223 @@
+/* The editor of a course page. Fields and buttons look like everywhere else in the admin. */
+
+.editor {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.about > summary > span { flex: none; }
+
+.names {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 12px;
+}
+
+.groupName {
+  color: var(--ds-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.details { display: grid; gap: 8px; }
+.details:empty { display: none; }
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.detail :global(.ds-icon-button) { margin-top: 4px; }
+
+/* As high as its text, where the browser knows how. */
+@supports (field-sizing: content) {
+  .detailText { field-sizing: content; resize: none; }
+}
+
+.schedule {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.heading h3 { margin: 0; font-size: 18px; }
+.heading p { flex-basis: 100%; }
+
+.addClasses {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 14px 14px;
+  border: 1px solid var(--ds-border-subtle);
+  border-radius: var(--ds-radius-md);
+}
+
+.addClasses legend { padding: 0 6px; color: var(--ds-text-secondary); font-size: 13px; font-weight: 700; }
+
+.days,
+.period,
+.addRow { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+
+.days label { display: flex; align-items: center; gap: 6px; min-height: 28px; font-size: 14px; }
+.days input { width: 16px; height: 16px; accent-color: var(--ds-accent); }
+
+.over > summary {
+  padding: 8px 0;
+  color: var(--ds-text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.week {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  container: course-week / inline-size;
+  padding-top: 10px;
+  border-top: 1px solid var(--ds-border-subtle);
+}
+
+.over > .week { margin-bottom: 14px; }
+
+.weekHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 34px;
+}
+
+.weekHeading h4 { margin: 0; font-size: 14px; }
+
+.dates { color: var(--ds-text-secondary); font-size: 13px; }
+
+/* Part of the heading, so it looks like a field only while it is pointed at or in use. */
+.weekName {
+  flex: 1;
+  min-width: 9rem;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  color: var(--ds-text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.weekName:hover,
+.weekName:focus { border-color: var(--ds-border-subtle); background: var(--ds-surface-elevated); }
+
+.row {
+  display: grid;
+  grid-template-areas: "day date kind topic links remove" ". note note note note note";
+  grid-template-columns: 2rem 9.5rem 7.5rem minmax(0, 1fr) 10rem 34px;
+  align-items: start;
+  gap: 0 8px;
+}
+
+.row > input { grid-area: date; }
+.row > select { grid-area: kind; }
+.day { grid-area: day; color: var(--ds-text-secondary); font-size: 13px; line-height: 42px; }
+.topic { grid-area: topic; display: flex; gap: 8px; min-width: 0; }
+.topic input[type="time"] { flex: 0 0 7.5rem; width: 7.5rem; }
+.row > .links { grid-area: links; min-height: 42px; }
+.row > .remove { grid-area: remove; margin-top: 4px; }
+.question {
+  grid-area: note;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+
+.link {
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 9px;
+  overflow: hidden;
+  border: 1px solid var(--ds-border-subtle);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-soft);
+  color: var(--ds-text-primary);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.link:hover { background: var(--ds-interactive-hover); }
+.link[data-invalid="true"] { border-color: var(--ds-warning-border); color: var(--ds-warning-text); }
+
+.addLink:global(.ds-button) { height: 28px; padding: 0 9px; border-color: transparent; }
+
+.linkFields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+
+/* The other messages of the admin have the corner on the left, and all of the bottom on a phone. */
+.undo { position: fixed; z-index: 40; right: 16px; bottom: 20px; left: 16px; display: flex; justify-content: flex-end; pointer-events: none; }
+
+@media (max-width: 760px) {
+  .undo { top: 16px; bottom: auto; justify-content: center; }
+}
+
+.undo p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface-page);
+  box-shadow: var(--ds-shadow-overlay);
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+@container course-week (max-width: 46rem) {
+  .row {
+    grid-template-areas: "day date kind links remove" ". topic topic topic topic" ". note note note note";
+    grid-template-columns: 2rem 9.5rem 7.5rem minmax(0, 1fr) 34px;
+    padding-bottom: 8px;
+  }
+
+  .topic { margin-top: 6px; }
+}
+
+@container course-week (max-width: 30rem) {
+  .weekName { flex-basis: calc(100% - 9rem); margin-inline-start: -9px; }
+
+  .row {
+    grid-template-areas: "date date kind remove" "day topic topic topic" ". links links links" ". note note note";
+    grid-template-columns: 2rem minmax(0, 1fr) 7rem 34px;
+  }
+
+  .day { margin-top: 6px; }
+}
+
+@media (max-width: 600px) {
+  .detail { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .detail > textarea { grid-row: 2; grid-column: 1 / -1; }
+  .linkFields { grid-template-columns: minmax(0, 1fr); }
+}

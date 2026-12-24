@@ -6,6 +6,9 @@ export const COURSE_SEASONS = ["Winter", "Spring", "Summer", "Fall"] as const;
 export const COURSE_ROW_KINDS = ["class", "deadline", "exam", "off"] as const;
 
 export type CourseRowKind = (typeof COURSE_ROW_KINDS)[number];
+export const COURSE_ROW_NAMES: Record<CourseRowKind, string> = {
+  class: "Class", deadline: "Deadline", exam: "Exam", off: "No class",
+};
 export type CourseLink = { label: string; url: string };
 /** The text is Markdown, so it can hold links. */
 export type CourseDetail = { label: string; text: string };
@@ -41,8 +44,9 @@ function dayTime(date: string): number {
   return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) ? time : Number.NaN;
 }
 
+/** Browsers report the year 0002 while someone is still typing 2027. */
 export function isCourseDate(date: string): boolean {
-  return Number.isFinite(dayTime(date));
+  return Number.isFinite(dayTime(date)) && date >= "2000";
 }
 
 export function addDays(date: string, days: number): string {

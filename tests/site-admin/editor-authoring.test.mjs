@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { emptyNewDocument, hasNewDocumentEdits, isNewDocument, slugFromTitle } from "../../app/site-admin/site-admin-new-document.ts";
-import { publishedDocumentHref } from "../../app/site-admin/site-admin-document-model.ts";
+import {
+  emptyNewDocument, hasNewDocumentEdits, isNewDocument, newDocumentSlug, slugFromTitle, sourceForNewContent,
+} from "../../app/site-admin/site-admin-new-document.ts";
+import { formFromEditablePayload, publishedDocumentHref } from "../../app/site-admin/site-admin-document-model.ts";
+import { documentFieldProblems } from "../../lib/shared/document-fields.ts";
 import { isBioLink, readBioTemplate, replaceBioRanges } from "../../lib/site-admin/bio-text-template.ts";
 import { announcementColumnPair, announcementProblems, normalizeAnnouncement, setAnnouncementColumn, splitAnnouncementColumns } from "../../lib/shared/announcements.ts";
 
@@ -82,4 +85,26 @@ test("old announcement separators and new named columns round-trip without confu
   assert.deepEqual(announcementColumnPair(emptyLeft.bodyMdx, emptyLeft.columnBreakAt), ["", "第二栏\n\n---\n\n更多"]);
   const empty = normalizeAnnouncement({ ...setAnnouncementColumn(emptyLeft, 1, ""), status: "published" });
   assert.ok(announcementProblems(empty).some(issue => issue.field === "bodyMdx"));
+});
+
+test("a new course gets its address from its code and term, and its page has nothing to repair", () => {
+  const empty = emptyNewDocument("courses", "2026-11-28");
+  assert.equal(hasNewDocumentEdits(empty), false);
+  assert.equal(hasNewDocumentEdits({ ...empty, course: { code: "", term: "", school: "Example University" } }), false, "a suggested school is no edit");
+  const form = { ...empty, title: "Information Systems", course: { code: "DEMO 1234", term: "", school: "" } };
+  assert.ok(hasNewDocumentEdits(form));
+  assert.ok(isNewDocument(JSON.parse(JSON.stringify(form))));
+  assert.equal(newDocumentSlug(form), "", "not before the term is chosen");
+  form.course.term = "Winter 2027";
+  assert.equal(newDocumentSlug(form), "teaching/demo1234/2027-winter");
+  assert.equal(newDocumentSlug({ ...form, slug: " teaching/other " }), "teaching/other");
+  assert.equal(newDocumentSlug({ ...form, kind: "pages" }), "information-systems");
+
+  const source = sourceForNewContent(form, "2026-12-24");
+  assert.match(source, /^---\ntitle: "Information Systems"\n/);
+  assert.deepEqual(documentFieldProblems(formFromEditablePayload("pages", "", { source }), "pages"), []);
+  assert.equal(formFromEditablePayload("pages", "", { source }).draft, true);
+  assert.equal(formFromEditablePayload("pages", "", { source }).course.term, "Winter 2027");
+  assert.doesNotMatch(sourceForNewContent({ ...form, kind: "pages" }, "2026-12-24"), /course|date/, "only a course has course details");
+  assert.match(sourceForNewContent({ ...form, kind: "posts", date: "" }, "2026-12-24"), /\ndate: 2026-12-24\n/);
 });

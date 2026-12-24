@@ -1,6 +1,9 @@
+import { courseCodeSlug } from "@jinnkunn/content-core/course";
+
 export type PageTreeSource = {
   id: string;
   title: string;
+  course?: { code: string };
 };
 
 export type PageTreeNode<T extends PageTreeSource> = {
@@ -25,6 +28,13 @@ function segmentTitle(segment: string): string {
   return words
     .map((word) => (/^\d/.test(word) ? word : `${word.charAt(0).toUpperCase()}${word.slice(1)}`))
     .join(" ");
+}
+
+/** The name of an address without a page, such as the one above all terms of a course. */
+function folderTitle(slug: string, items: PageTreeSource[]): string {
+  const segment = slug.slice(slug.lastIndexOf("/") + 1);
+  const course = items.find((item) => item.course && item.id.startsWith(`${slug}/`) && courseCodeSlug(item.course.code) === segment)?.course;
+  return course?.code || segmentTitle(segment);
 }
 
 /**
@@ -86,7 +96,7 @@ export function buildPageTree<T extends PageTreeSource>(
         node = {
           slug,
           segment,
-          title: isPage ? item.title || segmentTitle(segment) : segmentTitle(segment),
+          title: (isPage && item.title) || folderTitle(slug, items),
           item: isPage ? item : null,
           children: [],
           childMap: new Map(),
@@ -139,7 +149,7 @@ export function pageBreadcrumb<T extends PageTreeSource>(
       title:
         index === parts.length - 1 && currentTitle
           ? currentTitle
-          : titleBySlug.get(path) || segmentTitle(segment),
+          : titleBySlug.get(path) || folderTitle(path, items),
     };
   });
 }

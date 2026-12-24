@@ -72,12 +72,16 @@ const NEWS = "---\ntitle: News\n---\n\n<NewsEntry entryId=\"news-one\" date=\"20
 await write("components/news.mdx", NEWS);
 await write("pages/notes/hidden.mdx", "---\ntitle: Hidden\ndraft: true\n---\n\nText.\n");
 await write("pages/updates.mdx", "---\ntitle: Updates\n---\n\n<NewsBlock limit={3} />\n");
+await write("pages/teaching/demo1/2027-winter.mdx", "---\ntitle: Tables\ncourse:\n  code: DEMO 1\n  term: Winter 2027\n  schedule:\n    - date: 2027-01-05\n      topic: Keys\n---\n");
 await write("posts/first.mdx", "---\ntitle: First\ndate: 2026-01-02\n---\n\nText.\n");
 
 test("lists hold every document, its title and its version", async () => {
   const pages = await read("pages?drafts=1");
   assert.deepEqual(pages.data.pages.map(({ slug, title, draft }) => [slug, title, draft]).sort(),
-    [["notes/hidden", "Hidden", true], ["updates", "Updates", false]]);
+    [["notes/hidden", "Hidden", true], ["teaching/demo1/2027-winter", "Tables", false], ["updates", "Updates", false]]);
+  // Every term of a course has the same title.
+  assert.deepEqual(pages.data.pages.filter((page) => page.course).map(({ slug, course }) => [slug, course]),
+    [["teaching/demo1/2027-winter", { code: "DEMO 1", term: "Winter 2027", school: "" }]]);
   const { version } = await repository.readText("pages/updates.mdx");
   assert.equal(pages.data.pages.find(({ slug }) => slug === "updates").version, version);
   // A list that carried every text would be slow again on a slow line.
@@ -110,7 +114,7 @@ test("more documents do not mean more queries", async () => {
     await write(`pages/more/page-${index}.mdx`, `---\ntitle: Page ${index}\n---\n\nText.\n`);
     await write(`posts/post-${index}.mdx`, `---\ntitle: Post ${index}\ndate: 2026-02-03\n---\n\nText.\n`);
   }
-  assert.equal((await read("pages?drafts=1")).data.count, 22);
+  assert.equal((await read("pages?drafts=1")).data.count, 23);
   assert.equal((await read("posts?drafts=1")).data.count, 21);
   const many = await count();
   assert.deepEqual(many, few);

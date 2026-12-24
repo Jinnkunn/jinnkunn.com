@@ -100,8 +100,12 @@ test("the schedule of a course can be published on its own, unless it links to a
   });
   const edited = saved('      topic: "Joining tables"\n');
   assert.deepEqual(publicationScopeOptions(edited, live), [
-    { id: `document:${path}`, label: "Working with Data" }, { id: `document:${post}`, label: "Example" },
+    { id: `document:${path}`, label: "DEMO 1234: Working with Data (Winter 2027)" }, { id: `document:${post}`, label: "Example" },
   ]);
+  const syllabus = "pages/teaching/demo1234/2027-winter/syllabus.mdx";
+  const before = publicationSnapshot({ ...live.sources, [syllabus]: `${header}Soon.` });
+  const after = publicationSnapshot({ ...before.sources, [syllabus]: `${header}Read this first.` });
+  assert.deepEqual(publicationScopeOptions(after, before).map(({ label }) => label), ["DEMO 1234: Example (Winter 2027)"]);
   assert.deepEqual(publicationCandidate(edited, live, `document:${path}`).sources, { ...live.sources, [path]: edited.sources[path] });
   const linked = saved('      links:\n        - label: "Read"\n          url: "/teaching/demo1234/2027-winter/reading-list"\n');
   assert.throws(() => publicationCandidate(linked, live, `document:${path}`), /unpublished content/);

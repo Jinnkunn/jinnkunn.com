@@ -1692,6 +1692,9 @@ button.statusPill:disabled {
   flex: 1;
 }
 
+.editorSectionHeading { display: grid; gap: 4px; margin-top: 10px; }
+.editorSectionHeading h3 { margin: 0; font-size: 18px; }
+
 .managedPagePanel,
 .newsEditor,
 .newsEntryCard,
@@ -3631,7 +3634,7 @@ button.statusPill:disabled {
 }
 .actionDialog::backdrop { background: color-mix(in srgb, var(--ds-text-primary) 28%, transparent); }
 .actionDialog[data-wide="true"] { width: min(1120px, calc(100vw - 32px)); }
-.actionDialog .panelHeader { margin-bottom: 16px; }
+.actionDialog .panelHeader { flex-direction: row; margin-bottom: 16px; }
 .actionDialog .panelTitle { font-size: 20px; letter-spacing: 0; }
 .actionDialog form { display: grid; gap: 16px; }
 .publicationLookupResult { display: grid; gap: 6px; margin: 12px 0; overflow-wrap: anywhere; }

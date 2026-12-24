@@ -62,7 +62,7 @@ export function SiteAdminPublicationReviewDialog({ review, loading, error, busy,
     {blockers.length ? <section aria-label="Publication issues">
       <h3 className={styles.reviewHeading}>Needs attention before publishing</h3>
       <ul className={styles.reviewIssueList}>{blockers.map((issue, index) => <li key={`${issue.path}:${issue.entryId}:${issue.field}:${index}`}>
-        <button type="button" onClick={() => onIssue(issue)}>{issue.path} · {issue.field}: {issue.message}</button>
+        <button type="button" onClick={() => onIssue(issue)}>{issue.path} · {issue.field.startsWith("course.") ? "" : `${issue.field}: `}{issue.message}</button>
       </li>)}</ul>
     </section> : null}
     {warnings.length ? <section aria-label="Publication warnings">

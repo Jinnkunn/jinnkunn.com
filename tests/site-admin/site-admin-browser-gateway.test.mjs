@@ -82,7 +82,7 @@ test("site-admin browser console uses the visual-first MDX editor", () => {
   );
   assert.ok(source.includes("SiteAdminMarkdownEditor"));
   assert.ok(source.includes("sourceForNewContent"));
-  assert.ok(source.includes("slugFromTitle"));
+  assert.ok(source.includes("newDocumentSlug"));
   assert.ok(source.includes("resolvedCreateSlug"));
   assert.ok(source.includes("useSiteAdminNewDocument"));
   assert.ok(source.includes("Resume new draft"));

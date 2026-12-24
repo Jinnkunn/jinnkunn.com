@@ -2,7 +2,7 @@ import matter from "gray-matter";
 import { parseComponentEntries } from "../components/parse.ts";
 import { SITE_COMPONENT_DEFINITIONS } from "../site-admin/component-registry.ts";
 import {
-  courseDateText, courseRowText, readCourse, type Course, type CourseLink, type CourseRow,
+  COURSE_ROW_NAMES, courseDateText, courseRowText, readCourse, type Course, type CourseLink, type CourseRow,
 } from "../../packages/content-core/src/course.ts";
 import { firstWords, markdownText } from "./markdown-text.ts";
 import type { PublicationReview, PublicationSnapshot } from "./publication-snapshot.ts";
@@ -144,7 +144,6 @@ function entryChanges(before: Row[], after: Row[], describe = describeRow) {
   const order = pairs.sort((a, b) => a.next - b.next).map((pair) => pair.old);
   return { entries, reordered: order.some((old, index) => index > 0 && old < order[index - 1]) };
 }
-const COURSE_ROW_NAMES: Record<CourseRow["kind"], string> = { class: "Class", deadline: "Deadline", exam: "Exam", off: "No class" };
 const linkList = (links: CourseLink[]) => links.map(({ label, url }) => `[${label}](${url})`).join("\n");
 function courseFields(course: Course | null): Row {
   return course ? {

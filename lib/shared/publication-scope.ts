@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import matter from "gray-matter";
+import { coursePageTitle, readCourse } from "../../packages/content-core/src/course.ts";
 import { parseJsxAttrs } from "../components/parse.ts";
 import { newsTitle } from "./publication-review-details.ts";
 import { isPublicationSource, publicationSnapshot, type PublicationSnapshot } from "./publication-snapshot.ts";
@@ -147,6 +148,17 @@ export function publicationCandidate(saved: PublicationSnapshot, live: Publicati
   return publicationSnapshot({ ...live.sources, [path]: updated });
 }
 
+/** Every term of a course has pages with the same titles. */
+function pageTitle(path: string, sources: Record<string, string>): string {
+  const { title } = matter(sources[path], {}).data;
+  if (typeof title !== "string" || !title.trim()) return "";
+  for (let page = path; page.startsWith("pages/"); page = page.replace(/\/[^/]+$/, ".mdx")) {
+    const course = page in sources ? readCourse(matter(sources[page], {}).data.course) : null;
+    if (course) return coursePageTitle(course, title);
+  }
+  return title;
+}
+
 export function publicationScopeOptions(saved: PublicationSnapshot, live: PublicationSnapshot): PublicationScopeOption[] {
   const scopes: PublicationScopeOption[] = [];
   function offer(id: string, label: string, entries?: ReturnType<typeof prepareEntryPublication>) {
@@ -165,8 +177,8 @@ export function publicationScopeOptions(saved: PublicationSnapshot, live: Public
       try {
         const collection = /^components\/(\w+)\.mdx$/.exec(path)?.[1];
         const title = SITE_FILE_TITLES[path] || (collection ? `${collection[0].toUpperCase()}${collection.slice(1)}: all changes`
-          : path.endsWith(".mdx") ? matter(source, {}).data.title : "");
-        offer(`document:${path}`, typeof title === "string" && title.trim() ? title : path);
+          : path.endsWith(".mdx") ? pageTitle(path, saved.sources) : "");
+        offer(`document:${path}`, title || path);
       } catch { /* An invalid draft remains in group review. */ }
       const kind = ENTRY_SCOPED_COLLECTIONS.find((name) => path === `components/${name}.mdx`);
       if (kind) try {

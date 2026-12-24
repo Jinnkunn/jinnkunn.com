@@ -41,6 +41,18 @@ test("page tree keeps virtual parents when a parent page does not exist", () => 
   assert.equal(tree[0].children[0].children[0].title, "Atlas");
 });
 
+test("the address above all terms of a course is called by the code of the course", () => {
+  const courses = [
+    { id: "teaching", title: "Teaching" },
+    { id: "teaching/demo1234/2027-winter", title: "DEMO 1234: Systems (Winter 2027)", course: { code: "DEMO 1234" } },
+    { id: "teaching/demo1234/2027-winter/assignments", title: "Assignments" },
+    { id: "teaching/old/2025-fall", title: "Old", course: { code: "DEMO 9999" } },
+  ];
+  assert.deepEqual(buildPageTree(courses)[0].children.map(({ title }) => title), ["DEMO 1234", "Old"]);
+  assert.equal(pagePathLabel("teaching/demo1234/2027-winter/assignments", courses),
+    "Teaching / DEMO 1234 / DEMO 1234: Systems (Winter 2027) / Assignments");
+});
+
 test("unordered pages append once in stable slug order", () => {
   const ordered = orderPageTreeItems(pages, ["teaching", "teaching", "missing"]);
   assert.equal(ordered[0].id, "teaching");
