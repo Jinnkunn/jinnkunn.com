@@ -312,7 +312,7 @@ function isExternalHref(href: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(href);
 }
 
-function buildPreflight(input: {
+export function buildPreflight(input: {
   manifest: ReturnType<typeof getRoutesManifest>;
   site: ReturnType<typeof getSiteConfig>;
   routes: string[];

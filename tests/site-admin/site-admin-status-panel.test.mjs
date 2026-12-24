@@ -14,10 +14,13 @@ for (const name of ["CF_PAGES", "CF_ACCOUNT_ID", "CLOUDFLARE_ACCOUNT_ID"]) delet
 process.env.SITE_ADMIN_STORAGE = "local";
 
 const { SiteAdminStatusView } = await importComponentModule("components/site-admin/status/view.tsx");
-const { buildSiteAdminStatusPayload } = await importServerModule("lib/server/site-admin-status-service.ts");
+const { buildPreflight, buildSiteAdminStatusPayload } = await importServerModule("lib/server/site-admin-status-service.ts");
+const { builtRoutePaths } = await importServerModule("lib/server/sitemap-core.ts");
 
 /** What the live Worker answers when nothing is wrong. It cannot see on a disk the
- * files that the build compiled into it, so those have `exists: false`. */
+ * files that the build compiled into it, so those have `exists: false`. The checks of
+ * the saved content are set here too: a release runs the tests with that content, and
+ * a menu link to a page that is not there yet must not stop it. */
 async function healthyWorker() {
   const local = await buildSiteAdminStatusPayload();
   const compiledIn = { exists: false };
@@ -30,6 +33,11 @@ async function healthyWorker() {
       syncMeta: compiledIn,
       searchIndex: compiledIn,
       routesJson: compiledIn,
+    },
+    preflight: {
+      ...local.preflight,
+      routeOverrides: { ok: true, orphanPageIds: [], duplicatePaths: [] },
+      navigation: { ok: true, invalidInternalHrefs: [] },
     },
     // Content in D1 has no commit to compare with the running build.
     source: { storeKind: "db", repo: "d1:SITE_ADMIN_DB", branch: null, headSha: null, headCommitTime: null, pendingDeploy: null },
@@ -71,11 +79,21 @@ test("site-admin-status-panel: still says when something needs attention", async
   assert.match(headline(noSecret).detail, /Missing NEXTAUTH_SECRET/);
 });
 
-test("site-admin-status-panel: every menu link of the site leads to a page", async () => {
-  const { preflight, content } = await buildSiteAdminStatusPayload();
-  assert.deepEqual(preflight.navigation, { ok: true, invalidInternalHrefs: [] });
-  assert.ok(content.nav.top + content.nav.more > 0);
-  assert.ok(content.routesDiscovered > 0);
+test("site-admin-status-panel: a menu link is fine when the build has its page", async () => {
+  const routes = builtRoutePaths();
+  const check = (...hrefs) => buildPreflight({
+    manifest: [],
+    site: { nav: { top: hrefs.map((href) => ({ label: "Link", href })), more: [] } },
+    routes,
+  }).navigation;
+
+  // The import's list did not know the calendar, so a link to it was reported.
+  assert.ok(routes.includes("/calendar"));
+  assert.deepEqual(check(...routes, "/cv", "https://example.com/", "#top"), { ok: true, invalidInternalHrefs: [] });
+  assert.deepEqual(check("/calendar", "/no-such-page"), { ok: false, invalidInternalHrefs: ["Link: /no-such-page"] });
+
+  const { content } = await buildSiteAdminStatusPayload();
+  assert.equal(content.routesDiscovered, routes.length);
 });
 
 test("site-admin-status-panel: older clients can still read the answer", async () => {
