@@ -49,6 +49,8 @@ export type SiteAdminReleaseProgress = {
     sampleSize: number;
     earliestAt: number | null;
     latestAt: number | null;
+    /** How long one run usually takes. */
+    typicalMs: number | null;
     typicalMinMs: number | null;
     typicalMaxMs: number | null;
     overdue: boolean;
@@ -64,6 +66,7 @@ type DurationWindow = {
   source: "history" | "baseline" | "unavailable";
   confidence: "high" | "medium" | "low" | "none";
   sampleSize: number;
+  typicalMs: number | null;
   minMs: number | null;
   maxMs: number | null;
 };
@@ -71,12 +74,14 @@ type DurationWindow = {
 const RUNNER_FRESH_MS = 90_000;
 const RUNNING_SIGNAL_STALE_MS = 5 * 60_000;
 const STEP_COUNT = 6;
+/** More of them would count runs from before publishing got faster or slower. */
+const RECENT_RUNS = 5;
 
 const DEFAULT_DURATION_WINDOWS: Record<string, [number, number]> = {
   status: [5_000, 20_000],
   "runner-self-test": [30_000, 2 * 60_000],
-  "publish-content-staging": [2 * 60_000, 6 * 60_000],
-  "publish-content-production": [2 * 60_000, 6 * 60_000],
+  "publish-content-staging": [40_000, 2 * 60_000],
+  "publish-content-production": [40_000, 2 * 60_000],
   "publish-content-production-from-staging": [60_000, 4 * 60_000],
   "publish-now-production-from-staging": [60_000, 4 * 60_000],
   "deploy-staging-code": [4 * 60_000, 12 * 60_000],
@@ -118,30 +123,22 @@ function durationWindow(
         candidate.action === job.action &&
         candidate.status === "succeeded",
     )
-    // Callers provide jobs newest-first. Keep that recency signal before
-    // sorting the duration values for percentile calculation.
-    .slice(0, 20)
+    // Callers provide jobs newest-first.
+    .slice(0, RECENT_RUNS)
     .map(completedDuration)
     .filter((value): value is number => value !== null)
     .sort((a, b) => a - b);
 
-  if (durations.length >= 3) {
-    return {
-      source: "history",
-      confidence: durations.length >= 5 ? "high" : "medium",
-      sampleSize: durations.length,
-      minMs: percentile(durations, 0.5),
-      maxMs: percentile(durations, 0.9),
-    };
-  }
-
   if (durations.length > 0) {
+    // The middle one: a single slow run says little about the next.
+    const typicalMs = percentile(durations, 0.5);
     return {
       source: "history",
-      confidence: "low",
+      confidence: durations.length >= 5 ? "high" : durations.length >= 3 ? "medium" : "low",
       sampleSize: durations.length,
-      minMs: Math.max(1_000, Math.round(durations[0] * 0.8)),
-      maxMs: Math.round(durations.at(-1)! * 1.5),
+      typicalMs,
+      minMs: Math.round(typicalMs * 0.8),
+      maxMs: typicalMs * 2,
     };
   }
 
@@ -151,6 +148,7 @@ function durationWindow(
       source: "unavailable",
       confidence: "none",
       sampleSize: 0,
+      typicalMs: null,
       minMs: null,
       maxMs: null,
     };
@@ -159,16 +157,25 @@ function durationWindow(
     source: "baseline",
     confidence: "low",
     sampleSize: 0,
+    typicalMs: (baseline[0] + baseline[1]) / 2,
     minMs: baseline[0],
     maxMs: baseline[1],
   };
+}
+
+/** "Usually takes about a minute." */
+function usualTime(typicalMs: number | null): string {
+  if (typicalMs === null) return "";
+  const minutes = Math.round(typicalMs / 60_000);
+  if (typicalMs < 40_000) return "Usually takes less than a minute.";
+  return minutes <= 1 ? "Usually takes about a minute." : `Usually takes about ${minutes} minutes.`;
 }
 
 function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
   if (job.status === "queued") {
     return {
       stage: "queued",
-      label: "Waiting for release runner",
+      label: "Waiting to start",
       percent: null,
       indeterminate: true,
       step: 1,
@@ -180,7 +187,7 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
     case "complete":
       return {
         stage: "complete",
-        label: "Published successfully",
+        label: "Published",
         percent: 100,
         indeterminate: false,
         step: 6,
@@ -190,7 +197,7 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
     case "verifying":
       return {
         stage: "verifying",
-        label: "Verifying the live site",
+        label: "Checking the site",
         percent: 94,
         indeterminate: false,
         step: 5,
@@ -200,7 +207,7 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
     case "uploading":
       return {
         stage: "uploading",
-        label: "Uploading changed pages",
+        label: "Uploading the changed pages",
         percent: 84,
         indeterminate: false,
         step: 4,
@@ -210,7 +217,7 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
     case "packaging":
       return {
         stage: "packaging",
-        label: "Packaging public pages",
+        label: "Packing the pages",
         percent: 68,
         indeterminate: false,
         step: 3,
@@ -220,7 +227,7 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
     case "building":
       return {
         stage: "building",
-        label: "Building public pages",
+        label: "Building the pages",
         percent: 40,
         indeterminate: false,
         step: 3,
@@ -230,7 +237,7 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
     case "snapshot":
       return {
         stage: "snapshot",
-        label: "Preparing the content snapshot",
+        label: "Collecting the saved content",
         percent: 24,
         indeterminate: false,
         step: 2,
@@ -239,7 +246,7 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
     case "sync":
       return {
         stage: "syncing",
-        label: "Syncing the release runner",
+        label: "Getting ready",
         percent: 16,
         indeterminate: false,
         step: 2,
@@ -250,7 +257,7 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
     case "wake":
       return {
         stage: "preparing",
-        label: "Preparing the release",
+        label: "Getting ready",
         percent: 8,
         indeterminate: false,
         step: 2,
@@ -260,8 +267,8 @@ function stageProjection(job: SiteAdminReleaseJobLike): StageProjection {
       return {
         stage: "building",
         label: job.action.startsWith("publish-content")
-          ? "Publishing saved content"
-          : "Running the release",
+          ? "Publishing the saved content"
+          : "Working",
         percent: 32,
         indeterminate: false,
         step: 3,
@@ -349,19 +356,18 @@ export function buildSiteAdminReleaseProgress(input: {
     }
   }
 
-  let detail = "Release job is active.";
+  const place = queuePosition && queuePosition > 1 ? ` Place in line: ${queuePosition}.` : "";
+  let detail = usualTime(window.typicalMs) || "This updates by itself.";
   if (job.status === "queued" && runnerState === "offline") {
-    detail = "No release runner heartbeat. The publish is safely queued and has not started.";
+    detail = "The Mac mini that publishes is offline. This starts by itself when it is back.";
   } else if (job.status === "queued" && runnerState === "busy") {
-    detail = `Runner online but busy${queuePosition ? ` · queue position ${queuePosition}` : ""}.`;
-  } else if (job.status === "queued") {
-    detail = `Runner online${queuePosition ? ` · queue position ${queuePosition}` : ""}.`;
+    detail = `The Mac mini is busy with another job.${place || " This comes next."}`;
   } else if (stalled) {
-    detail = "No new release signal for over 5 minutes. Checking the runner.";
+    detail = "Nothing has happened for over 5 minutes. The Mac mini may have stopped.";
   } else if (overdue) {
-    detail = "This release is taking longer than the recent completion window.";
+    detail = "This is taking longer than usual.";
   } else {
-    detail = `Step ${stage.step} of ${stage.stepCount} · release signals are updating automatically.`;
+    detail += place;
   }
 
   return {
@@ -378,6 +384,7 @@ export function buildSiteAdminReleaseProgress(input: {
       sampleSize: window.sampleSize,
       earliestAt,
       latestAt,
+      typicalMs: window.typicalMs,
       typicalMinMs: window.minMs,
       typicalMaxMs: window.maxMs,
       overdue,

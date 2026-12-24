@@ -19,6 +19,7 @@ import {
   componentEntryDomId,
   type ComponentEntryIssue,
   type ComponentGrouping,
+  type DropPlacement,
 } from "./site-admin-structured-collection-model";
 import type { StructuredCollectionFieldSchema } from "./site-admin-structured-collection-schema";
 import styles from "./site-admin-dashboard.module.css";
@@ -27,7 +28,6 @@ type MoveDirection = -1 | 1;
 
 type StructuredCollectionEditorProps = {
   title: string;
-  description: string;
   count: number;
   entryLabel: string;
   addLabel: string;
@@ -57,6 +57,11 @@ type StructuredCollectionEditorProps = {
   onReviewIssues: () => void;
   onReviewPreviousIssue: () => void;
   onReviewNextIssue: () => void;
+  /** Takes the entry that is dropped anywhere in the list. */
+  dragProps: {
+    onDragOver: (event: DragEvent<HTMLElement>) => void;
+    onDrop: (event: DragEvent<HTMLElement>) => void;
+  };
   source: {
     fileName: string;
     label: string;
@@ -82,7 +87,7 @@ type StructuredCollectionEntryProps = {
   issues: ComponentEntryIssue[];
   expanded: boolean;
   dragging: boolean;
-  dropTarget: boolean;
+  dropTarget?: DropPlacement;
   dragDisabled: boolean;
   index: number;
   count: number;
@@ -92,8 +97,7 @@ type StructuredCollectionEntryProps = {
   onDelete: () => void;
   onDragStart: (event: DragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
-  onDragOver: (event: DragEvent<HTMLElement>) => void;
-  onDrop: (event: DragEvent<HTMLElement>) => void;
+  onDragOver: (placement: DropPlacement) => void;
   children: ReactNode;
 };
 
@@ -108,7 +112,7 @@ const CollectionPanelContext = createContext<CollectionPanel | null>(null);
 
 type StructuredCollectionDividerProps = {
   dragging: boolean;
-  dropTarget: boolean;
+  dropTarget?: DropPlacement;
   dragDisabled: boolean;
   index: number;
   count: number;
@@ -116,8 +120,7 @@ type StructuredCollectionDividerProps = {
   onDelete: () => void;
   onDragStart: (event: DragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
-  onDragOver: (event: DragEvent<HTMLElement>) => void;
-  onDrop: (event: DragEvent<HTMLElement>) => void;
+  onDragOver: (placement: DropPlacement) => void;
 };
 
 export function StructuredCollectionEditor({
@@ -151,6 +154,7 @@ export function StructuredCollectionEditor({
   onReviewIssues,
   onReviewPreviousIssue,
   onReviewNextIssue,
+  dragProps,
   source,
   children,
 }: StructuredCollectionEditorProps) {
@@ -259,13 +263,13 @@ export function StructuredCollectionEditor({
         </div>
       </div>
       <div className={styles.collectionWorkspace} data-editing={Boolean(activeId)}>
-        <div className={styles.newsEntryList}>{children}</div>
+        <div className={styles.newsEntryList} {...dragProps}>{children}</div>
         <div ref={setHost} className={styles.collectionPanelHost} />
       </div>
       <details className={styles.editorDetails}>
         <summary>
-          <span>Advanced component source</span>
-          <small>{source.fileName}</small>
+          <span>Collection source</span>
+          <small>Advanced · {source.fileName}</small>
         </summary>
         <div className={styles.editorDetailsBody}>
           <CollectionSourceEditor source={source} />
@@ -276,13 +280,41 @@ export function StructuredCollectionEditor({
   );
 }
 
+const EDITABLE = 'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"]';
+
+/** Where the panel stops under the page header when the page is scrolled. */
+function panelRestingPlace(drawer: HTMLElement) {
+  return parseFloat(window.getComputedStyle(drawer.parentElement!).top) || 0;
+}
+
+/** Scrolls the panel to its resting place, where the form has the whole window, and keeps its entry in view. */
+function bringPanelUp(drawer: HTMLElement, card: HTMLElement | null) {
+  const edge = panelRestingPlace(drawer);
+  let distance = Math.max(0, drawer.getBoundingClientRect().top - edge);
+  if (card) {
+    const { top, bottom } = card.getBoundingClientRect();
+    if (top - distance < edge) distance = top - edge;
+    else distance = Math.max(distance, bottom - window.innerHeight + 16);
+  }
+  if (!distance) return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollBy({ top: distance, behavior: still ? "auto" : "smooth" });
+}
+
+/** A dragged entry goes above or below the one under the pointer, whichever edge is nearer. */
+function placeByPointer(event: DragEvent<HTMLElement>, place: (placement: DropPlacement) => void) {
+  // The editing panel is a child of its entry in React, but not on the screen.
+  if (!event.currentTarget.contains(event.target as Node)) return;
+  const { top, height } = event.currentTarget.getBoundingClientRect();
+  place(event.clientY < top + height / 2 ? "before" : "after");
+}
+
 export function StructuredCollectionGroup({
   label,
   previousLabel,
   grouping,
-  dropTarget = false,
+  dropTarget,
   onDragOver,
-  onDrop,
   onAdd,
   onEdit,
   count,
@@ -290,9 +322,8 @@ export function StructuredCollectionGroup({
   label: string;
   previousLabel: string;
   grouping: ComponentGrouping;
-  dropTarget?: boolean;
-  onDragOver?: (event: DragEvent<HTMLElement>) => void;
-  onDrop?: (event: DragEvent<HTMLElement>) => void;
+  dropTarget?: DropPlacement;
+  onDragOver?: (placement: DropPlacement) => void;
   onAdd?: () => void;
   onEdit?: () => void;
   count?: number;
@@ -302,8 +333,7 @@ export function StructuredCollectionGroup({
     <div
       className={styles.collectionGroupHeading}
       data-drop-target={dropTarget}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
+      onDragOver={() => onDragOver?.("before")}
     >
       <span>{label}{count !== undefined ? <small className={styles.groupCount}>{count}</small> : null}</span>
       {onEdit ? <IconButton onClick={onEdit} variant="ghost" size="sm" label={`Manage ${label}`}>⋯</IconButton> : null}
@@ -338,7 +368,6 @@ export function StructuredCollectionEntry({
   onDragStart,
   onDragEnd,
   onDragOver,
-  onDrop,
   children,
 }: StructuredCollectionEntryProps) {
   const panel = useContext(CollectionPanelContext);
@@ -357,8 +386,8 @@ export function StructuredCollectionEntry({
       frame = window.requestAnimationFrame(() => {
         const drawer = document.getElementById(drawerId);
         if (!drawer) return;
-        const height = Math.max(200, window.innerHeight - drawer.getBoundingClientRect().top - 16);
-        drawer.style.setProperty("--collection-panel-height", `${height}px`);
+        const top = Math.max(drawer.getBoundingClientRect().top, panelRestingPlace(drawer));
+        drawer.style.setProperty("--collection-panel-height", `${Math.max(200, window.innerHeight - top - 16)}px`);
       });
     };
     measure();
@@ -372,25 +401,30 @@ export function StructuredCollectionEntry({
   }, [drawerId, expanded, panel?.compact]);
 
   useEffect(() => {
-    const trigger = document
-      .getElementById(componentEntryDomId(id))
-      ?.querySelector<HTMLElement>("[data-entry-trigger]");
+    const card = document.getElementById(componentEntryDomId(id));
     let frame = 0;
     if (expanded) {
-      frame = window.requestAnimationFrame(() => {
+      const giveUp = performance.now() + 1500;
+      const waitForField = () => {
         const drawer = document.getElementById(drawerId);
         // Do not steal focus if the user has already chosen a field.
-        if (drawer?.contains(document.activeElement)) return;
-        if (!panel?.compact) drawer?.scrollIntoView({ block: "nearest" });
-        const preferred = drawer?.querySelector<HTMLElement>(
-          'input:not([disabled]):not([type="checkbox"]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"]',
-        );
-        const fallback = drawer?.querySelector<HTMLElement>("button:not([disabled])");
-        (preferred || fallback || drawer)?.focus({ preventScroll: true });
+        if (!drawer || document.activeElement !== drawer) return;
+        const field = drawer.querySelector("[data-start-here]")?.querySelector<HTMLElement>(EDITABLE);
+        if (field) field.focus({ preventScroll: true });
+        // The text editor arrives a moment after the rest of the form.
+        else if (performance.now() < giveUp) frame = window.requestAnimationFrame(waitForField);
+      };
+      frame = window.requestAnimationFrame(() => {
+        const drawer = document.getElementById(drawerId);
+        if (!drawer) return;
+        if (!panel?.compact) bringPanelUp(drawer, card);
+        if (drawer.contains(document.activeElement)) return;
+        drawer.focus({ preventScroll: true });
+        waitForField();
       });
     } else if (wasExpandedRef.current) {
       frame = window.requestAnimationFrame(() => {
-        if (!panel?.activeId) trigger?.focus({ preventScroll: true });
+        if (!panel?.activeId) card?.querySelector<HTMLElement>("[data-entry-trigger]")?.focus({ preventScroll: true });
       });
     }
     wasExpandedRef.current = expanded;
@@ -435,7 +469,6 @@ export function StructuredCollectionEntry({
         grouping={grouping}
         dropTarget={dropTarget}
         onDragOver={onDragOver}
-        onDrop={onDrop}
         onAdd={onAddToGroup}
         onEdit={onEditGroup}
         count={groupCount}
@@ -447,8 +480,7 @@ export function StructuredCollectionEntry({
         data-drop-target={dropTarget}
         data-invalid={issues.length > 0}
         data-selected={expanded}
-        onDragOver={onDragOver}
-        onDrop={onDrop}
+        onDragOver={(event) => placeByPointer(event, onDragOver)}
       >
         <div className={styles.collectionEntrySummary}>
           <CollectionDragHandle
@@ -477,7 +509,7 @@ export function StructuredCollectionEntry({
               tabIndex={-1}
               onClick={onToggle}
             /> : null}
-            <aside
+            <section
               id={drawerId}
               className={styles.collectionEntryDrawer}
               role={panel.compact ? "dialog" : "region"}
@@ -513,7 +545,7 @@ export function StructuredCollectionEntry({
               </div>
               <footer className={styles.collectionEntryDrawerFooter}>
                 {footerStatus ? <small className={styles.collectionPanelStatus} role="status">{footerStatus}</small> : null}
-                {panel.compact && panel.showSave ? (
+                {panel.showSave ? (
                   <SaveButton onClick={panel.onSave} pending disabled={panel.saveDisabled}>Save draft</SaveButton>
                 ) : null}
                 {publication ? (
@@ -523,7 +555,7 @@ export function StructuredCollectionEntry({
                   <Button onClick={onToggle} variant="subtle" size="sm">Back to list</Button>
                 ) : null}
               </footer>
-            </aside>
+            </section>
           </>, panel.compact ? document.body : panel.host
         ) : null}
       </article>
@@ -542,15 +574,13 @@ export function StructuredCollectionDivider({
   onDragStart,
   onDragEnd,
   onDragOver,
-  onDrop,
 }: StructuredCollectionDividerProps) {
   return (
     <div
       className={styles.newsDividerRow}
       data-dragging={dragging}
       data-drop-target={dropTarget}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
+      onDragOver={(event) => placeByPointer(event, onDragOver)}
     >
       <span className={styles.newsDividerLabel}>
         <CollectionDragHandle
@@ -657,6 +687,8 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
         const fieldOptions =
           typeof field.options === "function" ? field.options(item) : field.options || [];
         const className = field.control === "textarea" ? styles.textArea : styles.textField;
+        const layout = { "data-half": field.half || undefined, "data-start-here": field.startHere || undefined };
+        const repeatsHeading = field.label === section;
         const common = {
           className,
           value,
@@ -670,15 +702,15 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
           ) => onChange(field.write(item, event.target.value)),
         };
 
-        if (field.control === "term") return <div key={field.key} data-component-field={field.key} onBlur={common.onBlur}>
+        if (field.control === "term") return <div key={field.key} {...layout} data-component-field={field.key} onBlur={common.onBlur}>
           <CollectionTermField value={value} onChange={(next) => onChange(field.write(item, next))} disabled={disabled} />
           <StructuredCollectionFieldIssue issue={issue} />
         </div>;
-        if (field.control === "list" && field.readList && field.writeList) return <div key={field.key} data-component-field={field.key} onBlur={common.onBlur}>
-          <CollectionListField label={field.label} values={field.readList(item)} onChange={(values) => onChange(field.writeList!(item, values))} disabled={disabled} placeholder={field.placeholder} />
+        if (field.control === "list" && field.readList && field.writeList) return <div key={field.key} {...layout} data-component-field={field.key} onBlur={common.onBlur}>
+          <CollectionListField label={field.label} hideLabel={repeatsHeading} itemLabel={field.itemLabel} values={field.readList(item)} onChange={(values, from) => onChange(field.writeList!(item, values, from))} disabled={disabled} placeholder={field.placeholder} />
           <StructuredCollectionFieldIssue issue={issue} />
         </div>;
-        if (field.control === "markdown") return <div key={field.key} data-component-field={field.key} onBlur={common.onBlur}>
+        if (field.control === "markdown") return <div key={field.key} {...layout} data-component-field={field.key} onBlur={common.onBlur}>
           <span className={styles.fieldLabel}>{field.label}</span>
           <SiteAdminMarkdownEditor
             label={field.label}
@@ -771,8 +803,9 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
           <label
             className={`${styles.fieldLabel}${field.wide ? ` ${styles.componentFieldWide}` : ""}`}
             key={field.key}
+            {...(field.media ? {} : layout)}
           >
-            {field.label}
+            {repeatsHeading ? <span className={styles.visuallyHidden}>{field.label}</span> : field.label}
             {field.control === "textarea" ? (
               <textarea rows={8} {...common} />
             ) : field.control === "select" ? (
@@ -794,7 +827,7 @@ export function StructuredCollectionEntryForm<T extends { id: string }>({
             <StructuredCollectionFieldIssue issue={issue} />
           </label>
         );
-        return field.media ? <div key={field.key} className={styles.assetField}>
+        return field.media ? <div key={field.key} {...layout} className={styles.assetField}>
           {control}
           <Button onClick={() => setChoosing(field)} variant="subtle" size="sm" disabled={disabled} aria-label={`Choose a file for ${field.label}`}>Choose</Button>
         </div> : control;

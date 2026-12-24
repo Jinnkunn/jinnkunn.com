@@ -64,6 +64,15 @@ function isStaticSelfClosingComponent(source: string, node: MdxAstNode): boolean
   );
 }
 
+/** A line between two sections. The editor keeps such a tag word for word, so its style does not matter. */
+function isDivider(source: string, node: MdxAstNode): boolean {
+  const tag = sourceForNode(source, node);
+  if (node.name !== "hr" || !tag.endsWith("/>")) return false;
+  // The editor ends a tag at the first blank line, not at its closing bracket.
+  const after = source.slice(node.position?.end?.offset);
+  return !/\n\s*\n/.test(tag) && /^[^\S\n]*(?:\n\s*(?:\n|$)|$)/.test(after);
+}
+
 function componentIssue(source: string, node: MdxAstNode): VisualMdxCompatibilityIssue {
   const name = node.name || "component";
   const line = nodeLine(node);
@@ -146,7 +155,7 @@ export function analyzeVisualMdxCompatibility(source: string): VisualMdxCompatib
         });
         return;
       case "mdxJsxFlowElement":
-        if (!isStaticSelfClosingComponent(source, node)) {
+        if (!isStaticSelfClosingComponent(source, node) && !isDivider(source, node)) {
           issues.push(componentIssue(source, node));
         }
         return;

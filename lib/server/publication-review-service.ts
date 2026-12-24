@@ -4,7 +4,7 @@ import { contentInventory } from "../shared/content-inventory";
 import { publicationValidation } from "../shared/publication-validation";
 import { isPublicationSource, publicationReview, publicationSnapshot } from "../shared/publication-snapshot";
 import { describePublicationChange, PAGE_ACCESS_SOURCE, reviewPageAccessChange } from "../shared/publication-review-details";
-import { ALL_PUBLICATION_SCOPE, publicationCandidate, publicationScopeOptions } from "../shared/publication-scope";
+import { ALL_PUBLICATION_SCOPE, publicationCandidate, publicationScopeOptions, SITE_FILE_TITLES } from "../shared/publication-scope";
 import { loadPublishedSnapshot, publicationStoreContext } from "./active-publication";
 
 export { loadPublishedSnapshot, loadPublishedSource } from "./active-publication";
@@ -46,7 +46,7 @@ export async function loadPublicationReview(scope = ALL_PUBLICATION_SCOPE) {
     if (change.path === PAGE_ACCESS_SOURCE) return reviewPageAccessChange(change);
     return {
       ...change,
-      title: ({ "home.json": "Home", "now.json": "Now", "page-tree.json": "Page order", "filesystem/announcements.json": "Announcements", "filesystem/site-config.json": "Site settings" } as Record<string, string>)[change.path] || change.title,
+      title: SITE_FILE_TITLES[change.path] || change.title,
       details: describePublicationChange(change, current, baseline),
     };
   });

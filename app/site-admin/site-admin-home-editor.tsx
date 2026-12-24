@@ -16,12 +16,12 @@ type Props = {
 homeBody: string; setHomeBody: Dispatch<SetStateAction<string>>;
  homeDirty: boolean; saving: boolean;
  publicationState: (path: string) => { pending: boolean; live: boolean };
- shortSha: (sha?: string) => string; onReview: () => void; beforeRestore: () => Promise<boolean>;
+ onReview: () => void; beforeRestore: () => Promise<boolean>;
  onRestored: () => Promise<void>;
  onRestoringChange: (saving: boolean) => void;
   actor: string; blockingMutation: boolean;
 };
-export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeTitle, homeBody, setHomeBody, homeDirty, saving, publicationState, shortSha, onReview, beforeRestore, onRestored, onRestoringChange, actor, blockingMutation }: Props) {
+export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeTitle, homeBody, setHomeBody, homeDirty, saving, publicationState, onReview, beforeRestore, onRestored, onRestoringChange, actor, blockingMutation }: Props) {
  return (
           <Card className={styles.formPanel}>
           <div className={styles.panelHeader}>
@@ -45,7 +45,7 @@ export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeT
           <div className={styles.fieldLabel}>
             Body
             <SiteAdminMarkdownEditor
-              label="Home body MDX"
+              label="Home body"
               persistenceKey={`${actor}:home`}
               pagePreview={{ title: homeTitle, home: true, routePath: "/" }}
               value={homeBody}
@@ -55,15 +55,11 @@ export function SiteAdminHomeEditor({ home, homePersistence, homeTitle, setHomeT
               blocking={blockingMutation}
             />
           </div>
-          <p className={styles.editorHint}>
-            Source version {shortSha(home?.sourceVersion.fileSha)}. Empty body MDX
-            renders the public home shell only.
-          </p>
           {home ? (
             <details className={styles.editorDetails}>
               <summary>
                 <span>Version history</span>
-                <small>{shortSha(home.sourceVersion.fileSha)}</small>
+                <small>Compare or restore earlier drafts</small>
               </summary>
               <div className={styles.editorDetailsBody}>
                 <SiteAdminVersionHistory

@@ -36,24 +36,22 @@ export { ContentStoreConflictError, ContentStoreNotFoundError };
 
 export async function listPages(opts?: {
   includeDrafts?: boolean;
-}): Promise<PageListItem[]> {
+}): Promise<PageDetail[]> {
   const store = await getStore();
   // Recursive so hierarchical slugs (e.g. "docs/api/auth") show up. Each
   // file's relPath is `pages/<slug>.mdx`; strip the directory prefix and
   // extension to get the slug as the rest of the system sees it.
-  const files = await store.listFiles(PAGES_DIR, { recursive: true });
-  const out: PageListItem[] = [];
+  const files = await store.readFiles(PAGES_DIR, { recursive: true });
+  const out: PageDetail[] = [];
   for (const file of files) {
-    if (!file.name.endsWith(".mdx") && !file.name.endsWith(".md")) continue;
+    if (!/\.mdx?$/.test(file.relPath)) continue;
     const rel = file.relPath.replace(/^pages\//, "");
     const slug = rel.replace(/\.mdx?$/, "");
     if (!slug) continue;
-    const fetched = await store.readFile(file.relPath);
-    if (!fetched) continue;
     try {
-      const { entry } = parsePageFile(slug, fetched.content, { allowIncomplete: opts?.includeDrafts });
+      const { entry } = parsePageFile(slug, file.content, { allowIncomplete: opts?.includeDrafts });
       if (!opts?.includeDrafts && entry.draft) continue;
-      out.push({ entry, version: fetched.sha });
+      out.push({ entry, version: file.sha, source: file.content });
     } catch {
       continue;
     }

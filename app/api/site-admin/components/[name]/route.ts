@@ -71,10 +71,12 @@ export async function GET(
     async () => {
       const resolved = await resolveName(ctx.params);
       if (!resolved.ok) return resolved.res;
-      const detail = await readComponent(resolved.name);
+      const [detail, usage] = await Promise.all([
+        readComponent(resolved.name),
+        loadComponentUsageMap(),
+      ]);
       if (!detail)
         return apiError("component not found", { status: 404, code: "NOT_FOUND" });
-      const usage = await loadComponentUsageMap();
       const definition = SITE_COMPONENT_DEFINITIONS.find(
         (item) => item.name === resolved.name,
       );

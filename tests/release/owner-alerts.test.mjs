@@ -51,7 +51,10 @@ function d1(db) {
       meta: { changes: db.prepare("SELECT changes() AS count").get().count },
     }),
   });
-  return { prepare: (sql) => statement(sql) };
+  return {
+    batch: (statements) => Promise.all(statements.map((entry) => entry.all())),
+    prepare: (sql) => statement(sql),
+  };
 }
 
 const unreadable = { prepare: () => { throw new Error("D1 is unavailable"); } };

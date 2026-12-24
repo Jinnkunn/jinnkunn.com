@@ -116,7 +116,7 @@ export function SiteAdminSettingsForm({
           placeholder="/favicon.ico"
         />
         <SiteAdminTextFieldRow
-          label="Default social image"
+          label="Default share image"
           value={draftSettings.ogImage}
           onChange={(next) => updateField("ogImage", next)}
           placeholder="/assets/profile.png"

@@ -35,7 +35,7 @@ test("release progress: queued job with no heartbeat is explicit and has no abso
   assert.equal(progress.percent, null);
   assert.equal(progress.runnerState, "offline");
   assert.equal(progress.eta.earliestAt, null);
-  assert.match(progress.detail, /No release runner heartbeat/);
+  assert.match(progress.detail, /offline\. This starts by itself/);
 });
 
 test("release progress: queued job reports queue position and a low-confidence first-run window", () => {
@@ -126,42 +126,35 @@ test("release progress: fresh job signals keep a running release online", () => 
   assert.ok(progress.eta.latestAt);
 });
 
-test("release progress: ETA calibration uses the newest 20 matching runs", () => {
+test("release progress: the usual time comes from the newest five runs of the same kind, not from slow ones before", () => {
   const active = job({ status: "running", phase: "build", startedAt: NOW - 30_000 });
-  const recent = Array.from({ length: 20 }, (_, index) =>
-    job({
-      id: `recent-${index}`,
-      status: "succeeded",
-      phase: "complete",
-      result: { durationMs: 120_000 },
-      finishedAt: NOW - index * 1_000,
-    }),
-  );
-  const olderSlowRuns = Array.from({ length: 10 }, (_, index) =>
-    job({
-      id: `older-${index}`,
-      status: "succeeded",
-      phase: "complete",
-      result: { durationMs: 12 * 60_000 },
-      finishedAt: NOW - (index + 20) * 1_000,
-    }),
-  );
+  const finished = (id, durationMs, overrides = {}) =>
+    job({ id, status: "succeeded", phase: "complete", result: { durationMs }, ...overrides });
+  const usual = (history) =>
+    buildSiteAdminReleaseProgress({ job: active, jobs: [active, ...history], now: NOW });
 
-  const progress = buildSiteAdminReleaseProgress({
-    job: active,
-    jobs: [active, ...recent, ...olderSlowRuns],
-    now: NOW,
-    runners: [
-      {
-        agentId: "mac-mini",
-        currentJobId: active.id,
-        lastSeenAt: NOW,
-        status: "running",
-      },
-    ],
-  });
+  // Three runs since publishing got faster, and many from before.
+  const slow = Array.from({ length: 17 }, (_, index) => finished(`slow-${index}`, 300_000));
+  const { detail, eta } = usual([
+    finished("newest", 46_000),
+    finished("staging", 900_000, { action: "publish-content-staging" }),
+    finished("failed", 900_000, { status: "failed" }),
+    finished("second", 47_000),
+    finished("third", 58_000),
+    ...slow,
+  ]);
+  assert.equal(eta.sampleSize, 5);
+  assert.equal(eta.typicalMs, 58_000);
+  assert.equal(eta.latestAt, NOW - 30_000 + 116_000);
+  assert.equal(eta.overdue, false);
+  assert.equal(detail, "Usually takes about a minute.");
 
-  assert.equal(progress.eta.sampleSize, 20);
-  assert.equal(progress.eta.typicalMinMs, 120_000);
-  assert.equal(progress.eta.typicalMaxMs, 120_000);
+  // Without any history a content publish is announced the same way.
+  assert.equal(usual([]).eta.source, "baseline");
+  assert.equal(usual([]).detail, "Usually takes about a minute.");
+  assert.equal(usual(slow).detail, "Usually takes about 5 minutes.");
+  assert.equal(
+    buildSiteAdminReleaseProgress({ job: { ...active, startedAt: NOW - 120_000 }, jobs: [active, finished("one", 50_000)], now: NOW }).detail,
+    "This is taking longer than usual.",
+  );
 });

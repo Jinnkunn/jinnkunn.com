@@ -93,6 +93,7 @@ export async function checkDocumentAuthoring({ page, writes, docs, eventually })
   const body = composer.locator(".ProseMirror");
   await composer.getByText("0 words", { exact: true }).waitFor();
   assert.ok(await composer.getByRole("button", { name: "Create page" }).isDisabled());
+  assert.equal(await composer.getByRole("textbox", { name: "Title" }).evaluate(node => node === document.activeElement), true, "A new document starts with the cursor in its title");
   await composer.getByRole("textbox", { name: "Title" }).fill("编辑体验");
   await body.fill("第一段");
   await body.press("Enter");

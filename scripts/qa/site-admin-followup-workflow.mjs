@@ -320,7 +320,7 @@ async function main() {
     log("Deleted posts: deletion, preview, browser Back and restoring to drafts");
     await page.getByRole("button", { name: "Inspector", exact: true }).click();
     await page.locator("summary").filter({ hasText: "Danger zone" }).click();
-    await page.getByRole("button", { name: "Delete posts", exact: true }).click();
+    await page.getByRole("button", { name: "Delete post", exact: true }).click();
     await page.getByText("Earlier post deleted from drafts.", { exact: false }).waitFor();
     assert.equal(docs.has("posts/old.mdx"), false);
     const deletedPosts = page.getByRole("dialog", { name: "Deleted posts", exact: true });
@@ -582,11 +582,11 @@ async function main() {
     const openAccess = async () => {
       await page.getByRole("button", { name: "Inspector", exact: true }).click();
       const access = page.getByRole("region", { name: "Page access", exact: true });
-      await access.getByRole("combobox", { name: "Auth mode", exact: true }).waitFor();
+      await access.getByRole("combobox", { name: "Who can open it", exact: true }).waitFor();
       return access;
     };
     let access = await openAccess();
-    const authMode = () => access.getByRole("combobox", { name: "Auth mode", exact: true });
+    const authMode = () => access.getByRole("combobox", { name: "Who can open it", exact: true });
     const saveAccess = () => access.getByRole("button", { name: "Save access", exact: true });
     const newPassword = () => access.getByLabel("New password", { exact: true });
     assert.equal(await authMode().inputValue(), "public");
@@ -594,7 +594,7 @@ async function main() {
     assert.equal(await saveAccess().isDisabled(), true);
     await access.getByLabel("Password", { exact: true }).fill("fixture-password-first");
     await saveAccess().click();
-    await access.getByText("Access saved to Draft. Review Page access in Publish.").waitFor();
+    await access.getByText("Access saved. It changes on the site when you publish.").waitFor();
     assert.equal(await newPassword().inputValue(), "");
     await newPassword().fill("fixture-password-stale");
     protectionVersion++;
@@ -605,7 +605,7 @@ async function main() {
     assert.equal(await newPassword().inputValue(), "");
     await newPassword().fill("fixture-password-updated");
     await saveAccess().click();
-    await access.getByText("Access saved to Draft. Review Page access in Publish.").waitFor();
+    await access.getByText("Access saved. It changes on the site when you publish.").waitFor();
     await page.goto(`${origin}/site-admin?area=release`);
     await page.getByRole("button", { name: "Publish live", exact: true }).click();
     const accessReview = page.getByRole("dialog", { name: "Review publication", exact: true });
@@ -621,7 +621,7 @@ async function main() {
     await page.screenshot({ path: "/tmp/followup-page-access-mobile.png", animations: "disabled" });
     await authMode().selectOption("public");
     await access.getByRole("button", { name: "Remove protection", exact: true }).click();
-    await access.getByText("Access saved to Draft. Review Page access in Publish.").waitFor();
+    await access.getByText("Access saved. It changes on the site when you publish.").waitFor();
     assert.equal(await authMode().inputValue(), "public");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 

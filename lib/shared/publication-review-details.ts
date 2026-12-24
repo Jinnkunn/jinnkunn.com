@@ -1,6 +1,7 @@
 import matter from "gray-matter";
 import { parseComponentEntries } from "../components/parse.ts";
 import { SITE_COMPONENT_DEFINITIONS } from "../site-admin/component-registry.ts";
+import { firstWords, markdownText } from "./markdown-text.ts";
 import type { PublicationReview, PublicationSnapshot } from "./publication-snapshot.ts";
 
 export type PublicationFieldChange = { label: string; before: string; after: string };
@@ -73,7 +74,7 @@ export function reviewPageAccessChange(change: PublicationReview["changes"][numb
 
 const FIELD_LABELS: Record<string, string> = {
   title: "Title", bodyMdx: "Content", body: "Content", date: "Date", dateIso: "Date",
-  description: "Description", draft: "Hidden", tags: "Tags", cover: "Cover image", ogImage: "Social image", cvUrl: "CV file",
+  description: "Description", draft: "Hidden", tags: "Tags", cover: "Cover image", ogImage: "Share image", cvUrl: "CV file",
   period: "Period", category: "Group", role: "Role", affiliation: "Organization", affiliationUrl: "Organization link",
   location: "Location", term: "Term", courseCode: "Course code", courseName: "Course name", courseUrl: "Course link",
   instructor: "Instructor", year: "Year", authors: "Authors", venue: "Venue", url: "Link", doiUrl: "DOI", arxivUrl: "arXiv",
@@ -98,7 +99,11 @@ function fieldChanges(before: Record<string, unknown>, after: Record<string, unk
     .map((key) => ({ label: FIELD_LABELS[key] || key.replace(/([A-Z])/g, " $1"), before: readable(before[key]), after: readable(after[key]) }));
 }
 type Row = Record<string, unknown>;
-function rowTitle(row: Row) { return String(row.title || row.courseName || row.courseCode || row.role || row.dateIso || row.text || "Entry"); }
+/** News has no titles, and a day can have several entries: the first words tell them apart. */
+export function newsTitle(date: unknown, body: unknown) {
+  return [date, firstWords(markdownText(String(body || ""))) || "Untitled update"].filter(Boolean).join(" · ");
+}
+function rowTitle(row: Row) { return String(row.title || row.courseName || row.courseCode || row.role || (row.dateIso && newsTitle(row.dateIso, row.body)) || row.text || "Entry"); }
 function naturalIdentity(row: Row) { return String(row.courseCode || (row.role ? `${row.role}|${row.affiliation || ""}` : row.title || row.dateIso || "")); }
 function identity(row: Row) { return String(row.entryId || row.id || naturalIdentity(row)); }
 function rowFingerprint(row: Row) { return JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => key !== "entryId" && key !== "id"))); }

@@ -55,7 +55,8 @@ function useDatabase(t) {
     },
     bind: (...bound) => prepare(sql, bound),
   });
-  useBindings(t, { SITE_ADMIN_DB: { prepare } });
+  const batch = (statements) => Promise.all(statements.map((statement) => statement.all()));
+  useBindings(t, { SITE_ADMIN_DB: { batch, prepare } });
   return db;
 }
 

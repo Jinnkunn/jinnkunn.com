@@ -19,7 +19,9 @@ Covered workflows:
 
 - Teaching academic year/season, term inheritance, trailing spaces, autosave.
 - Works cross-group drag, month selection, duplicate/delete/undo/redo.
-- Publication author names containing commas and preservation of rich author metadata.
+- Publication author names containing commas, renaming and moving an author, and preservation of
+  rich author metadata.
+- Finding one entry with the search above the content lists, and opening it in its collection.
 - Adding a publication from a pasted DOI or arXiv ID: unreadable identifiers, failed lookups, typed
   values that stay, papers already in the list, and no save before the paper is added. The answers
   come from the fixture; Crossref and arXiv are not contacted.

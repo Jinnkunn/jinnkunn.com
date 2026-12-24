@@ -54,7 +54,7 @@ async function main() {
     const writes = [];
     let homeDelay = 0;
     const paths = { home: "home.json", now: "now.json", announcements: "filesystem/announcements.json" };
-    const sources = () => ({ ...Object.fromEntries([...fixture.saved].map(([name, body]) => [`components/${name}.mdx`, body])), ...Object.fromEntries(Object.entries(paths).map(([name, path]) => [path, JSON.stringify(state[name])])) });
+    const sources = () => ({ ...Object.fromEntries([...fixture.saved].map(([name, body]) => [`components/${name}.mdx`, body])), ...Object.fromEntries(Object.entries(paths).map(([name, path]) => [path, JSON.stringify(state[name])])), "filesystem/site-config.json": JSON.stringify({ settings, nav }) });
     const baseline = publicationSnapshot(sources());
     await context.route("**/*", async (route) => {
       const req = route.request(), url = new URL(req.url());
@@ -181,6 +181,15 @@ async function main() {
     await unsaved().getByRole("button", { name: "Discard changes", exact: true }).click();
     await page.getByRole("heading", { name: "Content", level: 1, exact: true }).waitFor();
     assert.equal(nav[0].label, "Saved home link");
+    await open("settings");
+    await page.getByRole("textbox", { name: "Site name", exact: true }).fill("Site name to publish");
+    await page.getByRole("button", { name: "Save settings", exact: true }).click();
+    const settingsState = page.getByLabel("Draft status", { exact: true });
+    await settingsState.getByText("Draft saved · not yet published", { exact: true }).waitFor();
+    await settingsState.getByRole("button", { name: "Review publication", exact: true }).click();
+    const settingsReview = page.getByRole("dialog", { name: "Review publication", exact: true });
+    assert.equal(await settingsReview.getByLabel("Changes to publish", { exact: true }).inputValue(), "document:filesystem/site-config.json");
+    await settingsReview.getByRole("button", { name: "Cancel", exact: true }).click();
 
     console.log("[priority-workflow] Announcements: autosave and new draft recovery");
     await open("announcements");

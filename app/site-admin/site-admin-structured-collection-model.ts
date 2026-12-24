@@ -296,20 +296,20 @@ export function moveDraftEntry<T>(items: T[], index: number, direction: -1 | 1) 
   return next;
 }
 
+/** Which side of another entry a dragged one goes to. */
+export type DropPlacement = "before" | "after";
+
 export function reorderDraftEntries<T extends { id: string }>(
   items: T[],
   sourceId: string,
   targetId: string,
+  placement: DropPlacement,
 ) {
-  if (!sourceId || !targetId || sourceId === targetId) return items;
-  const sourceIndex = items.findIndex((item) => item.id === sourceId);
-  const targetIndex = items.findIndex((item) => item.id === targetId);
-  if (sourceIndex < 0 || targetIndex < 0) return items;
-  const next = [...items];
-  const [source] = next.splice(sourceIndex, 1);
-  if (!source) return items;
-  const adjustedTarget = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
-  next.splice(adjustedTarget, 0, source);
+  const source = items.find((item) => item.id === sourceId);
+  const next = items.filter((item) => item.id !== sourceId);
+  const target = next.findIndex((item) => item.id === targetId);
+  if (!source || target < 0) return items;
+  next.splice(placement === "before" ? target : target + 1, 0, source);
   return next;
 }
 

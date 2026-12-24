@@ -26,7 +26,7 @@ export function SiteAdminPublicationChanges({ changes, beforeLabel = "Published"
         <FieldChanges fields={item.details.fields} beforeLabel={beforeLabel} afterLabel={afterLabel} />
         <ul className={styles.publicationEntries}>
           {item.details.entries.map((entry, index) => <li key={`${entry.kind}-${index}`}>
-            <details><summary>{entry.kind === "added" ? "Added" : entry.kind === "deleted" ? "Removed" : "Updated"}: <strong>{entry.title}</strong></summary>
+            <details open={item.details?.entries.length === 1}><summary>{entry.kind === "added" ? "Added" : entry.kind === "deleted" ? "Removed" : "Updated"}: <strong>{entry.title}</strong></summary>
               <FieldChanges fields={entry.fields} beforeLabel={beforeLabel} afterLabel={afterLabel} />
             </details>
           </li>)}

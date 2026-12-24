@@ -3,7 +3,7 @@ import { commitCollectionDraft, type CollectionHistory, type CollectionDraft } f
 import {
   createComponentEntryId, moveDraftEntry, reorderDraftEntries, todayInHalifax,
   type NewsComponentDraft, type NewsDraftEntry, type TeachingComponentDraft, type TeachingDraftEntry,
-  type WorksComponentDraft, type WorksDraftEntry, type PublicationsComponentDraft, type PublicationDraftEntry,
+  type WorksComponentDraft, type WorksDraftEntry, type PublicationsComponentDraft, type PublicationDraftEntry, type DropPlacement,
 } from "./site-admin-structured-collection-model.ts";
 import { reorderWorksEntriesAcrossGroups } from "./site-admin-works-drag.ts";
 
@@ -323,27 +323,27 @@ export function createCollectionActions({
     }));
   }
 
-  function reorderSelectedComponentItems(sourceId: string, targetId: string) {
-    if (!sourceId || !targetId || componentSearch.trim()) return;
+  function reorderSelectedComponentItems(sourceId: string, targetId: string, placement: DropPlacement) {
+    if (componentSearch.trim()) return;
     if (selectedComponentName === "news") {
       updateNewsDraft((draft) => ({
         ...draft,
-        items: reorderDraftEntries(draft.items, sourceId, targetId),
+        items: reorderDraftEntries(draft.items, sourceId, targetId, placement),
       }));
     } else if (selectedComponentName === "teaching") {
       updateTeachingDraft((draft) => ({
         ...draft,
-        items: reorderDraftEntries(draft.items, sourceId, targetId),
+        items: reorderDraftEntries(draft.items, sourceId, targetId, placement),
       }));
     } else if (selectedComponentName === "works") {
       updateWorksDraft((draft) => ({
         ...draft,
-        items: reorderWorksEntriesAcrossGroups(draft.items, sourceId, targetId),
+        items: reorderWorksEntriesAcrossGroups(draft.items, sourceId, targetId, placement),
       }));
     } else if (selectedComponentName === "publications") {
       updatePublicationsDraft((draft) => ({
         ...draft,
-        items: reorderDraftEntries(draft.items, sourceId, targetId),
+        items: reorderDraftEntries(draft.items, sourceId, targetId, placement),
       }));
     }
   }

@@ -12,19 +12,29 @@ import { SiteAdminSettingsForm } from "@/components/site-admin/config/settings-f
 import { useSiteAdminConfigData } from "@/components/site-admin/config/use-config-data";
 import type { NavItemRow } from "@/components/site-admin/config/types";
 import formStyles from "@/components/site-admin/config/settings-form.module.css";
+import { SiteAdminDraftStatus } from "./site-admin-draft-status";
 import { SiteAdminMediaLibrary, type SiteAdminAsset } from "./site-admin-media-library";
 import styles from "./site-admin-dashboard.module.css";
 
 export function SiteAdminSettingsPanel({
+  pending,
+  live,
+  onReview,
+  onSaved,
   onDirtyChange,
   onSavingChange,
   navigationActions,
 }: {
+  /** Saved settings that are not on the public site yet, or known to be. */
+  pending: boolean;
+  live: boolean;
+  onReview: () => void;
+  onSaved: () => void;
   /** Lets the console include the settings draft in its unsaved-changes guard. */
   onDirtyChange?: (dirty: boolean) => void;
   onSavingChange?: (saving: boolean) => void;
   navigationActions?: MutableRefObject<SiteAdminNavigationActions | null>;
-} = {}) {
+}) {
   const {
     busy,
     err,
@@ -41,17 +51,18 @@ export function SiteAdminSettingsPanel({
     addNavRow,
     saveDrafts,
     discardDrafts,
-  } = useSiteAdminConfigData();
+  } = useSiteAdminConfigData({ onSaved });
   const [section, setSection] = useState<"site" | "appearance" | "navigation">("site");
   const [cvPickerOpen, setCvPickerOpen] = useState(false);
   // Settings keep only the file's address, so its name is known just after a choice.
   const [pickedCv, setPickedCv] = useState<SiteAdminAsset | null>(null);
   const pendingNavCount = Object.keys(navDraft).length;
+  const dirty = settingsDirty || pendingNavCount > 0;
 
   useEffect(() => {
-    onDirtyChange?.(settingsDirty || pendingNavCount > 0);
+    onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
-  }, [onDirtyChange, settingsDirty, pendingNavCount]);
+  }, [onDirtyChange, dirty]);
   useEffect(() => {
     onSavingChange?.(busy);
     return () => onSavingChange?.(false);
@@ -78,9 +89,6 @@ export function SiteAdminSettingsPanel({
   return (
     <section className={styles.settingsWorkspace}>
       {err ? <StatusNotice tone="danger">{err}</StatusNotice> : null}
-      {!err && settingsSavedAt && !settingsDirty ? (
-        <StatusNotice tone="success">Settings saved.</StatusNotice>
-      ) : null}
       <div className={styles.settingsLayout}>
         <nav className={styles.settingsSubnav} aria-label="Settings sections">
           <button
@@ -105,11 +113,13 @@ export function SiteAdminSettingsPanel({
             onClick={() => setSection("navigation")}
           >
             <strong>Navigation</strong>
-            <small>{nav.length} links · {pendingNavCount || "no"} pending</small>
+            <small>{nav.length} links · {pendingNavCount || "no"} unsaved</small>
           </button>
         </nav>
 
         <div className={styles.settingsContent}>
+          <SiteAdminDraftStatus dirty={dirty} saving={busy} pending={pending} live={live} savedAt={settingsSavedAt}
+            failed={dirty && Boolean(err)} onRetry={() => void saveDrafts()} onReview={onReview} />
           {section === "site" || section === "appearance" ? (
             <section className={styles.settingsSection}>
               <div className={styles.settingsHeader}>
@@ -121,12 +131,6 @@ export function SiteAdminSettingsPanel({
                     {section === "appearance" ? "Public presentation" : "Identity and discovery"}
                   </h2>
                 </div>
-                <span
-                  className={styles.statusPill}
-                  data-state={settingsDirty ? "smart-release" : "noop"}
-                >
-                  {settingsDirty ? "Unsaved changes" : "Saved"}
-                </span>
               </div>
               {draftSettings ? (
                 <div className={formStyles.host}>

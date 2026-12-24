@@ -268,6 +268,14 @@ button.statusPill:disabled {
   font-weight: 680;
 }
 
+.kvGrid small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ds-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .adminTabs {
   display: flex;
   align-items: center;
@@ -548,7 +556,8 @@ button.statusPill:disabled {
   --editor-block-gap: var(--ds-prose-list-gap);
 }
 
-.markdownEditor:has(.editorOutline[open], .editorOptions[open]) {
+.markdownEditor:has(.editorOutline[open], .editorOptions[open]),
+.markdownEditor:has(:global(.milkdown-slash-menu[data-show="true"])) {
   overflow: visible;
 }
 
@@ -1037,6 +1046,26 @@ button.statusPill:disabled {
   overflow: hidden;
 }
 
+.visualEditor :global(.milkdown .milkdown-slash-menu .menu-groups) {
+  max-height: min(420px, 45vh);
+}
+
+/* A window cuts off what reaches over its edge, so the menu stays small there. */
+.composerFields .visualEditor :global(.milkdown .milkdown-slash-menu .menu-groups) {
+  max-height: 210px;
+}
+
+.visualEditor :global(.milkdown span[data-mdx-divider]) {
+  display: inline-block;
+  width: 100%;
+  margin-block: 10px;
+  border-top: 1px solid var(--ds-border-strong);
+  font-size: 0;
+  line-height: 0;
+  vertical-align: middle;
+  user-select: none;
+}
+
 .visualEditor :global(.milkdown span[data-mdx-component]) {
   display: inline-flex;
   width: 100%;
@@ -1073,7 +1102,7 @@ button.statusPill:disabled {
 }
 
 .visualEditor :global(.milkdown span[data-mdx-component])::after {
-  content: "MDX component · Source to edit";
+  content: "Edit in Source mode";
   margin-left: auto;
   color: var(--ds-text-faint);
   font-size: 12px;
@@ -1081,7 +1110,7 @@ button.statusPill:disabled {
 }
 
 .visualEditor :global(.milkdown span[data-mdx-component][data-component-action="edit"])::after {
-  content: "Open structured entries";
+  content: "Open entries";
 }
 
 .markdownPreview > *,
@@ -1284,28 +1313,67 @@ button.statusPill:disabled {
   color: var(--ds-text-secondary);
 }
 
-.publicationReceipt {
+.messages {
+  position: fixed;
+  z-index: 50;
+  inset-block-end: max(16px, env(safe-area-inset-bottom));
+  inset-inline-start: 16px;
   display: grid;
-  gap: 6px;
-  min-width: 0;
-  margin-block: 8px 12px;
-  font-size: 0.82rem;
-  color: var(--ds-text-muted);
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
 }
 
-.publicationVersions,
-.publicationAttempt,
-.publicationAttempt > div {
+.messages > div {
+  display: grid;
+  gap: 8px;
+}
+
+.message {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  min-width: 0;
-  gap: 4px 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  /* The elevated color lets a little of the page through. */
+  background: linear-gradient(var(--ds-surface-elevated), var(--ds-surface-elevated)), var(--ds-surface-page);
+  box-shadow: var(--ds-shadow-soft);
+  pointer-events: auto;
 }
 
-.publicationAttempt {
-  padding-block-start: 6px;
-  border-block-start: 1px solid var(--ds-border-subtle);
+.message > p {
+  min-width: 0;
+  max-height: 40vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.publicationStatus {
+  flex-direction: column;
+  align-items: stretch;
+  font-size: 13px;
+}
+
+.publicationStatus > div[role="alert"] {
+  max-height: 30vh;
+  overflow: auto;
+  color: var(--ds-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.publicationStatus strong {
+  color: var(--ds-text-primary);
+}
+
+.publicationStatus p {
+  margin: 4px 0 0;
+}
+
+.publicationStatus > button {
+  align-self: flex-end;
 }
 
 .publishingProgress {
@@ -1404,7 +1472,10 @@ button.statusPill:disabled {
 }
 
 .publishingProgress[data-compact="true"] {
-  padding: 10px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .publishingProgress[data-compact="true"] .publishingProgressMeta span:last-child {
@@ -1868,12 +1939,6 @@ button.statusPill:disabled {
   opacity: 0.5;
 }
 
-.newsEntryCard[data-drop-target="true"],
-.newsDividerRow[data-drop-target="true"] {
-  border-top-color: var(--ds-accent);
-  box-shadow: inset 0 2px 0 var(--ds-accent);
-}
-
 .collectionGroupHeading {
   display: flex;
   min-height: 28px;
@@ -1894,11 +1959,11 @@ button.statusPill:disabled {
   content: "";
 }
 
-.collectionGroupHeading[data-drop-target="true"] {
+.collectionGroupHeading[data-drop-target="before"] {
   color: var(--ds-accent);
 }
 
-.collectionGroupHeading[data-drop-target="true"]::after {
+.collectionGroupHeading[data-drop-target="before"]::after {
   height: 2px;
   background: var(--ds-accent);
 }
@@ -2913,6 +2978,8 @@ button.statusPill:disabled {
 }
 
 .contentIndexHeaderActions {
+  min-width: 0;
+  flex: 1;
   justify-content: flex-end;
   gap: 10px;
 }
@@ -2922,7 +2989,8 @@ button.statusPill:disabled {
 }
 
 .contentIndexSearch {
-  width: min(360px, 100%);
+  min-width: 0;
+  flex: 0 1 300px;
 }
 
 .contentIndexList {
@@ -3011,6 +3079,11 @@ button.statusPill:disabled {
   font-size: 10px;
   font-weight: 760;
   text-transform: uppercase;
+}
+
+.contentStateBadge[data-problem="true"] {
+  border-color: var(--ds-danger-border);
+  color: var(--ds-danger-text);
 }
 
 .pageTreeList,
@@ -3275,8 +3348,8 @@ button.statusPill:disabled {
 .editorChrome .cardLabel { margin-bottom: 4px; font-size: 10px; }
 .editorChrome .cardText { margin-top: 3px; font-size: 12px; }
 .editorChrome[data-document] { container: document-chrome / inline-size; }
-:global(body):has(.collectionEntryDrawer[role="dialog"]) .editorSaveButton,
-:global(body):has(.collectionEntryDrawer) .editorPublicationAction { display: none; }
+/* An open entry has these buttons in its own panel. */
+:global(body):has(.collectionEntryDrawer) :is(.editorSaveButton, .editorPublicationAction) { display: none; }
 
 .editorStatusBar {
   min-height: 38px;
@@ -3505,6 +3578,8 @@ button.statusPill:disabled {
   position: sticky;
   top: calc(var(--admin-chrome-height, 154px) + 16px);
   min-width: 0;
+  /* Lets a short list scroll far enough for the panel to get the whole window. */
+  min-height: calc(100dvh - var(--admin-chrome-height, 154px) - 32px);
 }
 
 .collectionPanelHost:empty { display: none; }
@@ -3513,19 +3588,25 @@ button.statusPill:disabled {
 .collectionEntryTitle small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ds-text-secondary); font-size: 12px; }
 .collectionWorkspace[data-editing="true"] .collectionEntryTrigger { grid-template-columns: 1fr; gap: 5px; }
 .newsEntryCard[data-selected="true"] { border-color: var(--ds-accent); box-shadow: inset 3px 0 var(--ds-accent); }
+.newsEntryCard[data-drop-target="before"], .newsDividerRow[data-drop-target="before"] { border-top-color: var(--ds-accent); box-shadow: inset 0 3px var(--ds-accent); }
+.newsEntryCard[data-drop-target="after"], .newsDividerRow[data-drop-target="after"] { border-bottom-color: var(--ds-accent); box-shadow: inset 0 -3px var(--ds-accent); }
 .collectionPanelNav { display: flex; flex: 0 0 auto; gap: 2px; }
 .collectionDeleteEntry { margin-inline-end: auto; }
-.collectionPanelStatus { flex: 1 0 100%; min-width: 0; font-size: 12px; color: var(--ds-text-secondary); line-height: 1.4; }
+.collectionPanelStatus { flex: 1 1 180px; min-width: 0; font-size: 12px; color: var(--ds-text-secondary); line-height: 1.4; }
 .collectionFormSection { display: grid; align-content: start; gap: 14px; min-width: 0; }
 .collectionFormSection:has(> .componentFieldWide) { grid-column: 1 / -1; }
+@container entry-form (min-width: 32rem) {
+  .collectionFormSection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .collectionFormSection > :not([data-half]) { grid-column: 1 / -1; }
+}
 .collectionFormSection h4 { margin: 4px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; }
 .collectionFieldGroup { display: grid; min-width: 0; padding: 0; margin: 0; gap: 8px; border: 0; }
 .collectionFieldGroup legend { margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--ds-text-secondary); }
 .collectionTermFields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.collectionTokens { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
-.collectionTokens li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; }
-.collectionTokens li > span { min-width: 0; overflow-wrap: anywhere; }
-.collectionTokenInput { display: flex; gap: 8px; }
+.collectionTokens { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.collectionTokens li { display: flex; align-items: center; gap: 2px; }
+.collectionTokens input { flex: 1; margin-inline-end: 4px; }
+.collectionTokenInput { display: flex; align-items: center; gap: 8px; }
 .collectionTokenInput input { flex: 1; min-width: 0; }
 .collectionSourceActions { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
 .componentCollectionHeader { display: block; }
@@ -3571,7 +3652,9 @@ button.statusPill:disabled {
 .publicationEntries summary, .publicationSource summary { cursor: pointer; padding: 4px 0; }
 .publicationEntries .publicationFields { margin-top: 12px; }
 .publicationSource { color: var(--ds-text-secondary); }
-.draftStatus { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; min-width: 0; }
+.draftStatus { display: grid; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--ds-border-subtle); font-size: 13px; min-width: 0; }
+.draftStatusLine { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.draftStatusLine > button { flex: 0 0 auto; }
 .draftStatus p { margin: 0; overflow-wrap: anywhere; }
 .draftStatus small { display: block; margin-top: 3px; color: var(--ds-text-secondary); }
 .publishReviewList strong { min-width: 0; overflow-wrap: anywhere; }
@@ -3591,11 +3674,15 @@ button.statusPill:disabled {
 }
 
 .collectionEntryDrawer .componentEntryGrid {
+  container: entry-form / inline-size;
   grid-template-columns: 1fr;
 }
 
-.collectionEntryDrawer .componentFieldWide {
-  grid-column: auto;
+/* Two months and "Ongoing" need this much to stand in one row. */
+@container entry-form (max-width: 27.5rem) {
+  .monthRangeControl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monthRangeSeparator { display: none; }
+  .monthRangeOngoing { justify-self: start; }
 }
 
 .releaseWorkspace {
@@ -3669,40 +3756,9 @@ button.statusPill:disabled {
   padding: 18px;
 }
 
-.releaseMetaRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(210px, 0.32fr);
-  gap: 12px;
-}
-
-.releaseRunnerSummary {
-  display: grid;
-  align-content: start;
-  gap: 5px;
-  padding: 13px;
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-surface-soft);
-}
-
-.releaseRunnerSummary span,
-.releaseRunnerSummary small,
-.releaseJobsHeader small {
-  color: var(--ds-text-faint);
-  font-size: 12px;
-}
-
-.releaseRunnerSummary strong,
 .releaseJobsHeader strong {
   color: var(--ds-text-primary);
   font-size: 14px;
-}
-
-.releaseRunnerSummary small {
-  line-height: 1.45;
-}
-
-.releaseRunnerSummary small + span {
-  margin-top: 10px;
 }
 
 .releaseJobsHeader {
@@ -3845,6 +3901,10 @@ button.statusPill:disabled {
 
 .settingsContent {
   width: min(100%, 820px);
+}
+
+.settingsContent > .draftStatus {
+  margin-bottom: 18px;
 }
 
 .settingsSection {
@@ -4101,6 +4161,7 @@ button.statusPill:disabled {
 
   .contentIndexSearch {
     width: 100%;
+    flex: none;
   }
 
   .contentIndexHeaderActions :global(.ds-button) {
@@ -4223,7 +4284,6 @@ button.statusPill:disabled {
     padding: 14px;
   }
 
-  .releaseMetaRow,
   .assetGrid[data-view="list"] .assetItem,
   .settingsSubnav {
     grid-template-columns: 1fr;

@@ -6,7 +6,9 @@ import {
   contentSaveEffects,
   countLabel,
   createSelectionGate,
+  describeReleaseJob,
   editorialStatus,
+  entryCountLabel,
   liveSyncStatus,
   releaseJobOutcome,
   settingsDraftDirty,
@@ -95,7 +97,7 @@ test("release outcome: failed jobs stay failed instead of becoming live", () => 
   );
   assert.deepEqual(releaseJobOutcome({ status: "canceled", error: "" }), {
     state: "canceled",
-    message: "Publish was canceled.",
+    message: "Someone stopped it.",
   });
   assert.deepEqual(releaseJobOutcome({ status: "succeeded", error: "ignored" }), {
     state: "succeeded",
@@ -116,14 +118,14 @@ test("live sync: unpublished autosaves are counted and named", () => {
     releaseRunning: false,
   });
   assert.equal(one.state, "pending");
-  assert.equal(one.label, "Draft saved · 1 change not yet live");
+  assert.equal(one.label, "Draft saved · 1 change not yet published");
 
   const many = liveSyncStatus({
     releaseActionKind: "noop",
     pendingSaves: 4,
     releaseRunning: false,
   });
-  assert.equal(many.label, "Draft saved · 4 changes not yet live");
+  assert.equal(many.label, "Draft saved · 4 changes not yet published");
 });
 
 test("live sync: a running release outranks the pending count", () => {
@@ -191,7 +193,7 @@ test("editorial status presents one clear next state", () => {
   );
   const base = { saving: false, blocked: false, dirty: false, runnerOffline: false, liveSync: live };
   assert.equal(editorialStatus({ ...base, hidden: true }).label, "Saved · hidden from the site");
-  assert.equal(editorialStatus({ ...base, queued: true }).label, "Queued for publication");
+  assert.equal(editorialStatus({ ...base, queued: true }).label, "Waiting to publish");
   assert.equal(editorialStatus({ ...base, unverified: true }).state, "unknown");
   assert.equal(editorialStatus({ ...base, dirty: true, localOnly: true }).label, "Saved on this device only");
 });
@@ -248,6 +250,9 @@ test("counts read as unknown until the payload arrives", () => {
   assert.equal(countLabel(null), "—");
   assert.equal(countLabel(0), "0");
   assert.equal(countLabel(12), "12");
+  assert.equal(entryCountLabel(undefined), "— entries");
+  assert.equal(entryCountLabel(0), "0 entries");
+  assert.equal(entryCountLabel(1), "1 entry");
 });
 
 test("visibility is labelled by state and acted on positively", () => {
@@ -286,3 +291,30 @@ test("settings dirty state tracks the draft against the last saved row", () => {
 function withLatency(value, ms) {
   return new Promise((resolve) => setTimeout(() => resolve(value), ms));
 }
+
+test("live sync: nothing is called published before the comparison is there", () => {
+  const input = { releaseActionKind: "noop", pendingSaves: 0, releaseRunning: false };
+  assert.equal(liveSyncStatus({ ...input, checking: true }).state, "unknown");
+  assert.equal(liveSyncStatus({ ...input, checking: true }).label, "Checking live status");
+  assert.equal(liveSyncStatus({ ...input, checking: true, pendingSaves: 2 }).state, "pending");
+  assert.equal(liveSyncStatus(input).state, "live");
+
+  const editor = { saving: false, blocked: false, dirty: false, runnerOffline: false };
+  assert.equal(editorialStatus({ ...editor, liveSync: liveSyncStatus({ ...input, checking: true }) }).label, "Checking live status");
+  assert.equal(
+    editorialStatus({ ...editor, liveSync: liveSyncStatus({ ...input, releaseActionKind: undefined }) }).label,
+    "Publish status unavailable",
+  );
+});
+
+test("publishing history: jobs are named after what they do", () => {
+  assert.deepEqual(describeReleaseJob({ action: "publish-content-production", status: "succeeded" }), {
+    title: "Content to the live site",
+    state: "Done",
+  });
+  // A job of a later version of the site still says something.
+  assert.deepEqual(describeReleaseJob({ action: "new-kind", script: "release:new", status: "paused" }), {
+    title: "release:new",
+    state: "paused",
+  });
+});

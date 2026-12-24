@@ -43,7 +43,7 @@ export function createCollectionsFixture({ includePost = false } = {}) {
   const snapshot = (from) => publicationSnapshot(Object.fromEntries([...from].map(([name, body]) => [name === POST_PATH ? name : `components/${name}.mdx`, body])));
   const entries = (name) => parseCollectionDraft(name, saved.get(name)).value.items;
   const summaries = () => Object.fromEntries(SITE_COMPONENT_DEFINITIONS.map((def) => [def.name, {
-    count: entries(def.name).length, entryLabel: def.entryLabel, rows: [],
+    count: entries(def.name).length, entryLabel: def.entryLabel, rows: [], source: saved.get(def.name),
   }]));
   const pending = () => [...saved].some(([name, source]) => published.get(name) !== source);
   const activeJob = () => jobs.find((job) => ["running", "queued"].includes(job.status)) || null;

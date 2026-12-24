@@ -18,33 +18,6 @@ function formatDuration(value: number | null | undefined) {
   return remainingMinutes ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
 }
 
-function formatClock(value: number) {
-  return new Intl.DateTimeFormat("en", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "America/Halifax",
-  }).format(new Date(value));
-}
-
-function etaLabel(progress: SiteAdminReleaseProgress) {
-  const { eta } = progress;
-  if (eta.overdue) return "Longer than the recent completion window";
-  if (eta.earliestAt && eta.latestAt) {
-    const earliest = formatClock(eta.earliestAt);
-    const latest = formatClock(eta.latestAt);
-    const window = earliest === latest ? `around ${latest}` : `${earliest}–${latest}`;
-    return eta.source === "history"
-      ? `Expected ${window} · ${eta.sampleSize} recent run${eta.sampleSize === 1 ? "" : "s"}`
-      : `First-run estimate · ${window}`;
-  }
-  if (eta.typicalMinMs && eta.typicalMaxMs) {
-    return `ETA unavailable · typically ${formatDuration(eta.typicalMinMs)}–${formatDuration(
-      eta.typicalMaxMs,
-    )} once started`;
-  }
-  return "ETA unavailable until the runner starts";
-}
-
 export function SiteAdminPublishingProgress({
   progress,
   compact = false,
@@ -69,7 +42,6 @@ export function SiteAdminPublishingProgress({
       <div className={styles.publishingProgressHeader}>
         <div role="status" aria-live="polite" aria-atomic="true">
           <strong>{progress.label}</strong>
-          <span>{etaLabel(progress)}</span>
         </div>
         <small>{formatDuration(progress.elapsedMs)} elapsed</small>
       </div>

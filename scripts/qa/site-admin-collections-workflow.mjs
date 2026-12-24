@@ -117,7 +117,7 @@ async function main() {
       if (expectedScope !== undefined) assert.equal(await review.getByLabel("Changes to publish", { exact: true }).inputValue(), expectedScope);
       await review.getByLabel("Changes to publish", { exact: true }).selectOption("all");
       assert.match(await review.innerText(), /saved changes from all sessions/);
-      assert.match(await review.innerText(), /Staging/);
+      assert.match(await review.innerText(), /Publishing to: the test site/);
       await page.screenshot({ path: "/tmp/collections-workflow-publish-review.png", animations: "disabled" });
       await review.getByRole("button", { name: "Publish all changes", exact: true }).click();
       await review.waitFor({ state: "detached" });
@@ -139,7 +139,7 @@ async function main() {
     const titleBox = await postRow.locator("strong").boundingBox();
     const dateBox = await postRow.locator("small").boundingBox();
     assert.ok(titleBox && dateBox && titleBox.x + titleBox.width < dateBox.x, "Long post title must not overlap the date");
-    await page.getByRole("textbox", { name: "Search posts and pages", exact: true }).fill("Long title");
+    await page.getByRole("textbox", { name: "Search posts, pages and entries", exact: true }).fill("Long title");
     await postRow.click();
     await page.getByRole("heading", { name: qaPosts[0].title, exact: true }).waitFor();
     log("Workspace: deep links, page-shell preview, reload, Back and Forward");
@@ -194,8 +194,8 @@ async function main() {
     });
     for (let cycle = 0; cycle < 3; cycle += 1) {
       await page.evaluate(() => history.back());
-      await page.getByRole("textbox", { name: "Search posts and pages", exact: true }).waitFor();
-      await eventually(async () => assert.equal(await page.getByRole("textbox", { name: "Search posts and pages", exact: true }).inputValue(), "Long title"), "Back restores the filtered list query");
+      await page.getByRole("textbox", { name: "Search posts, pages and entries", exact: true }).waitFor();
+      await eventually(async () => assert.equal(await page.getByRole("textbox", { name: "Search posts, pages and entries", exact: true }).inputValue(), "Long title"), "Back restores the filtered list query");
       await page.waitForLoadState("networkidle");
       await page.locator('main[data-workspace-ready="true"]').waitFor();
       await page.evaluate(() => history.forward());
@@ -215,7 +215,7 @@ async function main() {
     page.removeAllListeners("dialog");
     page.on("dialog", (dialog) => void dialog.accept());
     await page.getByRole("button", { name: "Back to posts", exact: true }).click();
-    assert.equal(await page.getByRole("textbox", { name: "Search posts and pages", exact: true }).inputValue(), "Long title");
+    assert.equal(await page.getByRole("textbox", { name: "Search posts, pages and entries", exact: true }).inputValue(), "Long title");
     await page.screenshot({ path: "/tmp/collections-workflow-posts.png", animations: "disabled" });
 
     log("Teaching: canonical term, trailing space, inherited term, autosave");
@@ -335,6 +335,15 @@ async function main() {
       assert.equal(rows[0].authorsRich[0].isSelf, true);
       assert.equal(rows[0].authorsRich[0].url, "https://example.test/author");
     });
+    await panel().getByRole("button", { name: "Move Doe, Jane up", exact: true }).click();
+    await panel().getByLabel("Author 1", { exact: true }).fill("Doe, Janet");
+    await saved("publications", (rows) => {
+      assert.deepEqual(rows[0].authors, ["Doe, Janet", "Chen, Jinkun"]);
+      assert.equal(rows[0].authorsRich[1].isSelf, true, "The highlighted author stays highlighted in a new place");
+      assert.equal(rows[0].authorsRich[1].url, "https://example.test/author");
+    });
+    await panel().getByRole("button", { name: "Move Doe, Janet down", exact: true }).click();
+    await saved("publications", (rows) => assert.deepEqual(rows[0].authors, ["Chen, Jinkun", "Doe, Janet"]));
     await panel().getByRole("button", { name: "Back to list", exact: true }).click();
     await page.getByRole("button", { name: "Manage 2026", exact: true }).click();
     await page.getByRole("dialog", { name: "Edit publication year" }).getByLabel("Year", { exact: true }).fill("2027");
@@ -412,11 +421,22 @@ async function main() {
     await newPaper.waitFor({ state: "detached" });
     assert.equal(fixture.entries("publications").length, 2);
 
+    log("Search: one entry of a collection is found and opens in its list");
+    await page.getByRole("button", { name: "Back to collections", exact: true }).click();
+    const librarySearch = page.getByRole("textbox", { name: "Search posts, pages and entries", exact: true });
+    await librarySearch.fill("janet");
+    await page.getByRole("button", { name: /^Fixture paper\s*Publications \/ 2027$/ }).click();
+    await page.getByRole("region", { name: "Edit Fixture paper", exact: true }).waitFor();
+    await panel().getByRole("button", { name: "Back to list", exact: true }).click();
+    await page.getByRole("button", { name: "Back to collections", exact: true }).click();
+    await librarySearch.fill("");
+
     log("News: local recovery, validation, save failure and conflict resolution");
     await open("News");
     fixture.failures.set("news", 503);
     await page.getByRole("button", { name: "Add update", exact: true }).click();
     const body = () => panel().locator('[contenteditable="true"][aria-label="Body"]');
+    await eventually(async () => assert.equal(await body().evaluate((node) => node === document.activeElement), true), "A new update starts with the cursor in its text");
     await body().fill("Paper");
     await body().press("ControlOrMeta+a");
     assert.equal(await body().evaluate(() => getSelection().toString()), "Paper");
@@ -476,7 +496,8 @@ async function main() {
     await siteReview.getByLabel("Changes to publish", { exact: true }).selectOption("all");
     const worksReviewHeading = siteReview.getByRole("heading", { name: /^Works · changed$/ });
     await worksReviewHeading.waitFor();
-    await worksReviewHeading.locator("..").locator("summary").filter({ hasText: /^Updated:/ }).first().click();
+    // One changed entry is open from the start.
+    assert.equal(await worksReviewHeading.locator("..").locator("details[open] > summary").filter({ hasText: /^Updated:/ }).count(), 1);
     assert.match(await siteReview.innerText(), /Other session's work update/);
     fixture.changeRemotely("works", remoteOriginal.replace("Recent body.", "Changed after confirmation preview."));
     await siteReview.getByRole("button", { name: "Publish all changes", exact: true }).click();
@@ -492,15 +513,12 @@ async function main() {
 
     log("Publish: failure stays pending; retry succeeds and updates only captured snapshot");
     fixture.completeRelease("failed", "verify");
-    await page.getByText("Publish failed: Fixture publish failed", { exact: true }).waitFor({ timeout: 15_000 });
     const publicationStatus = page.getByRole("region", { name: "Publication status" });
-    await publicationStatus.getByText("Live verification failed", { exact: true }).waitFor();
-    assert.doesNotMatch(await publicationStatus.innerText(), /Saved draft .*Live snapshot/s, "Versions are not repeated in publication feedback");
+    await publicationStatus.getByText("Checking the site failed", { exact: true }).waitFor({ timeout: 15_000 });
+    await publicationStatus.getByText("Fixture publish failed", { exact: true }).waitFor();
+    await publicationStatus.getByText("Your saved changes are safe. The public site has not changed.", { exact: true }).waitFor();
+    await publicationStatus.getByRole("button", { name: "Review and retry", exact: true }).waitFor();
     await panel().getByRole("button", { name: "Back to list", exact: true }).click();
-    await page.getByRole("button", { name: "Inspector", exact: true }).click();
-    await page.getByText("Saved version", { exact: true }).waitFor();
-    await page.getByText("Live snapshot", { exact: true }).waitFor();
-    await page.locator("[data-inspector-close]").click();
     assert.equal(fixture.published.get("news").includes("Conflict-preserved"), false);
     await publish("Review all changes again", "all");
     await eventually(() => assert.equal(fixture.jobs.length, 2), "retry queues another publish");
@@ -509,13 +527,13 @@ async function main() {
     await body().fill("Newer draft saved while publishing.");
     await saved("news", (rows) => assert.ok(rows.some((row) => row.body.includes("Newer draft saved while publishing."))));
     fixture.completeRelease();
-    await page.getByText("Live verified. 1 saved change still unpublished.", { exact: true }).waitFor({ timeout: 15_000 });
+    await page.getByText("Published. 1 saved change is not published yet.", { exact: true }).waitFor({ timeout: 15_000 });
     assert.notEqual(fixture.published.get("news"), fixture.saved.get("news"));
     assert.ok(fixture.published.get("news").includes("Conflict-preserved"));
     await publish();
     await eventually(() => assert.equal(fixture.jobs.length, 3), "newer draft remains publishable");
     fixture.completeRelease();
-    await page.getByText("Live verified. All saved content is current.", { exact: true }).waitFor({ timeout: 15_000 });
+    await page.getByText("Published. Everything you saved is on the public site.", { exact: true }).waitFor({ timeout: 15_000 });
     assert.equal(fixture.published.get("news"), fixture.saved.get("news"));
 
     log("Scoped publication: verify one News entry while Works stays a draft");
@@ -537,7 +555,7 @@ async function main() {
     await scopedReview.getByRole("button", { name: "Publish selection", exact: true }).click();
     await eventually(() => assert.equal(fixture.jobs.length, 4), "only the verified selection queues");
     fixture.completeRelease();
-    await page.getByText("Live verified. 1 saved change still unpublished.", { exact: true }).waitFor({ timeout: 15_000 });
+    await page.getByText("Published. 1 saved change is not published yet.", { exact: true }).waitFor({ timeout: 15_000 });
     assert.match(fixture.published.get("news"), /Selected News update/);
     assert.equal(fixture.published.get("works"), liveWorks);
 

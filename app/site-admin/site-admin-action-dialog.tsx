@@ -17,6 +17,8 @@ export function SiteAdminActionDialog({ title, children, onClose, busy = false, 
     const dialog = ref.current;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog?.showModal();
+    // Otherwise the cursor starts on the button that closes the window.
+    dialog?.querySelector<HTMLInputElement>("input[data-start-here]")?.focus();
     return () => {
       dialog?.close();
       if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });

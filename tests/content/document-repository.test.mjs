@@ -78,6 +78,19 @@ async function exerciseRepository(repository) {
     Array.from(binary),
   );
 
+  // One read gives what a list and a read per document give.
+  await repository.writeText("posts/ä long name.mdx", "Zoë 🙂\n", { expectedVersion: null });
+  await repository.writeBinary("posts/chart.bin", binary, { expectedVersion: null });
+  for (const options of [undefined, { recursive: true }]) {
+    const listed = await repository.list("posts", options);
+    const single = await Promise.all(
+      listed.filter(({ name }) => name !== "chart.bin").map(({ path: item }) => repository.readText(item)),
+    );
+    assert.ok(single.some(({ content }) => content === "Zoë 🙂\n"));
+    assert.deepEqual(await repository.readTexts("posts", options), single);
+  }
+  assert.deepEqual(await repository.readTexts("pages", { recursive: true }), []);
+
   await assert.rejects(
     repository.move("posts/hello.mdx", "posts/nested/second.mdx"),
     DocumentConflictError,

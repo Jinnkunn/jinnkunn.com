@@ -28,6 +28,7 @@ test("new News rows are additions even when they share dates with legacy rows", 
   const details = describe("components/news.mdx", old, `<NewsEntry date="2026-10-24">New news</NewsEntry>\n${old}`,
     { "pages/news.mdx": "<NewsBlock />", "home.json": JSON.stringify({ title: "Home", bodyMdx: "<NewsBlock />" }) });
   assert.equal(details.summary, "1 added");
+  assert.equal(details.entries[0].title, "2026-10-24 · New news");
   assert.equal(details.entries[0].fields.find((field) => field.label === "Content").after, "New news");
   assert.deepEqual(details.routes, ["/", "/news"]);
 });
@@ -45,6 +46,13 @@ test("adding stable IDs to legacy News does not report every existing row as rem
   const details = describe("components/news.mdx", old, `${next}<NewsEntry entryId="new" date="2026-10-24">New news</NewsEntry>`);
   assert.equal(details.summary, "1 added");
   assert.equal(details.entries.length, 1);
+});
+test("a News entry is called by its date and its first words", () => {
+  const title = (body) => describe("components/news.mdx", "", `<NewsEntry date="2026-10-24">\n${body}\n</NewsEntry>`).entries[0].title;
+  assert.equal(title("Read **the paper** in [our list](/publications)."), "2026-10-24 · Read the paper in our list.");
+  assert.equal(title("word ".repeat(40)), `2026-10-24 · ${"word ".repeat(18).trim()}…`);
+  assert.equal(title("字".repeat(100)), `2026-10-24 · ${"字".repeat(90)}…`, "A text without spaces is cut as well");
+  assert.equal(title(""), "2026-10-24 · Untitled update");
 });
 test("a new abstract and new links of a paper are named the way the editor names them", () => {
   const source = (paper) => JSON.stringify({ version: 1, kind: "publications", frontmatter: "---\ntitle: Papers\n---",

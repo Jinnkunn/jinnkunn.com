@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
+import type { SiteComponentName } from "@jinnkunn/content-core/components";
 import type { PublicationReview } from "@/lib/shared/publication-snapshot";
+import { findCollectionEntries } from "./site-admin-collection-search";
 import { contentMatchesTask, type ContentTaskFilter } from "./site-admin-content-tasks";
 import { buildPageTree, filterPageTree } from "./site-admin-page-tree-model";
 import { useSiteAdminContentPins } from "./use-site-admin-content-pins";
@@ -8,8 +10,8 @@ import { useSiteAdminContentPins } from "./use-site-admin-content-pins";
 export type ContentLibraryItem = { id: string; title: string; href: string; meta: string; draft?: boolean; version?: string; pending?: boolean; issueCount?: number; modifiedAt?: string | null; pinned?: boolean };
 export type ContentLibraryKind = "posts" | "pages" | "components";
 
-export function useSiteAdminContentLibrary({ actor, rawPages, rawPosts, review, pageTreeOrder }: {
-  actor: string; rawPages: ContentLibraryItem[]; rawPosts: ContentLibraryItem[]; review: PublicationReview | null; pageTreeOrder: string[];
+export function useSiteAdminContentLibrary({ actor, rawPages, rawPosts, collections, review, pageTreeOrder }: {
+  actor: string; rawPages: ContentLibraryItem[]; rawPosts: ContentLibraryItem[]; collections: { name: SiteComponentName; label: string; source: string }[]; review: PublicationReview | null; pageTreeOrder: string[];
 }) {
   const [documentKind, setDocumentKind] = useState<"posts" | "pages">("posts");
   const [showCollectionIndex, setShowCollectionIndex] = useState(false);
@@ -42,7 +44,10 @@ export function useSiteAdminContentLibrary({ actor, rawPages, rawPosts, review, 
   const matches = (item: ContentLibraryItem) => !query || [item.title, item.id, item.meta].some((value) => String(value || "").toLowerCase().includes(query));
   const visibleItems = currentItems.filter(matches);
   const globalSearchItems = query ? (["posts", "pages"] as const).flatMap((kind) => (kind === "posts" ? postItems : pageItems).filter(matches).map((item) => ({ kind, item }))) : [];
+  // Entries have no status of their own, so a status filter leaves them out.
+  const entryMatches = useMemo(() => query && contentTask === "all" ? collections.flatMap(({ name, label, source }) =>
+    findCollectionEntries(name, source, query).map((entry) => ({ name, label, entry }))) : [], [collections, query, contentTask]);
   const pageTree = useMemo(() => filterPageTree(buildPageTree(pageItems, pageTreeOrder), (item) => contentMatchesTask({ ...item, issueCount: item.issueCount || 0 }, contentTask)), [pageItems, pageTreeOrder, contentTask]);
   const collapsedPageSlugSet = useMemo(() => new Set(collapsedPageSlugs), [collapsedPageSlugs]);
-  return { documentKind, setDocumentKind, showCollectionIndex, setShowCollectionIndex, contentSearch, setContentSearch, contentTask, setContentTask, collapsedPageSlugs, setCollapsedPageSlugs, contentPins, taskMetadata, pageItems, postItems, currentItems, visibleItems, globalSearchItems, pageTree, collapsedPageSlugSet };
+  return { documentKind, setDocumentKind, showCollectionIndex, setShowCollectionIndex, contentSearch, setContentSearch, contentTask, setContentTask, collapsedPageSlugs, setCollapsedPageSlugs, contentPins, taskMetadata, pageItems, postItems, currentItems, visibleItems, globalSearchItems, entryMatches, pageTree, collapsedPageSlugSet };
 }

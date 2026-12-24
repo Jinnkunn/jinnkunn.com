@@ -52,12 +52,18 @@ function bytesToUtf8(bytes: Uint8Array): string {
 // SQLite's hex() result avoids relying on the varying BLOB result shapes
 // returned by D1 and libSQL runtimes.
 function hexToBytes(hex: string): Uint8Array {
-  const length = hex.length >> 1;
-  const out = new Uint8Array(length);
-  for (let index = 0; index < length; index += 1) {
-    out[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
-  }
-  return out;
+  return new Uint8Array(Buffer.from(hex, "hex"));
+}
+
+/** The documents in a folder, with or without those in its subfolders. */
+function inFolder(prefix: string, recursive = false): { where: string; args: unknown[] } {
+  const folder = `${normalizeDocumentPath(prefix)}/`;
+  return recursive
+    ? { where: "rel_path LIKE ?", args: [`${folder}%`] }
+    : {
+        where: "rel_path LIKE ? AND instr(substr(rel_path, ?), '/') = 0",
+        args: [`${folder}%`, folder.length + 1],
+      };
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -279,22 +285,11 @@ export function createDbDocumentRepository(
     kind: "d1",
 
     async list(prefix, options) {
-      const normalizedPrefix = normalizeDocumentPath(prefix);
-      const pathPrefix = `${normalizedPrefix}/`;
-      const sql = options?.recursive
-        ? `SELECT rel_path, sha, size, updated_at
-             FROM content_files
-            WHERE rel_path LIKE ?
-            ORDER BY rel_path`
-        : `SELECT rel_path, sha, size, updated_at
-             FROM content_files
-            WHERE rel_path LIKE ?
-              AND instr(substr(rel_path, ?), '/') = 0
-            ORDER BY rel_path`;
-      const args = options?.recursive
-        ? [`${pathPrefix}%`]
-        : [`${pathPrefix}%`, pathPrefix.length + 1];
-      const result = await executor.execute({ sql, args });
+      const { where, args } = inFolder(prefix, options?.recursive);
+      const result = await executor.execute({
+        sql: `SELECT rel_path, sha, size, updated_at FROM content_files WHERE ${where}`,
+        args,
+      });
       const entries: DocumentEntry[] = result.rows.map((row) => {
         const documentPath = String(row.rel_path);
         const updatedAt = Number(row.updated_at);
@@ -335,6 +330,23 @@ export function createDbDocumentRepository(
       return row
         ? { path: documentPath, content: bytesToUtf8(row.body), version: row.sha }
         : null;
+    },
+
+    async readTexts(prefix, options) {
+      const { where, args } = inFolder(prefix, options?.recursive);
+      const result = await executor.execute({
+        sql: `SELECT rel_path, sha, hex(body) AS body_hex
+                FROM content_files
+               WHERE ${where} AND is_binary = 0`,
+        args,
+      });
+      return result.rows
+        .map((row) => ({
+          path: String(row.rel_path),
+          content: bytesToUtf8(hexToBytes(String(row.body_hex || ""))),
+          version: String(row.sha),
+        }))
+        .sort((left, right) => left.path.localeCompare(right.path));
     },
 
     async readBinary(input) {

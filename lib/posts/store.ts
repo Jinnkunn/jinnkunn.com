@@ -39,20 +39,18 @@ export { ContentStoreConflictError, ContentStoreNotFoundError };
 
 export async function listPosts(opts?: {
   includeDrafts?: boolean;
-}): Promise<PostListItem[]> {
+}): Promise<PostDetail[]> {
   const store = await getStore();
-  const files = await store.listFiles(POSTS_DIR);
-  const out: PostListItem[] = [];
+  const files = await store.readFiles(POSTS_DIR);
+  const out: PostDetail[] = [];
   for (const file of files) {
-    if (!file.name.endsWith(".mdx") && !file.name.endsWith(".md")) continue;
-    const slug = file.name.replace(/\.mdx?$/, "");
+    if (!/\.mdx?$/.test(file.relPath)) continue;
+    const slug = file.relPath.replace(/^posts\//, "").replace(/\.mdx?$/, "");
     if (!slug) continue;
-    const fetched = await store.readFile(file.relPath);
-    if (!fetched) continue;
     try {
-      const { entry } = parsePostFile(slug, fetched.content, { allowIncomplete: opts?.includeDrafts });
+      const { entry } = parsePostFile(slug, file.content, { allowIncomplete: opts?.includeDrafts });
       if (!opts?.includeDrafts && entry.draft) continue;
-      out.push({ entry, version: fetched.sha });
+      out.push({ entry, version: file.sha, source: file.content });
     } catch {
       // Skip unparsable posts but do not fail the whole list.
       continue;

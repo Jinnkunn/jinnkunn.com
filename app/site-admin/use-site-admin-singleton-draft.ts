@@ -54,7 +54,7 @@ export function useSiteAdminSingletonDraft<Form>({ kind, id, ready, dirty, sourc
   function restore() {
     if (!recovery?.form) return;
     const older = requiresRecoveryReview(recovery, baseVersion);
-    if (older && !window.confirm("A newer server draft exists. Restore the local copy into the editor for review? It will not autosave until you explicitly save it.")) return;
+    if (older && !window.confirm("A newer saved draft exists. Restore the copy on this device to review it? It is not saved automatically until you press Save draft.")) return;
     latest.current.onRestore(recovery.form);
     localSource.current = recovery.source;
     setNeedsReview(older); setFailed(false); setLocalSavedAt(recovery.savedAt); setRecovery(null);

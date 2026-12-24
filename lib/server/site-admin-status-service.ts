@@ -441,21 +441,26 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
   // fallback in lib/server/fs-stats.ts) reflects what the runtime can
   // actually serve, regardless of storage mode.
   const sourceStore = getSiteAdminSourceStore();
-  const dbStat = sourceStore.kind === "db"
-    ? {
-        siteConfig: await sourceStore
-          .statFile("content/filesystem/site-config.json")
-          .catch(() => ({ exists: false })),
-        protectedRoutes: await sourceStore
-          .statFile("content/filesystem/protected-routes.json")
-          .catch(() => ({ exists: false })),
-      }
+  const runtimeProvider = pickRuntimeProvider();
+  const statSourceFile = async (relPath: string) => sourceStore.kind === "db"
+    ? sourceStore.statFile(relPath).catch(() => ({ exists: false }))
     : null;
+  const fromCloudflare = async (read: () => Promise<CloudflareDeploySnapshot | null>) =>
+    runtimeProvider === "cloudflare" ? read().catch(() => null) : null;
+  // None of these needs another's answer, and each one is a trip over the network.
+  const [siteConfigStat, protectedRoutesStat, activeDeploymentSnapshot, latestVersionSnapshot, livePublication] =
+    await Promise.all([
+      statSourceFile("content/filesystem/site-config.json"),
+      statSourceFile("content/filesystem/protected-routes.json"),
+      fromCloudflare(fetchCloudflareActiveDeploymentSnapshot),
+      fromCloudflare(fetchCloudflareLatestVersionSnapshot),
+      readSiteAdminLivePublication(),
+    ]);
   const baseFiles = {
-    siteConfig: dbStat?.siteConfig
+    siteConfig: siteConfigStat
       ?? safeStat(path.join(generatedDir, "site-config.json")),
     routesManifest: safeStat(path.join(generatedDir, "routes-manifest.json")),
-    protectedRoutes: dbStat?.protectedRoutes
+    protectedRoutes: protectedRoutesStat
       ?? safeStat(path.join(generatedDir, "protected-routes.json")),
     syncMeta: safeStat(path.join(generatedDir, "sync-meta.json")),
     searchIndex: safeStat(path.join(generatedDir, "search-index.json")),
@@ -514,20 +519,11 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
   let deployments: SiteAdminStatusResponsePayload["deployments"] | undefined;
 
   try {
-    const sourceState = await getSiteAdminSourceStore().getSourceState();
+    const sourceState = await sourceStore.getSourceState();
     const headSha = sourceState.headSha ? sourceState.headSha.toLowerCase() : null;
-    const runtimeProvider = pickRuntimeProvider();
-    const activeDeploymentSnapshot =
-      runtimeProvider === "cloudflare"
-        ? await fetchCloudflareActiveDeploymentSnapshot().catch(() => null)
-        : null;
     const activeDeployment = activeDeploymentSnapshot?.metadata ?? null;
     const deployedSourceSha = activeDeployment?.contentSha || activeDeployment?.sourceSha || null;
     const codeSha = pickRuntimeCodeSha();
-    const latestVersionSnapshot =
-      runtimeProvider === "cloudflare"
-        ? await fetchCloudflareLatestVersionSnapshot().catch(() => null)
-        : null;
     const latestVersion = latestVersionSnapshot
       ? { ...latestVersionSnapshot.metadata, versionId: latestVersionSnapshot.versionId }
       : null;
@@ -611,12 +607,11 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
     };
   }
 
-  const livePublication = await readSiteAdminLivePublication();
   return {
     ...(livePublication ? { livePublication } : {}),
     env: {
       nodeEnv: process.env.NODE_ENV || "",
-      runtimeProvider: pickRuntimeProvider(),
+      runtimeProvider,
       runtimeRegion: pickRuntimeRegion(),
       hasDeployTarget: hasDeployTargetConfigured(),
       isVercel: Boolean(process.env.VERCEL),
@@ -632,7 +627,7 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
       contentGithubAllowlistCount: allowContent.size,
     },
     build: {
-      provider: pickRuntimeProvider(),
+      provider: runtimeProvider,
       commitSha,
       commitShort: commitSha ? commitSha.slice(0, 7) : "",
       branch: pickBuildBranch(),

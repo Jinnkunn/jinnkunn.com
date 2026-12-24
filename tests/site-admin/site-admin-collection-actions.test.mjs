@@ -25,7 +25,7 @@ test("Teaching new courses inherit the term without normalizing unfinished input
 test("Works can cross groups; delete, undo and duplicate preserve entry data", () => {
   const entries = [{ id: "recent", category: "recent", role: "Intern", period: "Nov 2025 - Now", body: "Text" }, { id: "past", category: "passed", role: "Analyst", period: "2024", body: "Past" }];
   const { actions, state } = fixture("works", entries);
-  actions.reorderSelectedComponentItems("recent", "past");
+  actions.reorderSelectedComponentItems("recent", "past", "after");
   assert.equal(state().history.present.value.items.find((entry) => entry.id === "recent").category, "passed");
   actions.duplicateWorksItem("recent");
   const copy = state().history.present.value.items.find((entry) => !["recent", "past"].includes(entry.id));

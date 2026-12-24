@@ -74,19 +74,20 @@ export type ReleaseJobOutcome =
   | { state: "succeeded"; message: ""; verifiedPublicationSha?: string }
   | { state: "failed" | "canceled"; message: string; failurePhase?: string };
 
+// The steps as buildSiteAdminReleaseProgress names them: "Building the pages failed".
 const PUBLICATION_FAILURE_PHASES: Record<string, string> = {
-  starting: "Runner startup",
-  sync: "Runner sync",
-  "prepare-content": "Content snapshot",
-  snapshot: "Content snapshot",
-  build: "Page build",
-  building: "Page build",
-  export: "Page packaging",
-  packaging: "Page packaging",
-  upload: "Upload",
-  uploading: "Upload",
-  verify: "Live verification",
-  verifying: "Live verification",
+  starting: "Getting ready",
+  sync: "Getting ready",
+  "prepare-content": "Collecting the saved content",
+  snapshot: "Collecting the saved content",
+  build: "Building the pages",
+  building: "Building the pages",
+  export: "Packing the pages",
+  packaging: "Packing the pages",
+  upload: "Uploading the changed pages",
+  uploading: "Uploading the changed pages",
+  verify: "Checking the site",
+  verifying: "Checking the site",
 };
 
 /**
@@ -112,7 +113,7 @@ export function releaseJobOutcome(job: {
       state: status,
       message:
         String(job.error || "").trim() ||
-        (status === "canceled" ? "Publish was canceled." : "Publish failed."),
+        (status === "canceled" ? "Someone stopped it." : "No reason was reported."),
       ...(failurePhase ? { failurePhase } : {}),
     };
   }
@@ -160,20 +161,21 @@ export function editorialStatus(input: {
     return { state: "dirty", label: input.localOnly ? "Saved on this device only" : "Unsaved changes", tone: "smart-release" };
   }
   if (input.runnerOffline) {
-    return { state: "attention", label: "Runner offline", tone: "blocked" };
+    return { state: "attention", label: "The Mac mini is offline", tone: "blocked" };
   }
-  if (input.queued) return { state: "saving", label: "Queued for publication", tone: "saving" };
+  if (input.queued) return { state: "saving", label: "Waiting to publish", tone: "saving" };
   if (input.liveSync.state === "publishing") {
     return { state: "saving", label: "Publishing", tone: "saving" };
   }
   if (input.liveSync.state === "pending") {
     return { state: "pending", label: "Draft saved · not yet published", tone: "smart-release" };
   }
-  if (input.unverified) return { state: "unknown", label: "Live verification not reported", tone: "blocked" };
+  if (input.unverified) return { state: "unknown", label: "Published, but not confirmed", tone: "blocked" };
   if (input.liveSync.state === "live") {
     return { state: "live", label: input.hidden ? "Saved · hidden from the site" : "Saved · matches the published site", tone: "noop" };
   }
-  return { state: "unknown", label: "Status unavailable", tone: "blocked" };
+  // "Checking live status", or that there is no answer.
+  return { state: "unknown", label: input.liveSync.label, tone: "blocked" };
 }
 
 /**
@@ -185,6 +187,8 @@ export function liveSyncStatus(input: {
   releaseActionKind?: SiteAdminMobileReleaseActionKind;
   pendingSaves: number;
   releaseRunning: boolean;
+  /** The comparison with the public site is still on its way. */
+  checking?: boolean;
 }): LiveSyncStatus {
   const pendingCount = Math.max(0, Math.trunc(input.pendingSaves || 0));
   if (input.releaseRunning) {
@@ -195,15 +199,18 @@ export function liveSyncStatus(input: {
       state: "pending",
       label: `Draft saved · ${pendingCount} change${
         pendingCount === 1 ? "" : "s"
-      } not yet live`,
+      } not yet published`,
       pendingCount,
     };
   }
+  if (input.checking) {
+    return { state: "unknown", label: "Checking live status", pendingCount };
+  }
   if (input.releaseActionKind === "smart-release") {
-    return { state: "pending", label: "Saved content is not yet live", pendingCount };
+    return { state: "pending", label: "Draft saved · not yet published", pendingCount };
   }
   if (input.releaseActionKind === "noop") {
-    return { state: "live", label: "Live current", pendingCount };
+    return { state: "live", label: "Everything is published", pendingCount };
   }
   return { state: "unknown", label: "Publish status unavailable", pendingCount };
 }
@@ -230,6 +237,38 @@ export function contentListPlaceholder(input: {
  */
 export function countLabel(count: number | null | undefined): string {
   return typeof count === "number" ? String(count) : "—";
+}
+
+export function entryCountLabel(count: number | null | undefined): string {
+  return `${countLabel(count)} ${count === 1 ? "entry" : "entries"}`;
+}
+
+const RELEASE_JOB_TITLES: Record<string, string> = {
+  "publish-content-production": "Content to the live site",
+  "publish-content-staging": "Content to the test site",
+  "publish-content-production-from-staging": "Content of the test site to the live site",
+  "publish-now-production-from-staging": "Now page of the test site to the live site",
+  "promote-production-code": "Site update to the live site",
+  "deploy-staging-code": "Site update to the test site",
+  "smart-release": "Site update",
+  "runner-self-test": "Check of the Mac mini",
+  status: "Check of the Mac mini",
+};
+
+const RELEASE_JOB_STATES: Record<string, string> = {
+  queued: "Waiting",
+  running: "Running",
+  succeeded: "Done",
+  failed: "Failed",
+  canceled: "Canceled",
+};
+
+/** A job in the publishing history, in the words of the console. */
+export function describeReleaseJob(job: { action: string; script?: string; status: string }) {
+  return {
+    title: RELEASE_JOB_TITLES[job.action] || job.script || job.action,
+    state: RELEASE_JOB_STATES[job.status] || job.status,
+  };
 }
 
 export type VisibilityLabel = {

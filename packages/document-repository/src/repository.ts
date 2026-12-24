@@ -125,6 +125,12 @@ export interface DocumentRepository {
   list(prefix: string, options?: DocumentListOptions): Promise<DocumentEntry[]>;
   stat(path: string): Promise<DocumentStat>;
   readText(path: string): Promise<TextDocument | null>;
+  /**
+   * Every text under `prefix` in one read, in the order of their paths. Use it
+   * instead of `list` and a `readText` for each: a remote database answers a
+   * hundred documents as fast as one.
+   */
+  readTexts(prefix: string, options?: DocumentListOptions): Promise<TextDocument[]>;
   readBinary(path: string): Promise<BinaryDocument | null>;
   writeText(
     path: string,

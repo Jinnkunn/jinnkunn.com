@@ -4,9 +4,8 @@
 
 Use this runbook when publishing website content or promoting the current
 `main` release candidate to the Cloudflare production Worker. Do not rely on
-static baseline/version ids in this document; always read live status from
-**Publish → Release activity** in the web Site Admin or the dry-run commands
-below.
+static baseline/version ids in this document; always read live status from the
+**Publish** tab of the web Site Admin or the dry-run commands below.
 
 ## Guardrails
 
@@ -76,9 +75,10 @@ the recent content history. Do not manually deploy an unprepared Worker upload.
 `release:staging:sync-git` remains an explicit draft backup, not part of a
 normal code build. Production still requires manual approval and SHA checks.
 
-In **Publish → Release activity**, Live Worker and Published snapshot are
-serving identities. Last verified is the most recent successful receipt for
-that exact pair, not the deployment time or the time this page was loaded.
+In **Publish → Diagnostics and recovery**, Live Worker and Published content are
+serving identities. Last publication checked, under **Publishing history**, is
+the most recent successful receipt for that exact pair, not the deployment time
+or the time this page was loaded.
 An older release without a matching receipt is not confirmed. For D1
 workspaces, a missing Git deploy comparison is not a claim that the drafts
 are all published.
@@ -182,9 +182,9 @@ operation with its own confirmation; see
    the Mac mini runner, which checks the reviewed content again, builds it
    against the active Worker's code, and verifies the public site. It does not
    deploy a Worker.
-5. Wait for **Live verified**. If the job fails, the drafts are still saved:
-   use **Review and retry**. **Publish → Release activity** shows the runner,
-   recent jobs, and the published snapshot.
+5. Wait for the message **Published.** If the job fails, the drafts are still
+   saved: use **Review and retry**. **Publish → Publishing history** shows the
+   Mac mini, the recent jobs, and the backup.
 
 [Content Draft/Live](./content-draft-live.md) has the scope rules and the CLI
 commands.
@@ -321,12 +321,12 @@ a disposable page:
   - Upload or choose an image, save, and reload. **Preview draft** still shows it
     from the saved URL.
 - Versions:
-  - Compare and restore an earlier version under **Inspector → Version**.
+  - Compare and restore an earlier version under **Inspector → Version history**.
   - Rename the page in the inspector, reload, and confirm that the page list
     follows.
 - Publishing:
   - **Review publication** names staging as the target and lists only the changes
-    you made. Publish them and wait for **Live verified**.
+    you made. Publish them and wait for the message **Published.**
   - Compare the public page's typography and links with the production style.
   - Delete the page, restore it from **Deleted pages**, then delete it again and
     publish the removal.

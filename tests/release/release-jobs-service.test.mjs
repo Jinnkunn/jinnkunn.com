@@ -10,11 +10,13 @@ import {
   completeReleaseJob,
   createReleaseJob,
   ensureReleaseJobTables,
+  getReleaseJob,
   getReleaseRunnerStatus,
   heartbeatReleaseAgent,
   listReleaseJobActions,
   listReleaseJobs,
   markStaleReleaseJobs,
+  RELEASE_WAKE_PHASE,
   releaseJobCommand,
   retryReleaseJob,
   touchRunningReleaseAgent,
@@ -578,4 +580,67 @@ test("release jobs: the stale sweep unblocks an agent stuck on a dead job", asyn
   assert.equal(next.ok, true);
   if (!next.ok) throw new Error(next.error);
   assert.equal(next.data.job?.id, second.data.id);
+});
+
+// Each database call takes about 20 ms on the live site, one after another.
+// "Publish" once made more than a hundred of them before it answered.
+test("release jobs: a prepared database is not prepared again", async () => {
+  const client = await makeExecutor();
+  const statements = [];
+  const counted = {
+    execute: (statement) => {
+      statements.push(statement.sql.trim().split(/\s+/).slice(0, 3).join(" "));
+      return client.execute(statement);
+    },
+    batch: (list) => {
+      statements.push(`batch of ${list.length}`);
+      return client.batch(list.map(({ sql, args }) => ({ sql, args: args ?? [] })));
+    },
+  };
+  const created = await createReleaseJob({ action: "status", actor: "jinkun", executor: counted });
+  assert.equal(created.ok, true);
+  assert.equal(created.data.status, "queued");
+  assert.deepEqual(statements, ["batch of 7", "INSERT INTO release_jobs"]);
+
+  statements.length = 0;
+  await listReleaseJobs({ executor: counted });
+  assert.ok(statements.every((sql) => !/^(batch|CREATE)/.test(sql)), statements.join("; "));
+  assert.equal(statements.length, 2);
+});
+
+test("release jobs: the line about waking the runner leaves the step of the job alone", async () => {
+  const executor = await makeExecutor();
+  const created = await createReleaseJob({ action: "publish-content-production", actor: "jinkun", executor });
+  await claimReleaseJob({ agentId: "mac-mini", executor });
+  await appendReleaseJobEvent({ id: created.data.id, phase: "build", stream: "stdout", message: "Building", executor });
+  // The answer of the Mac mini can come in after its first lines.
+  const late = await appendReleaseJobEvent({
+    id: created.data.id,
+    phase: RELEASE_WAKE_PHASE,
+    stream: "status",
+    message: "The Mac mini was told to start.",
+    executor,
+  });
+  assert.equal(late.ok, true);
+  const job = await getReleaseJob({ id: created.data.id, executor });
+  assert.equal(job.data.job.phase, "build");
+  assert.equal(job.data.events.at(-1).message, "The Mac mini was told to start.");
+});
+
+test("release jobs: lines from two writers keep their own numbers", async () => {
+  const executor = await makeExecutor();
+  const created = await createReleaseJob({ action: "status", actor: "jinkun", executor });
+  const lines = await Promise.all(
+    Array.from({ length: 12 }, (_, index) => appendReleaseJobEvent({
+      id: created.data.id,
+      phase: index % 2 ? RELEASE_WAKE_PHASE : "build",
+      stream: "stdout",
+      message: `line ${index}`,
+      executor,
+    })),
+  );
+  assert.ok(lines.every((line) => line.ok));
+  const { data } = await getReleaseJob({ id: created.data.id, executor });
+  assert.equal(new Set(data.events.map((event) => event.seq)).size, data.events.length);
+  assert.equal(data.events.filter((event) => event.message.startsWith("line ")).length, 12);
 });

@@ -20,19 +20,20 @@ export async function GET(req: NextRequest) {
   return withSiteAdminContext(
     req,
     async () => {
-      const usage = await loadComponentUsageMap();
+      const [usage, details] = await Promise.all([
+        loadComponentUsageMap(),
+        Promise.all(COMPONENT_NAMES.map((name) => readComponent(name))),
+      ]);
       const summaries = Object.fromEntries(
-        await Promise.all(
-          COMPONENT_NAMES.map(async (name) => {
-            const detail = await readComponent(name);
-            return [
-              name,
-              detail
-                ? summarizeComponentEntries(name, detail.source)
-                : { count: 0, entryLabel: "Entry", rows: [] },
-            ];
-          }),
-        ),
+        COMPONENT_NAMES.map((name, index) => {
+          const detail = details[index];
+          return [
+            name,
+            detail
+              ? { ...summarizeComponentEntries(name, detail.source), source: detail.source }
+              : { count: 0, entryLabel: "Entry", rows: [] },
+          ];
+        }),
       );
 
       return apiPayloadOk({

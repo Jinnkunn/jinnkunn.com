@@ -208,18 +208,18 @@ function judgeRelease(job: ReleaseJob, runnerWorks: boolean, now: number): Findi
   };
   if (job.status === "succeeded") return finding;
 
-  const look = "打开后台的 Publish，展开 Release activity";
+  const look = "打开后台的 Publish，";
   if (job.status === "failed") {
     const failedAt = job.finishedAt ?? job.updatedAt;
     if (now - failedAt > FAILED_JOB_MAX_AGE_MS) return null;
     const facts = [`失败时间：${when(failedAt, now)}`];
-    const mail = writeMail(`没有成功：${name}`, facts, `${look} 看原因，改好后再发布一次。`);
+    const mail = writeMail(`没有成功：${name}`, facts, `${look}展开 Publishing history 看原因，改好后再发布一次。`);
     return { ...finding, problem: { reason: job.id, mail } };
   }
   // Queued or running. If the runner is silent, its own email covers this.
   if (!runnerWorks || now - job.updatedAt <= JOB_STUCK_MS) return null;
   const facts = [`最后一次进展：${when(job.updatedAt, now)}`];
-  const mail = writeMail(`卡住了：${name}`, facts, `${look} 看它停在哪一步。`);
+  const mail = writeMail(`卡住了：${name}`, facts, `${look}看它停在哪一步。`);
   return { ...finding, problem: { reason: job.id, mail } };
 }
 

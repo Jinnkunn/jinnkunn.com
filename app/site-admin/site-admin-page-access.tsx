@@ -99,24 +99,24 @@ export function SiteAdminPageAccess({ href, disabled, onSaved }: {
     <section className={styles.inspectorSection} aria-label="Page access">
       <h3 className={styles.inspectorLabel}>Access</h3>
       <p className={styles.editorHint}>Applies to <code className={styles.accessPath}>{path}</code> and its subpages.</p>
-      {inherited ? <p className={styles.editorHint}>Parent rule at <code className={styles.accessPath}>{pageAccessPath(inherited.path)}</code>.</p> : null}
+      {inherited ? <p className={styles.editorHint}>Protected by the rule for <code className={styles.accessPath}>{pageAccessPath(inherited.path)}</code>.</p> : null}
       {direct.length > 1 ? <StatusNotice tone="warning">Multiple access rules cover this path.</StatusNotice> : null}
-      {saved ? <div role="status"><StatusNotice tone="success">Access saved to Draft. Review Page access in Publish.</StatusNotice></div> : null}
+      {saved ? <div role="status"><StatusNotice tone="success">Access saved. It changes on the site when you publish.</StatusNotice></div> : null}
       {error ? <div role="alert"><StatusNotice tone="danger">{error}</StatusNotice></div> : null}
       {error && (!snapshot || conflict) ? <div><Button variant="subtle" size="sm" onClick={reload}>Reload access</Button></div> : null}
       {!snapshot && !error ? <p role="status" className={styles.editorHint}>Loading access rules…</p> : null}
       {snapshot && direct.length <= 1 ? (
         <form className={styles.accessForm} onSubmit={(event) => void save(event)}>
           <label className={styles.fieldLabel}>
-            Auth mode
+            Who can open it
             <select className={styles.textField} value={auth} disabled={inactive} onChange={(event) => {
               setChoice(event.target.value as AccessMode);
               setPassword("");
               setSaved(false);
             }}>
-              <option value="public">{inherited ? "Use parent rule" : "Public"}</option>
-              <option value="password">Password</option>
-              <option value="github">GitHub sign-in</option>
+              <option value="public">{inherited ? "Same as the page above it" : "Everyone"}</option>
+              <option value="password">People with the password</option>
+              <option value="github">Signed in with GitHub</option>
             </select>
           </label>
           {auth === "password" ? (
@@ -139,8 +139,8 @@ export function SiteAdminPageAccess({ href, disabled, onSaved }: {
             </SaveButton>
           </div>
           <p className={styles.editorHint}>{auth === "github"
-            ? "GitHub sign-in changes take effect after publication and a Worker release."
-            : "Access changes take effect after publication."}</p>
+            ? "Publish this change, then release a site update. GitHub sign-in needs both."
+            : "This changes on the site when you publish."}</p>
         </form>
       ) : null}
     </section>

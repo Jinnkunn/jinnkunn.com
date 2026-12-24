@@ -1,7 +1,13 @@
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { wakeReleaseRunnerForJob } from "../../lib/server/release-runner-wake.ts";
+import { createD1Executor } from "../../lib/server/d1-executor.ts";
+import { createReleaseJob, getReleaseJob } from "../../lib/server/release-jobs-service.ts";
+import {
+  wakeReleaseRunnerAfterResponse,
+  wakeReleaseRunnerForJob,
+} from "../../lib/server/release-runner-wake.ts";
 import {
   isWakeAuthorized,
   normalizeWakePayload,
@@ -95,6 +101,66 @@ test("release runner wake: posts job id/action with bearer and Cloudflare Access
   assert.deepEqual(JSON.parse(calls[0].init.body), {
     action: "publish-content-staging",
     jobId: "job-123",
+  });
+});
+
+test("release runner wake: the website answers first and notes the reply in the job's log", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  const prepare = (sql, values = []) => ({
+    all: async () => {
+      const statement = db.prepare(sql);
+      if (statement.columns().length > 0) return { results: statement.all(...values), success: true };
+      return { meta: { changes: Number(statement.run(...values).changes) }, results: [], success: true };
+    },
+    bind: (...bound) => prepare(sql, bound),
+  });
+  const binding = { batch: (statements) => Promise.all(statements.map((item) => item.all())), prepare };
+  const after = [];
+  const context = Symbol.for("__cloudflare-context__");
+  const names = ["RELEASE_RUNNER_WAKE_URL", "RELEASE_RUNNER_WAKE_TOKEN"];
+  const before = names.map((name) => process.env[name]);
+  globalThis[context] = { ctx: { waitUntil: (work) => after.push(work) }, env: { SITE_ADMIN_DB: binding } };
+  t.after(() => {
+    delete globalThis[context];
+    names.forEach((name, index) => {
+      if (before[index] === undefined) delete process.env[name];
+      else process.env[name] = before[index];
+    });
+    db.close();
+  });
+  const executor = createD1Executor(binding);
+  const log = async (id) => (await getReleaseJob({ executor, id })).data.events
+    .map(({ message, phase, stream }) => ({ message, phase, stream }));
+  const queued = await createReleaseJob({ action: "publish-content-production", actor: "owner", executor });
+  const { id } = queued.data;
+
+  // Without a wake address nothing is sent or noted.
+  names.forEach((name) => delete process.env[name]);
+  const requests = [];
+  t.mock.method(globalThis, "fetch", (url) => new Promise((resolve) => requests.push({ resolve, url })));
+  wakeReleaseRunnerAfterResponse(queued.data);
+  await Promise.all(after);
+  assert.equal(requests.length, 0);
+  assert.deepEqual(await log(id), []);
+
+  process.env.RELEASE_RUNNER_WAKE_URL = "https://release-runner.example.com";
+  process.env.RELEASE_RUNNER_WAKE_TOKEN = "wake-token";
+  // The call returns while the Mac mini has not replied yet.
+  assert.equal(wakeReleaseRunnerAfterResponse(queued.data), undefined);
+  assert.equal(after.length, 2);
+  assert.equal(requests[0].url, "https://release-runner.example.com/wake");
+  requests[0].resolve(Response.json({ ok: true }, { status: 202 }));
+  await after[1];
+  assert.deepEqual(await log(id), [
+    { message: "The Mac mini was told to start.", phase: "wake", stream: "status" },
+  ]);
+  assert.equal((await getReleaseJob({ executor, id })).data.job.phase, "queued");
+
+  wakeReleaseRunnerAfterResponse(queued.data);
+  requests[1].resolve(Response.json({ error: "Another job is running." }, { status: 409 }));
+  await after[2];
+  assert.deepEqual((await log(id)).at(-1), {
+    message: "The Mac mini could not be told to start: Another job is running.", phase: "wake", stream: "stderr",
   });
 });
 

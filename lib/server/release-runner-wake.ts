@@ -1,4 +1,9 @@
-import type { ReleaseJobRow } from "./release-jobs-service.ts";
+import { afterResponse } from "./after-response.ts";
+import {
+  appendReleaseJobEvent,
+  RELEASE_WAKE_PHASE,
+  type ReleaseJobRow,
+} from "./release-jobs-service.ts";
 
 export type ReleaseRunnerWakeResult = {
   configured: boolean;
@@ -90,4 +95,25 @@ export async function wakeReleaseRunnerForJob(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/**
+ * Tells the Mac mini about a new job after the website has answered. It replies
+ * only once it has taken the job, which took up to 4 seconds of the wait after
+ * "Publish". Its reply goes into the log of the job; a job it did not hear about
+ * is taken at its next check.
+ */
+export function wakeReleaseRunnerAfterResponse(job: ReleaseJobRow): void {
+  afterResponse(async () => {
+    const wake = await wakeReleaseRunnerForJob(job, { timeoutMs: 15_000 });
+    if (!wake.configured) return;
+    await appendReleaseJobEvent({
+      id: job.id,
+      phase: RELEASE_WAKE_PHASE,
+      stream: wake.ok ? "status" : "stderr",
+      message: wake.ok
+        ? "The Mac mini was told to start."
+        : `The Mac mini could not be told to start: ${wake.error || `HTTP ${wake.status}`}`,
+    });
+  });
 }

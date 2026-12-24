@@ -312,7 +312,7 @@ export function SiteAdminMediaLibrary({
           </Button>
           <input
             ref={inputRef}
-            className={styles.visuallyHidden}
+            hidden
             type="file"
             accept={uploadHint.accept}
             multiple={mode === "manage"}

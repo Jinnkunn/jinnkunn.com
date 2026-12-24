@@ -6,8 +6,9 @@ test("site-admin browser gateway route exists and is auth gated", () => {
   const source = fs.readFileSync("app/site-admin/page.tsx", "utf8");
   assert.match(source, /getSiteAdminSessionIdentity/);
   assert.match(source, /isAllowedAdminSessionIdentity/);
-  assert.match(source, /getSiteAdminMobileSummary/);
   assert.ok(source.includes("/api/auth/signin"));
+  // The summary asks Cloudflare. The page came a second later while it waited for that.
+  assert.doesNotMatch(source, /getSiteAdminMobileSummary/);
 });
 
 test("site-admin browser summary keeps cookie sessions on the Next auth path", () => {
@@ -30,9 +31,9 @@ test("site-admin browser gateway renders the unified content workspace", () => {
   assert.ok(source.includes("Now"));
   assert.ok(source.includes("New content"));
   assert.ok(source.includes("Publish live"));
-  assert.ok(source.includes("Checking live status"));
+  assert.ok(source.includes("Checking the public site"));
   assert.ok(source.includes("verifiedReview?.baselineSha"));
-  assert.ok(source.includes('<StatusNotice tone="warning">{warning}</StatusNotice>'));
+  assert.ok(source.includes("<SiteAdminMessages notice={notice} warning={warning} error={error}"));
   assert.ok(source.includes("isUnauthorizedMessage"));
   assert.ok(!source.includes("The browser gateway is signed in"));
   assert.ok(!source.includes("Authenticated Site Admin gateway"));
@@ -98,7 +99,7 @@ test("site-admin browser console uses the visual-first MDX editor", () => {
   assert.ok(source.includes("closeOnBackdrop"));
   assert.ok(source.includes("renderContentLibrary"));
   assert.ok(source.includes("renderDocumentIndex"));
-  assert.ok(source.includes("Search posts and pages"));
+  assert.ok(source.includes("Search posts, pages and entries"));
   assert.ok(source.includes("contentIndexList"));
   assert.ok(source.includes("releaseSteps"));
   assert.ok(source.includes("/api/site-admin/publication-review"));
@@ -107,16 +108,16 @@ test("site-admin browser console uses the visual-first MDX editor", () => {
   assert.ok(source.includes('"publish-content-production"'));
   assert.ok(source.includes('"publish-content-staging"'));
   assert.ok(source.includes("queueSavedContentPublish"));
-  assert.ok(source.includes("Publishing could not be queued"));
+  assert.ok(source.includes("Publishing could not start"));
   assert.ok(source.includes("moveSelectedContent"));
   assert.ok(source.includes("useSiteAdminDraftPersistence"));
   assert.ok(source.includes("useSiteAdminReleaseMonitor"));
   assert.ok(source.includes("/api/site-admin/release-jobs?limit=30"));
   assert.ok(source.includes("buildSiteAdminReleaseProgress"));
   assert.ok(source.includes("SiteAdminPublishingProgress"));
-  assert.ok(source.includes("Runner offline"));
+  assert.ok(source.includes("Mac mini offline"));
   assert.ok(source.includes("SiteAdminPublicationStatus"));
-  assert.ok(publicationStatus.includes("Wait for the runner to reconnect"));
+  assert.ok(publicationStatus.includes("Your saved changes are safe."));
   assert.ok(publicationStatus.includes("Review and retry"));
   assert.ok(source.includes("saveSelectedContentRef"));
   assert.ok(source.includes("quiet: true"));
@@ -142,7 +143,7 @@ test("site-admin browser console uses the visual-first MDX editor", () => {
   assert.ok(editor.includes("This page uses advanced layout blocks"));
   assert.ok(editor.includes('disabled={!visualAvailable}'));
   assert.ok(visual.includes("new Crepe"));
-  assert.ok(visual.includes("MDX component"));
+  assert.ok(visual.includes("Component (advanced)"));
   assert.ok(visual.includes("uploadSiteAdminAsset"));
   assert.ok(visual.includes("markdownUpdated"));
   assert.ok(visual.includes('data-component-action'));
@@ -169,7 +170,7 @@ test("site-admin browser console keeps advanced workflows progressive and keyboa
   assert.ok(source.includes("data-inspector-close"));
   assert.ok(source.includes("inert={!inspectorOpen}"));
   assert.ok(source.includes("Diagnostics and recovery"));
-  assert.ok(source.includes("Release activity"));
+  assert.ok(source.includes("Publishing history"));
   assert.ok(collection.includes('role={panel.compact ? "dialog" : "region"}'));
   assert.ok(collection.includes("collectionEntryDrawer"));
   assert.ok(collection.includes('event.key === "Escape"'));
@@ -231,7 +232,7 @@ test("site-admin browser console treats data pages as managed collections", () =
   const css = fs.readFileSync("app/site-admin/site-admin-dashboard.module.css", "utf8");
 
   assert.ok(source.includes("findManagedComponentInBody"));
-  assert.ok(source.includes("Managed collection"));
+  assert.ok(source.includes("Collection on this page"));
   assert.ok(source.includes("findManagedComponentForPage(page, componentDefinitions)"));
   assert.ok(source.includes("Page settings"));
   assert.ok(source.includes("componentReturnTarget"));
@@ -246,7 +247,7 @@ test("site-admin browser console treats data pages as managed collections", () =
   assert.ok(implementation.includes("parseTeachingComponentDraft"));
   assert.ok(implementation.includes("serializeWorksComponentDraft"));
   assert.ok(implementation.includes("serializePublicationsComponentDraft"));
-  assert.ok(collectionEditor.includes("Advanced component source"));
+  assert.ok(collectionEditor.includes("Collection source"));
   assert.ok(source.includes("componentSearch"));
   assert.ok(collectionModel.includes("normalizeComponentEntryId"));
   assert.ok(collectionModel.includes("entryId"));
@@ -274,7 +275,7 @@ test("site-admin browser console treats data pages as managed collections", () =
   assert.ok(!source.includes("function renderComponentItemActions"));
   assert.ok(collectionSchema.includes("Highlighted author"));
   assert.ok(collectionSchema.includes("Venue"));
-  assert.ok(source.includes("Managed ·"));
+  assert.ok(source.includes("entryCountLabel"));
   assert.ok(css.includes(".managedPagePanel"));
   assert.ok(css.includes(".newsEntryCard"));
   assert.ok(css.includes(".newsDividerRow"));

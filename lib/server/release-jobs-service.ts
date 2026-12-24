@@ -8,7 +8,7 @@ import {
   type BackupHealth,
 } from "../shared/backup-health.ts";
 import { createD1Executor, type D1DatabaseLike } from "./d1-executor.ts";
-import type { DbExecutor } from "./db-content-store.ts";
+import type { DbExecutor, TransactionalDbExecutor } from "./db-content-store.ts";
 
 export type ReleaseJobStatus =
   | "queued"
@@ -149,6 +149,8 @@ const COALESCED_QUEUED_ACTIONS = new Set<ReleaseJobAction>([
 const STATUSES = new Set(["queued", "running", "succeeded", "failed", "canceled"]);
 const STREAMS = new Set(["stdout", "stderr", "status"]);
 const AGENT_STATUSES = new Set(["idle", "running"]);
+/** Phase of the event that notes the answer to a wake-up. */
+export const RELEASE_WAKE_PHASE = "wake";
 
 function isD1Like(value: unknown): value is D1DatabaseLike {
   return (
@@ -158,6 +160,9 @@ function isD1Like(value: unknown): value is D1DatabaseLike {
   );
 }
 
+// One executor per database, so ensureReleaseJobTables knows it again.
+const d1Executors = new WeakMap<D1DatabaseLike, DbExecutor>();
+
 function tryGetD1Executor(): DbExecutor | null {
   try {
     const { env } = getCloudflareContext();
@@ -166,7 +171,12 @@ function tryGetD1Executor(): DbExecutor | null {
     // Mac mini runner can claim jobs through its single staging API origin.
     // Content reads and writes continue to use the environment's SITE_ADMIN_DB.
     const binding = bindings.SITE_ADMIN_RELEASE_DB ?? bindings.SITE_ADMIN_DB;
-    return isD1Like(binding) ? createD1Executor(binding) : null;
+    if (!isD1Like(binding)) return null;
+    const known = d1Executors.get(binding);
+    if (known) return known;
+    const executor = createD1Executor(binding);
+    d1Executors.set(binding, executor);
+    return executor;
   } catch {
     return null;
   }
@@ -321,9 +331,8 @@ function getExecutor(executor?: DbExecutor): ReleaseJobServiceResult<DbExecutor>
   return serviceOk(resolved);
 }
 
-export async function ensureReleaseJobTables(executor: DbExecutor): Promise<void> {
-  await executor.execute({
-    sql: `CREATE TABLE IF NOT EXISTS release_jobs (
+const RELEASE_JOB_TABLES = [
+  `CREATE TABLE IF NOT EXISTS release_jobs (
       id            TEXT PRIMARY KEY,
       action        TEXT NOT NULL,
       script        TEXT NOT NULL,
@@ -341,17 +350,11 @@ export async function ensureReleaseJobTables(executor: DbExecutor): Promise<void
       started_at    INTEGER,
       finished_at   INTEGER
     )`,
-  });
-  await executor.execute({
-    sql: `CREATE INDEX IF NOT EXISTS idx_release_jobs_status_created
+  `CREATE INDEX IF NOT EXISTS idx_release_jobs_status_created
       ON release_jobs (status, created_at ASC)`,
-  });
-  await executor.execute({
-    sql: `CREATE INDEX IF NOT EXISTS idx_release_jobs_updated
+  `CREATE INDEX IF NOT EXISTS idx_release_jobs_updated
       ON release_jobs (updated_at DESC)`,
-  });
-  await executor.execute({
-    sql: `CREATE TABLE IF NOT EXISTS release_job_events (
+  `CREATE TABLE IF NOT EXISTS release_job_events (
       id       TEXT PRIMARY KEY,
       job_id   TEXT NOT NULL,
       seq      INTEGER NOT NULL,
@@ -361,13 +364,9 @@ export async function ensureReleaseJobTables(executor: DbExecutor): Promise<void
       message  TEXT NOT NULL,
       FOREIGN KEY (job_id) REFERENCES release_jobs(id) ON DELETE CASCADE
     )`,
-  });
-  await executor.execute({
-    sql: `CREATE UNIQUE INDEX IF NOT EXISTS idx_release_job_events_job_seq
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_release_job_events_job_seq
       ON release_job_events (job_id, seq)`,
-  });
-  await executor.execute({
-    sql: `CREATE TABLE IF NOT EXISTS release_agents (
+  `CREATE TABLE IF NOT EXISTS release_agents (
       agent_id          TEXT PRIMARY KEY,
       status            TEXT NOT NULL,
       current_job_id    TEXT,
@@ -375,11 +374,27 @@ export async function ensureReleaseJobTables(executor: DbExecutor): Promise<void
       last_seen_at      INTEGER NOT NULL,
       updated_at        INTEGER NOT NULL
     )`,
-  });
-  await executor.execute({
-    sql: `CREATE INDEX IF NOT EXISTS idx_release_agents_seen
+  `CREATE INDEX IF NOT EXISTS idx_release_agents_seen
       ON release_agents (last_seen_at DESC)`,
-  });
+];
+
+const preparedExecutors = new WeakSet<DbExecutor>();
+
+/**
+ * Makes the tables when they are missing. Every function here asks for them, so
+ * a database that has been checked is not asked again: that alone used to be
+ * most of the wait after "Publish". Only a finished check is remembered, since a
+ * Worker request must not wait for the database call of another request.
+ */
+export async function ensureReleaseJobTables(executor: DbExecutor): Promise<void> {
+  if (preparedExecutors.has(executor)) return;
+  const statements = RELEASE_JOB_TABLES.map((sql) => ({ sql }));
+  if ("batch" in executor) {
+    await (executor as TransactionalDbExecutor).batch(statements);
+  } else {
+    for (const statement of statements) await executor.execute(statement);
+  }
+  preparedExecutors.add(executor);
 }
 
 export async function createReleaseJob(input: {
@@ -425,14 +440,14 @@ export async function createReleaseJob(input: {
       return serviceOk(current.data.job);
     }
   }
-  const id = randomUUID();
-  await executor.data.execute({
+  const created = await executor.data.execute({
     sql: `INSERT INTO release_jobs (
       id, action, script, target, status, actor, phase, request_json,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, 'queued', ?, 'queued', ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, 'queued', ?, 'queued', ?, ?, ?)
+    RETURNING *`,
     args: [
-      id,
+      randomUUID(),
       action,
       command.npmScript,
       command.target,
@@ -442,9 +457,7 @@ export async function createReleaseJob(input: {
       now,
     ],
   });
-  const job = await getReleaseJob({ id, executor: executor.data });
-  if (!job.ok) return job;
-  return serviceOk(job.data.job);
+  return serviceOk(rowToReleaseJob(created.rows[0]));
 }
 
 export async function listReleaseJobs(input: {
@@ -473,15 +486,32 @@ export async function getReleaseJob(input: {
   if (!executor.ok) return executor;
   await ensureReleaseJobTables(executor.data);
   await markStaleReleaseJobs({ executor: executor.data });
-  const jobResult = await executor.data.execute({
-    sql: `SELECT * FROM release_jobs WHERE id = ? LIMIT 1`,
-    args: [id],
-  });
+  const [jobResult, events] = await Promise.all([
+    executor.data.execute({
+      sql: `SELECT * FROM release_jobs WHERE id = ? LIMIT 1`,
+      args: [id],
+    }),
+    readReleaseJobEvents(executor.data, id),
+  ]);
   const row = jobResult.rows[0];
   if (!row) return serviceError("Release job not found.", 404, "RELEASE_JOB_NOT_FOUND");
-  const events = await listReleaseJobEvents({ id, executor: executor.data });
-  if (!events.ok) return events;
-  return serviceOk({ job: rowToReleaseJob(row), events: events.data.events });
+  return serviceOk({ job: rowToReleaseJob(row), events });
+}
+
+async function readReleaseJobEvents(
+  executor: DbExecutor,
+  id: string,
+  afterSeq = 0,
+  limit = 200,
+): Promise<ReleaseJobEventRow[]> {
+  const result = await executor.execute({
+    sql: `SELECT * FROM release_job_events
+           WHERE job_id = ? AND seq > ?
+           ORDER BY seq ASC
+           LIMIT ?`,
+    args: [id, afterSeq, limit],
+  });
+  return result.rows.map(rowToReleaseJobEvent);
 }
 
 export async function listReleaseJobEvents(input: {
@@ -498,14 +528,7 @@ export async function listReleaseJobEvents(input: {
   await markStaleReleaseJobs({ executor: executor.data });
   const afterSeq = Math.max(0, Math.trunc(Number(input.afterSeq || 0)));
   const limit = Math.max(1, Math.min(500, Math.trunc(Number(input.limit || 200))));
-  const result = await executor.data.execute({
-    sql: `SELECT * FROM release_job_events
-           WHERE job_id = ? AND seq > ?
-           ORDER BY seq ASC
-           LIMIT ?`,
-    args: [id, afterSeq, limit],
-  });
-  return serviceOk({ events: result.rows.map(rowToReleaseJobEvent) });
+  return serviceOk({ events: await readReleaseJobEvents(executor.data, id, afterSeq, limit) });
 }
 
 export async function heartbeatReleaseAgent(input: {
@@ -596,16 +619,18 @@ export async function getReleaseRunnerStatus(input: {
   await ensureReleaseJobTables(executor.data);
   await markStaleReleaseJobs({ executor: executor.data });
   const limit = Math.max(1, Math.min(20, Math.trunc(Number(input.limit || 8))));
-  const agents = await executor.data.execute({
-    sql: `SELECT * FROM release_agents ORDER BY last_seen_at DESC LIMIT ?`,
-    args: [limit],
-  });
-  const counts = await executor.data.execute({
-    sql: `SELECT status, COUNT(*) AS count
-            FROM release_jobs
-           WHERE status IN ('queued', 'running')
-           GROUP BY status`,
-  });
+  const [agents, counts] = await Promise.all([
+    executor.data.execute({
+      sql: `SELECT * FROM release_agents ORDER BY last_seen_at DESC LIMIT ?`,
+      args: [limit],
+    }),
+    executor.data.execute({
+      sql: `SELECT status, COUNT(*) AS count
+              FROM release_jobs
+             WHERE status IN ('queued', 'running')
+             GROUP BY status`,
+    }),
+  ]);
   let queuedCount = 0;
   let runningCount = 0;
   for (const row of counts.rows) {
@@ -938,26 +963,29 @@ export async function appendReleaseJobEvent(input: {
   const stream = normalizeStream(input.stream);
   const message = normalizeMessage(input.message);
   const now = Date.now();
-  const seqResult = await executor.data.execute({
-    sql: `SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq
-            FROM release_job_events
-           WHERE job_id = ?`,
-    args: [id],
-  });
-  const seq = Math.max(1, numberOrZero(seqResult.rows[0]?.next_seq));
   const eventId = randomUUID();
-  await executor.data.execute({
+  // The number is taken in the same statement: the runner and the website both
+  // write events, and two of them must not get the same one.
+  const inserted = await executor.data.execute({
     sql: `INSERT INTO release_job_events (id, job_id, seq, at, phase, stream, message)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    args: [eventId, id, seq, now, phase, stream, message],
+          SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?
+            FROM release_job_events
+           WHERE job_id = ?
+          RETURNING seq`,
+    args: [eventId, id, now, phase, stream, message, id],
   });
-  await executor.data.execute({
-    sql: `UPDATE release_jobs
-             SET phase = ?,
-                 updated_at = ?
-           WHERE id = ? AND status = 'running'`,
-    args: [phase, now, id],
-  });
+  const seq = Math.max(1, numberOrZero(inserted.rows[0]?.seq));
+  // The answer to a wake-up can come after the runner has begun, and must not
+  // set the shown progress back.
+  if (phase !== RELEASE_WAKE_PHASE) {
+    await executor.data.execute({
+      sql: `UPDATE release_jobs
+               SET phase = ?,
+                   updated_at = ?
+             WHERE id = ? AND status = 'running'`,
+      args: [phase, now, id],
+    });
+  }
   return serviceOk({ id: eventId, jobId: id, seq, at: now, phase, stream, message });
 }
 

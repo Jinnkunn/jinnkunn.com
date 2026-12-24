@@ -202,6 +202,10 @@ export function createSiteAdminDocumentRepository(
 
     readText,
 
+    async readTexts() {
+      throw new DocumentOperationUnsupportedError("remote readTexts");
+    },
+
     async readBinary() {
       throw new DocumentOperationUnsupportedError("remote readBinary");
     },

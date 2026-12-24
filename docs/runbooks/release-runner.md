@@ -86,11 +86,15 @@ Mac mini runner, and the progress comes back through the Site Admin API. Code
 releases are run from the CLI instead; see
 [Production Promotion](./production-promotion.md#code-staging-first-then-production).
 
-**Publish → Release activity** reads the runner and the latest jobs of all
-clients from `/api/site-admin/release-jobs`. If the runner is **Offline** or
-**Not seen**, check the LaunchAgent. A queued job is kept until the runner is
-back. After a failure, **Review and retry** starts from a new review instead of
-repeating the old job.
+Site Admin answers as soon as the job is in the queue and wakes the Mac mini
+after that. The Mac mini also asks for work once a minute, so a lost wake-up
+call only delays the job. The reply to the call is noted in the job's log.
+
+**Publish → Publishing history** reads the runner and the latest jobs of all
+clients from `/api/site-admin/release-jobs`. If **Mac mini that publishes** says
+**Offline** or **Not seen yet**, check the LaunchAgent. A queued job is kept
+until the runner is back. After a failure, **Review and retry** starts from a
+new review instead of repeating the old job.
 
 The iOS app and the desktop app use the same queue. The desktop app's **Release
 Center** is no longer the routine path, but it still has the controls the web

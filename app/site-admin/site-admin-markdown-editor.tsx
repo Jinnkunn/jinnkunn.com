@@ -81,7 +81,7 @@ function editorHeadings(value: string) {
 }
 
 export function SiteAdminMarkdownEditor({
-  label = "MDX editor",
+  label = "Text editor",
   value,
   onChange,
   minHeight = 420,
@@ -236,7 +236,7 @@ export function SiteAdminMarkdownEditor({
         <p className={styles.previewStatus} role="status">{previewLoading ? "Refreshing preview…" : previewError ? "Preview could not be refreshed" : previewSource !== value && previewHtml ? "Preview is out of date" : previewHtml ? "Preview up to date" : ""}</p>
         {previewRenderer === "static-mdx-preview" ? (
           <div className={styles.editorModeNotice} role="note">
-            Approximate preview: complex MDX may differ from the published page.
+            Approximate preview: special blocks can look different on the published page.
           </div>
         ) : null}
         {previewError ? (
@@ -317,7 +317,7 @@ export function SiteAdminMarkdownEditor({
               disabled={!visualAvailable}
               title={
                 visualAvailable
-                  ? "Visual Markdown editor"
+                  ? "Write with formatting"
                   : visualCompatibilitySummary(visualCompatibility)
               }
               role="tab"
@@ -368,7 +368,7 @@ export function SiteAdminMarkdownEditor({
             </details>
           ) : null}
           {activeMode === "preview" && previewRenderer === "runtime-mdx-preview" ? (
-            <span>Published renderer</span>
+            <span>Same as the published page</span>
           ) : null}
           <span>{stats.words} words</span>
         </div>) : null}
@@ -387,7 +387,7 @@ export function SiteAdminMarkdownEditor({
 
       {visualError ? (
         <div className={styles.editorModeNotice} role="status">
-          <span>This document includes MDX that needs Source mode.</span>
+          <span>Part of this text can only be edited in Source mode.</span>
           <button type="button" onClick={() => changeMode("source")}>
             Open Source
           </button>

@@ -17,9 +17,9 @@ separator. For example, the repository path for `content/pages/bio.mdx` is
 - Creates supply `expectedVersion: null`.
 - A mismatch raises `DocumentConflictError`; callers must reload instead of
   overwriting a newer document.
-- History, revision reads, moves, and the list of deleted documents are optional
-  capabilities. Implementations that do not support them raise
-  `DocumentOperationUnsupportedError`.
+- History, revision reads, reading a whole folder, moves, and the list of deleted
+  documents are optional capabilities. Implementations that do not support them
+  raise `DocumentOperationUnsupportedError`.
 
 ## Recovery
 

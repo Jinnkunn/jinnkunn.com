@@ -10,7 +10,10 @@ import { useSiteAdminSettingsMutation } from "@/components/site-admin/config/use
 import { siteAdminBackend } from "@/lib/client/site-admin-backend";
 import type { SiteAdminConfigSourceVersion } from "@jinnkunn/contracts/api";
 
-export function useSiteAdminConfigData() {
+export function useSiteAdminConfigData({ onSaved }: {
+  /** Called for each version that a save has made, of the settings or the links. */
+  onSaved?: () => void;
+} = {}) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [nav, setNav] = useState<NavItemRow[]>([]);
@@ -22,6 +25,11 @@ export function useSiteAdminConfigData() {
   const setSourceVersion = (version: SiteAdminConfigSourceVersion) => {
     versionRef.current = version;
     setVersion(version);
+  };
+  const acceptSavedVersion = (version: SiteAdminConfigSourceVersion) => {
+    setSourceVersion(version);
+    setSavedAt(new Date().toISOString());
+    onSaved?.();
   };
   const {
     openNav,
@@ -38,18 +46,15 @@ export function useSiteAdminConfigData() {
     setErr,
     setNav,
     sourceVersion,
-    setSourceVersion,
+    setSourceVersion: acceptSavedVersion,
   });
   const saveSettings = useSiteAdminSettingsMutation({
     draftSettings,
     setBusy,
     setErr,
     sourceVersion,
-    setSourceVersion,
-    onSaved: (saved) => {
-      setSavedSettings(saved);
-      setSavedAt(new Date().toISOString());
-    },
+    setSourceVersion: acceptSavedVersion,
+    onSaved: setSavedSettings,
   });
 
   useEffect(() => {

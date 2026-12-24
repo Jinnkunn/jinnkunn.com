@@ -123,7 +123,6 @@ export function SiteAdminAnnouncementsPanel({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState<AnnouncementsPayload | null>(null);
   const [previewOpen, setPreviewOpen] = useState<"route" | "compact" | "expanded" | null>(null);
   const [bodyFocusRequest, setBodyFocusRequest] = useState(0);
@@ -211,7 +210,6 @@ export function SiteAdminAnnouncementsPanel({
 
   function update<K extends keyof SiteAnnouncement>(key: K, value: SiteAnnouncement[K]) {
     setDraft((current) => (current ? { ...current, [key]: value } : current));
-    setNotice("");
   }
 
   async function select(id: string) {
@@ -224,7 +222,6 @@ export function SiteAdminAnnouncementsPanel({
     setDraft(selected ? structuredClone(selected) : null);
     setBaseline(fingerprint(selected));
     setError("");
-    setNotice("");
   }
 
   async function createAnnouncement() {
@@ -236,7 +233,6 @@ export function SiteAdminAnnouncementsPanel({
     setDraft(next);
     setBaseline(fingerprint(next));
     setError("");
-    setNotice("");
   }
 
   async function save(expectedVersion?: string): Promise<boolean> {
@@ -246,7 +242,6 @@ export function SiteAdminAnnouncementsPanel({
     if (!normalized) return false;
     setSaving(true);
     setError("");
-    setNotice("");
     try {
       const next = await requestJson<AnnouncementsPayload>("/api/site-admin/announcements", {
         method: "POST",
@@ -260,11 +255,6 @@ export function SiteAdminAnnouncementsPanel({
       setPayload(next);
       setSelectedId(saved.id);
       setBaseline(fingerprint(captured));
-      setNotice(
-        saved.status === "published"
-          ? "Announcement saved. Publish the content update when ready."
-          : "Draft announcement saved.",
-      );
       onSaved?.("save");
       return true;
     } catch (nextError: unknown) {
@@ -298,7 +288,6 @@ export function SiteAdminAnnouncementsPanel({
       setSelectedId(selected?.id || "");
       setDraft(selected ? structuredClone(selected) : null);
       setBaseline(fingerprint(selected));
-      setNotice("Announcement deleted.");
       persistence.dismiss(); persistence.resume();
       onSaved?.("delete");
     } catch (nextError: unknown) {
@@ -320,14 +309,13 @@ export function SiteAdminAnnouncementsPanel({
   return (
     <div className={styles.workspace}>
       {error ? <StatusNotice tone="danger">{error}</StatusNotice> : null}
-      {notice ? <StatusNotice tone="success">{notice}</StatusNotice> : null}
       {!draft && persistence.recovery ? <SiteAdminDraftStatus {...persistence} dirty={false} saving={saving} pending={pending} live={live} onRetry={() => void persistence.save()} onRestore={persistence.restore} onDismiss={persistence.dismiss} /> : null}
       <Card className={styles.panel}>
         <header className={styles.header}>
           <div>
             <p className={styles.eyebrow}>Site announcements</p>
             <h2>Notices and banners</h2>
-            <p>Publish flexible MDX above the public site without changing its color treatment.</p>
+            <p>Notes shown at the top of the public site.</p>
           </div>
           <Button onClick={createAnnouncement} variant="subtle" size="sm" disabled={saving}>
             New
@@ -492,7 +480,7 @@ export function SiteAdminAnnouncementsPanel({
                     }} />
                   <SiteAdminMarkdownEditor label={`${name} content`} persistenceKey={`${actor}:announcement:${draft.id}:column:${side}`}
                     focusRequest={side === 0 ? bodyFocusRequest : 0} value={columns[side]} size="compact" minHeight={240}
-                    onChange={next => { setDraft(current => current && setAnnouncementColumn(current, side, next)); setNotice(""); }} />
+                    onChange={next => setDraft(current => current && setAnnouncementColumn(current, side, next))} />
                 </section>;
               })}
             </div> : <SiteAdminMarkdownEditor
@@ -500,7 +488,7 @@ export function SiteAdminAnnouncementsPanel({
               persistenceKey={`${actor}:announcement:${draft.id}:body`}
               focusRequest={bodyFocusRequest}
               value={draft.bodyMdx}
-              onChange={next => { setDraft(current => current && ({ ...current, bodyMdx: next, columnBreakAt: undefined })); setNotice(""); }}
+              onChange={next => setDraft(current => current && ({ ...current, bodyMdx: next, columnBreakAt: undefined }))}
               minHeight={620}
               size="large"
               allowImageUpload

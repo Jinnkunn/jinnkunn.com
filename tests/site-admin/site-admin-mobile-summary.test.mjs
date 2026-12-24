@@ -117,7 +117,7 @@ test("mobile summary: surfaces active release job before any new action", () => 
   assert.equal(summary.release.runningJob?.id, "job_1");
   assert.equal(summary.release.latestJob?.id, "job_1");
   assert.equal(summary.release.progress?.runnerState, "online");
-  assert.equal(summary.release.progress?.label, "Building public pages");
+  assert.equal(summary.release.progress?.label, "Building the pages");
 });
 
 test("app auth redirect: allows localhost and the fixed iOS callback only", () => {

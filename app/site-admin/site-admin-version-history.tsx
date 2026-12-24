@@ -11,7 +11,6 @@ import styles from "./site-admin-dashboard.module.css";
 
 type VersionEntry = {
   commitSha: string;
-  commitShort: string;
   committedAt: string | null;
   authorName: string;
   message: string;
@@ -261,7 +260,7 @@ export function SiteAdminVersionHistory({
               return (
                 <li key={versionKey(entry)}>
                   {renderVersion(versionKey(entry), entry, savedAt, (
-                    <div><strong>{savedAt}</strong><small>{entry.commitShort}</small></div>
+                    <strong>{savedAt}</strong>
                   ))}
                 </li>
               );

@@ -118,7 +118,7 @@ stops with `content_files` unchanged. To put an old version back:
 
 - Home, Now, announcements, collections, posts, and pages that still exist: click
   **Restore** in the editor's version list (**Version history** for Home, Now,
-  and announcements, **Inspector → Version** for the others). A row stands for
+  and announcements, **Inspector → Version history** for the others). A row stands for
   one edit and restores its last save; open the row for the saves before that.
   **Show older versions** loads more. A version of the announcements holds all of
   them, so an earlier one also brings back a deleted announcement.

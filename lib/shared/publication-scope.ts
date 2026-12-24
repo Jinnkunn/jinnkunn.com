@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import matter from "gray-matter";
 import { parseJsxAttrs } from "../components/parse.ts";
+import { newsTitle } from "./publication-review-details.ts";
 import { isPublicationSource, publicationSnapshot, type PublicationSnapshot } from "./publication-snapshot.ts";
 import { COLLECTION_ENTRY_ID, ENTRY_SCOPED_COLLECTIONS, prepareEntryPublication, type EntryScopedCollection } from "./publication-entry-scope.ts";
 
@@ -8,6 +9,15 @@ export type PublicationScopeOption = { id: string; label: string };
 export const ALL_PUBLICATION_SCOPE = "all";
 const NEWS = "components/news.mdx";
 const ENTRY_LABELS = { teaching: "Teaching", works: "Works", publications: "Publications" };
+const SITE_CONFIG = "filesystem/site-config.json";
+/** What the console calls the files that have no title of their own. */
+export const SITE_FILE_TITLES: Record<string, string> = {
+  "home.json": "Home",
+  "now.json": "Now",
+  "page-tree.json": "Page order",
+  "filesystem/announcements.json": "Announcements",
+  [SITE_CONFIG]: "Site settings",
+};
 const EDITORIAL_METADATA = new Set(["title", "description", "date", "updated", "tags", "cover", "ogImage"]);
 
 function collectionScope(scope: string) {
@@ -81,7 +91,7 @@ function replaceNewsEntry(before: string, after: string, id: string) {
 }
 
 function documentEditAllowed(path: string, before: string, after: string) {
-  if (path === "home.json" || path === "now.json" || path === "filesystem/announcements.json") return true;
+  if (["home.json", "now.json", "filesystem/announcements.json", SITE_CONFIG].includes(path)) return true;
   if (path.startsWith("components/") && path !== NEWS) return true;
   if (!/^(posts|pages)\/.+\.mdx$/.test(path)) return false;
   // Visibility, hierarchy, and unrecognized metadata stay in group review.
@@ -148,12 +158,14 @@ export function publicationScopeOptions(saved: PublicationSnapshot, live: Public
     if (path === NEWS) {
       try {
         for (const row of readNewsRows(source)) if (row.explicit) {
-          offer(`news:${row.id}`, `News: ${row.date} · ${row.text.replace(/\s+/g, " ").slice(0, 80) || "Untitled update"}`);
+          offer(`news:${row.id}`, `News: ${newsTitle(row.date, row.text)}`);
         }
       } catch { /* Report collection problems in all-changes review. */ }
     } else {
       try {
-        const title = path.endsWith(".mdx") && !source.trimStart().startsWith("{") ? matter(source, {}).data.title : "";
+        const collection = /^components\/(\w+)\.mdx$/.exec(path)?.[1];
+        const title = SITE_FILE_TITLES[path] || (collection ? `${collection[0].toUpperCase()}${collection.slice(1)}: all changes`
+          : path.endsWith(".mdx") ? matter(source, {}).data.title : "");
         offer(`document:${path}`, typeof title === "string" && title.trim() ? title : path);
       } catch { /* An invalid draft remains in group review. */ }
       const kind = ENTRY_SCOPED_COLLECTIONS.find((name) => path === `components/${name}.mdx`);

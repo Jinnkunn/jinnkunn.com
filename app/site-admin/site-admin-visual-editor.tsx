@@ -3,7 +3,7 @@
 import { Crepe } from "@milkdown/crepe";
 import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/classic.css";
-import { commandsCtx, editorViewCtx, prosePluginsCtx, serializerCtx } from "@milkdown/kit/core";
+import { commandsCtx, editorViewCtx, prosePluginsCtx } from "@milkdown/kit/core";
 import { Plugin, TextSelection } from "@milkdown/kit/prose/state";
 import { Fragment, type Node as ProseNode } from "@milkdown/kit/prose/model";
 import { linkTooltipAPI } from "@milkdown/kit/component/link-tooltip";
@@ -12,7 +12,7 @@ import {
   clearTextInCurrentBlockCommand,
   htmlAttr,
 } from "@milkdown/kit/preset/commonmark";
-import { insert, replaceAll } from "@milkdown/kit/utils";
+import { getMarkdown, insert, replaceAll } from "@milkdown/kit/utils";
 import { useEffect, useRef, useState } from "react";
 
 import { isPdfFile, pdfLinkText } from "@/lib/shared/pdf-assets";
@@ -104,6 +104,8 @@ export function SiteAdminVisualEditor({
     const crepe = new Crepe({
       root,
       defaultValue: lastMarkdownRef.current,
+      // Every block that is not edited keeps the text it was saved with.
+      preserveSource: true,
       featureConfigs: {
         [Crepe.Feature.Placeholder]: {
           text: placeholderRef.current || "Write, or type / for commands…",
@@ -120,7 +122,7 @@ export function SiteAdminVisualEditor({
         [Crepe.Feature.BlockEdit]: {
           buildMenu: (builder) => {
             builder.getGroup("advanced").addItem("mdx-component", {
-              label: "MDX component",
+              label: "Component (advanced)",
               icon: componentIcon,
               onRun: (ctx) => {
                 const requested = window.prompt("Component name", "Component")?.trim();
@@ -139,20 +141,20 @@ export function SiteAdminVisualEditor({
       // Short fields persist on input. Long articles serialize on idle or blur,
       // so opening the preview immediately after typing includes the last edit.
       let pending = false;
-      const flush = (doc: ProseNode) => {
+      const flush = () => {
         if (!pending || disposed) return;
         pending = false;
-        const markdown = ctx.get(serializerCtx)(doc);
+        const markdown = getMarkdown()(ctx);
         if (markdown === lastMarkdownRef.current) return;
         lastMarkdownRef.current = markdown;
         onChangeRef.current(markdown);
       };
       ctx.update(prosePluginsCtx, plugins => [...plugins, new Plugin({
-        props: { handleDOMEvents: { blur(view) { flush(view.state.doc); return false; } } },
+        props: { handleDOMEvents: { blur() { flush(); return false; } } },
         view: () => ({ update(view, previous) {
           if (view.state.doc.eq(previous.doc)) return;
           pending = !replacing.current;
-          if (immediate) flush(view.state.doc);
+          if (immediate) flush();
         } }),
       })]);
       ctx.update(uploadConfig.key, (previous) => ({
@@ -178,6 +180,9 @@ export function SiteAdminVisualEditor({
       }));
       ctx.update(htmlAttr.key, (previous) => (node) => {
         const attrs = previous(node);
+        if (/^\s*<hr\b/.test(node.attrs.value)) {
+          return { ...attrs, "data-mdx-divider": "", role: "separator", contenteditable: "false" };
+        }
         const component = mdxComponentName(node.attrs.value);
         if (!component) return attrs;
         const canEdit = Boolean(onEditComponentRef.current);
@@ -186,12 +191,12 @@ export function SiteAdminVisualEditor({
           "data-mdx-component": component,
           "data-component-action": canEdit ? "edit" : "source",
           "aria-label": canEdit
-            ? `${component} component. Open structured entries.`
-            : `${component} MDX component. Edit in Source mode.`,
+            ? `${component} component. Open its entries.`
+            : `${component} component. Edit in Source mode.`,
           contenteditable: "false",
           ...(canEdit ? { role: "button", tabindex: "0" } : {}),
           title: canEdit
-            ? `${component} · open structured entries`
+            ? `${component} · open its entries`
             : `${component} component · edit in Source mode`,
         };
       });
@@ -278,8 +283,8 @@ export function SiteAdminVisualEditor({
     <div className={styles.visualEditorShell} style={{ minHeight }}>
       {editorError ? (
         <div className={styles.visualEditorError} role="alert">
-          <strong>Visual editor could not open this MDX.</strong>
-          <span>Switch to Source to edit the original content safely.</span>
+          <strong>This text could not be opened for writing.</strong>
+          <span>Open Source to edit the original text.</span>
         </div>
       ) : null}
       {uploadError ? <p className={styles.editorInlineError} role="alert">Upload failed: {uploadError}</p> : null}

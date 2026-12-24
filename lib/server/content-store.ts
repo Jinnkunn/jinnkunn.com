@@ -44,6 +44,11 @@ export type ContentEntry = {
 
 export interface ContentStore {
   listFiles(dirRel: string, opts?: { recursive?: boolean }): Promise<ContentEntry[]>;
+  /** Every text in a folder in one read, in the order of their paths. */
+  readFiles(
+    dirRel: string,
+    opts?: { recursive?: boolean },
+  ): Promise<{ relPath: string; content: string; sha: ContentVersion }[]>;
   readFile(relPath: string): Promise<{ content: string; sha: ContentVersion } | null>;
   writeFile(
     relPath: string,
@@ -94,6 +99,11 @@ export function contentStoreFromDocumentRepository(
         sha: entry.version,
         size: entry.size,
       }));
+    },
+
+    async readFiles(dirRel, opts) {
+      const documents = await repository.readTexts(dirRel, opts);
+      return documents.map(({ path: relPath, content, version }) => ({ relPath, content, sha: version }));
     },
 
     async readFile(relPath) {

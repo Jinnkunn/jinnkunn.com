@@ -1,30 +1,28 @@
 "use client";
-import type { ComponentProps, Dispatch, DragEvent, MutableRefObject, SetStateAction } from "react";
+import type { ComponentProps, Dispatch, MutableRefObject, SetStateAction } from "react";
 import { StructuredCollectionDivider, StructuredCollectionEditor, StructuredCollectionEmpty, StructuredCollectionEntry, StructuredCollectionEntryForm } from "./site-admin-structured-collection-editor";
 import { componentEntryState as deriveComponentEntryState, componentItemMatches as matchesComponentItem, type ComponentEntryIssue, type ComponentGrouping, type NewsComponentDraft, type TeachingComponentDraft, type WorksComponentDraft, type PublicationsComponentDraft } from "./site-admin-structured-collection-model";
 import { NEWS_ENTRY_FIELDS, TEACHING_ENTRY_FIELDS, WORKS_ENTRY_FIELDS, PUBLICATION_ENTRY_FIELDS, structuredCollectionSearchValues } from "./site-admin-structured-collection-schema";
-import { collectionPlainText, groupCollectionItems, type CollectionDraft } from "./site-admin-collection-draft";
+import { groupCollectionItems, type CollectionDraft } from "./site-admin-collection-draft";
+import { newsHeading, publicationHeading, teachingHeading, worksHeading } from "./site-admin-collection-search";
 import type { createCollectionActions } from "./site-admin-collection-actions";
 import type { CollectionGroupEdit } from "./site-admin-collection-group-dialog";
 import { SiteAdminNewPublication } from "./site-admin-publication-dialog";
+import type { useCollectionDrag } from "./use-collection-drag";
 
 type Props = {
   draft: CollectionDraft;
   actions: ReturnType<typeof createCollectionActions>;
   collectionEditorActions: Pick<ComponentProps<typeof StructuredCollectionEditor>,
     "canUndo" | "canRedo" | "onUndo" | "onRedo" | "onCheckpoint" | "draftStatus" |
-    "onSave" | "saveDisabled" | "showSave" | "publicationActionForEntry" | "onReviewPublication" | "reviewDisabled">;
+    "onSave" | "saveDisabled" | "showSave" | "publicationActionForEntry" | "onReviewPublication" | "reviewDisabled" | "dragProps">;
   componentSearch: string; setComponentSearch: (value: string) => void;
   componentGrouping: ComponentGrouping; setComponentGrouping: (value: ComponentGrouping) => void;
   componentExpandedIds: string[]; setComponentExpandedIds: (ids: string[]) => void;
   selectedComponentIssues: ComponentEntryIssue[]; reviewComponentIssue: (direction: -1 | 1) => void;
   selected: { id: string; title: string } | null; collectionSource: string; applyCollectionSource: (source: string) => void;
   blockingMutation: boolean;
-  componentDragId: string; componentDropId: string;
-  setComponentDragId: (id: string) => void; setComponentDropId: (id: string) => void;
-  handleComponentDragStart: (event: DragEvent<HTMLElement>, id: string) => void;
-  handleComponentDragOver: (event: DragEvent<HTMLElement>, id: string) => void;
-  handleComponentDrop: (event: DragEvent<HTMLElement>, id: string) => void;
+  dragPropsForEntry: ReturnType<typeof useCollectionDrag>["entryProps"];
   issuesForComponentEntry: (id: string) => ComponentEntryIssue[];
   componentBaselineFingerprints: Map<string, string>; toggleComponentEntry: (id: string) => void;
   addCourseToTerm: (term: string) => void; setGroupEdit: Dispatch<SetStateAction<CollectionGroupEdit | null>>;
@@ -33,8 +31,7 @@ type Props = {
 export function SiteAdminCollectionEditors({
   draft, actions, collectionEditorActions, componentSearch, setComponentSearch, componentGrouping, setComponentGrouping,
   componentExpandedIds, setComponentExpandedIds, selectedComponentIssues, reviewComponentIssue, selected, collectionSource,
-  applyCollectionSource, blockingMutation, componentDragId, componentDropId, setComponentDragId, setComponentDropId,
-  handleComponentDragStart, handleComponentDragOver, handleComponentDrop, issuesForComponentEntry, componentBaselineFingerprints,
+  applyCollectionSource, blockingMutation, dragPropsForEntry, issuesForComponentEntry, componentBaselineFingerprints,
   toggleComponentEntry, addCourseToTerm, setGroupEdit, teachingDefaultsRef,
 }: Props) {
   const { addNewsEntry, addNewsDivider, updateNewsItem, deleteNewsItem, duplicateNewsItem, moveSelectedNewsItem,
@@ -58,7 +55,6 @@ export function SiteAdminCollectionEditors({
         key="news"
         {...collectionEditorActions}
         title="News entries"
-        description="Edit dated updates directly. The public News page keeps using the same reusable collection."
         count={draft.items.filter((item) => item.type === "entry").length}
         entryLabel="updates"
         addLabel="Add update"
@@ -80,7 +76,7 @@ export function SiteAdminCollectionEditors({
         onReviewNextIssue={() => reviewComponentIssue(1)}
         source={{
           fileName: `${selected?.id || "news"}.mdx`,
-          label: `${selected?.title || "News"} MDX source`,
+          label: `${selected?.title || "News"} source`,
           value: collectionSource,
           onChange: applyCollectionSource,
           disabled: blockingMutation,
@@ -97,25 +93,15 @@ export function SiteAdminCollectionEditors({
             previousItem?.type === "entry"
               ? previousItem.date.slice(0, 4) || "Undated"
               : "";
-          const clearDragState = () => {
-            setComponentDragId("");
-            setComponentDropId("");
-          };
           if (item.type === "divider") {
             return (
               <StructuredCollectionDivider
                 key={item.id}
-                dragging={componentDragId === item.id}
-                dropTarget={componentDropId === item.id}
-                dragDisabled={searching}
+                {...dragPropsForEntry(item.id)}
                 index={index}
                 count={draft.items.length}
                 onMove={(direction) => moveSelectedNewsItem(item.id, direction)}
                 onDelete={() => deleteNewsItem(item.id)}
-                onDragStart={(event) => handleComponentDragStart(event, item.id)}
-                onDragEnd={clearDragState}
-                onDragOver={(event) => handleComponentDragOver(event, item.id)}
-                onDrop={(event) => handleComponentDrop(event, item.id)}
               />
             );
           }
@@ -127,24 +113,17 @@ export function SiteAdminCollectionEditors({
               groupLabel={groupLabel}
               previousGroupLabel={previousGroup}
               grouping={componentGrouping}
-              title={collectionPlainText(item.body) || "Untitled update"}
-              detail={item.date || "No date"}
+              {...newsHeading(item)}
               state={deriveComponentEntryState(componentBaselineFingerprints, item)}
               issues={issues}
               expanded={componentExpandedIds.includes(item.id)}
-              dragging={componentDragId === item.id}
-              dropTarget={componentDropId === item.id}
-              dragDisabled={searching}
+              {...dragPropsForEntry(item.id)}
               index={index}
               count={draft.items.length}
               onToggle={() => toggleComponentEntry(item.id)}
               onMove={(direction) => moveSelectedNewsItem(item.id, direction)}
               onDuplicate={() => duplicateNewsItem(item.id)}
               onDelete={() => deleteNewsItem(item.id)}
-              onDragStart={(event) => handleComponentDragStart(event, item.id)}
-              onDragEnd={clearDragState}
-              onDragOver={(event) => handleComponentDragOver(event, item.id)}
-              onDrop={(event) => handleComponentDrop(event, item.id)}
             >
               <StructuredCollectionEntryForm
                 item={item}
@@ -177,7 +156,6 @@ export function SiteAdminCollectionEditors({
         key="teaching"
         {...collectionEditorActions}
         title="Teaching rows"
-        description="Edit course rows directly. The MDX source remains available under Advanced."
         count={draft.items.length}
         entryLabel="courses"
         addLabel="Add course"
@@ -197,7 +175,7 @@ export function SiteAdminCollectionEditors({
         onReviewNextIssue={() => reviewComponentIssue(1)}
         source={{
           fileName: `${selected?.id || "teaching"}.mdx`,
-          label: `${selected?.title || "Teaching"} MDX source`,
+          label: `${selected?.title || "Teaching"} source`,
           value: collectionSource,
           onChange: applyCollectionSource,
           disabled: blockingMutation,
@@ -218,31 +196,20 @@ export function SiteAdminCollectionEditors({
               groupLabel={groupLabel}
               previousGroupLabel={previousGroup}
               grouping={componentGrouping}
-              title={item.courseCode || item.courseName || item.term || "Untitled course"}
-              detail={item.term || item.period || "Course"}
-              description={[item.courseName, item.role].filter(Boolean).join(" · ")}
+              {...teachingHeading(item)}
               onAddToGroup={() => addCourseToTerm(item.term)}
               groupCount={draft.items.filter((entry) => entry.term === item.term).length}
               onEditGroup={() => setGroupEdit({ kind: "teaching", term: item.term, ...(teachingDefaultsRef.current.get(item.term) || { role: item.role, period: item.period }), count: draft.items.filter((entry) => entry.term === item.term).length })}
               state={deriveComponentEntryState(componentBaselineFingerprints, item)}
               issues={issues}
               expanded={componentExpandedIds.includes(item.id)}
-              dragging={componentDragId === item.id}
-              dropTarget={componentDropId === item.id}
-              dragDisabled={searching}
+              {...dragPropsForEntry(item.id)}
               index={index}
               count={draft.items.length}
               onToggle={() => toggleComponentEntry(item.id)}
               onMove={(direction) => moveSelectedTeachingItem(item.id, direction)}
               onDuplicate={() => duplicateTeachingItem(item.id)}
               onDelete={() => deleteTeachingItem(item.id)}
-              onDragStart={(event) => handleComponentDragStart(event, item.id)}
-              onDragEnd={() => {
-                setComponentDragId("");
-                setComponentDropId("");
-              }}
-              onDragOver={(event) => handleComponentDragOver(event, item.id)}
-              onDrop={(event) => handleComponentDrop(event, item.id)}
             >
               <StructuredCollectionEntryForm
                 item={item}
@@ -275,7 +242,6 @@ export function SiteAdminCollectionEditors({
         key="works"
         {...collectionEditorActions}
         title="Work rows"
-        description="Edit roles, affiliations, periods, and body text without touching MDX tags."
         count={draft.items.length}
         entryLabel="roles"
         addLabel="Add role"
@@ -293,7 +259,7 @@ export function SiteAdminCollectionEditors({
         onReviewNextIssue={() => reviewComponentIssue(1)}
         source={{
           fileName: `${selected?.id || "works"}.mdx`,
-          label: `${selected?.title || "Works"} MDX source`,
+          label: `${selected?.title || "Works"} source`,
           value: collectionSource,
           onChange: applyCollectionSource,
           disabled: blockingMutation,
@@ -318,31 +284,20 @@ export function SiteAdminCollectionEditors({
               groupLabel={groupLabel}
               previousGroupLabel={previousGroup}
               grouping={componentGrouping}
-              title={item.role || item.affiliation || "Untitled work"}
-              detail={item.period || item.category}
-              description={[item.affiliation, item.location].filter(Boolean).join(" · ")}
+              {...worksHeading(item)}
               onAddToGroup={() => addWorksEntry(item.category)}
               groupCount={draft.items.filter((entry) => entry.category === item.category).length}
               onEditGroup={() => setGroupEdit({ kind: "works", category: item.category, count: draft.items.filter((entry) => entry.category === item.category).length })}
               state={deriveComponentEntryState(componentBaselineFingerprints, item)}
               issues={issues}
               expanded={componentExpandedIds.includes(item.id)}
-              dragging={componentDragId === item.id}
-              dropTarget={componentDropId === item.id}
-              dragDisabled={searching}
+              {...dragPropsForEntry(item.id)}
               index={index}
               count={draft.items.length}
               onToggle={() => toggleComponentEntry(item.id)}
               onMove={(direction) => moveSelectedWorksItem(item.id, direction)}
               onDuplicate={() => duplicateWorksItem(item.id)}
               onDelete={() => deleteWorksItem(item.id)}
-              onDragStart={(event) => handleComponentDragStart(event, item.id)}
-              onDragEnd={() => {
-                setComponentDragId("");
-                setComponentDropId("");
-              }}
-              onDragOver={(event) => handleComponentDragOver(event, item.id)}
-              onDrop={(event) => handleComponentDrop(event, item.id)}
             >
               <StructuredCollectionEntryForm
                 item={item}
@@ -375,7 +330,6 @@ export function SiteAdminCollectionEditors({
         key="publications"
         {...collectionEditorActions}
         title="Publication rows"
-        description="Edit titles, authors, venue, links, and labels directly. Advanced JSON remains preserved."
         count={draft.items.length}
         entryLabel="publications"
         addLabel="Add publication"
@@ -393,7 +347,7 @@ export function SiteAdminCollectionEditors({
         onReviewNextIssue={() => reviewComponentIssue(1)}
         source={{
           fileName: `${selected?.id || "publications"}.mdx`,
-          label: `${selected?.title || "Publications"} MDX source`,
+          label: `${selected?.title || "Publications"} source`,
           value: collectionSource,
           onChange: applyCollectionSource,
           disabled: blockingMutation,
@@ -412,31 +366,20 @@ export function SiteAdminCollectionEditors({
               groupLabel={item.year || "No year"}
               previousGroupLabel={previousGroup}
               grouping={componentGrouping}
-              title={item.title || "Untitled publication"}
-              detail={item.year || "Publication"}
-              description={(item.authors || item.authorsRich?.map((author) => author.name) || []).join(", ")}
+              {...publicationHeading(item)}
               onAddToGroup={() => openNew({ chosenYear: item.year })}
               groupCount={draft.items.filter((entry) => entry.year === item.year).length}
               onEditGroup={() => setGroupEdit({ kind: "publications", year: item.year, count: draft.items.filter((entry) => entry.year === item.year).length })}
               state={deriveComponentEntryState(componentBaselineFingerprints, item)}
               issues={issues}
               expanded={componentExpandedIds.includes(item.id)}
-              dragging={componentDragId === item.id}
-              dropTarget={componentDropId === item.id}
-              dragDisabled={searching}
+              {...dragPropsForEntry(item.id)}
               index={index}
               count={draft.items.length}
               onToggle={() => toggleComponentEntry(item.id)}
               onMove={(direction) => moveSelectedPublicationItem(item.id, direction)}
               onDuplicate={() => duplicatePublicationItem(item.id)}
               onDelete={() => deletePublicationItem(item.id)}
-              onDragStart={(event) => handleComponentDragStart(event, item.id)}
-              onDragEnd={() => {
-                setComponentDragId("");
-                setComponentDropId("");
-              }}
-              onDragOver={(event) => handleComponentDragOver(event, item.id)}
-              onDrop={(event) => handleComponentDrop(event, item.id)}
             >
               <StructuredCollectionEntryForm
                 item={item}

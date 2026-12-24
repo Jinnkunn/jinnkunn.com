@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DragEvent } from "react";
 import { EMPTY_CONTENT_FORM, formFromEditablePayload, sourceForEditedContent, frontmatterString, publishedDocumentHref, restoreDocumentForm, type EditableContentForm, type EditableKind } from "./site-admin-document-model";
 
 import { SiteAdminStatusPanel } from "@/components/site-admin/status/panel";
@@ -30,6 +29,8 @@ import {
   contentListPlaceholder,
   contentSaveEffects,
   countLabel,
+  describeReleaseJob,
+  entryCountLabel,
   editorialStatus,
   liveSyncStatus,
   visibilityLabel,
@@ -84,11 +85,13 @@ import { SiteAdminPagePreview } from "./site-admin-page-preview";
 import { CONTENT_TASK_FILTERS, contentMatchesTask, type ContentTaskFilter } from "./site-admin-content-tasks";
 import { useSiteAdminContentLibrary } from "./use-site-admin-content-library";
 import { useSiteAdminCollectionDraft } from "./use-site-admin-collection-draft";
+import { useCollectionDrag } from "./use-collection-drag";
 import { useSiteAdminPublicationReview } from "./use-site-admin-publication-review";
 import { SiteAdminPublicationReviewDialog } from "./site-admin-publication-review-dialog";
 import { documentFieldProblems, documentDraftProblems } from "@/lib/shared/document-fields";
 import { SiteAdminAnnouncementsPanel } from "./site-admin-announcements-panel";
 import { SiteAdminCalendarSync } from "./site-admin-calendar-sync";
+import { SiteAdminMessages } from "./site-admin-messages";
 import { SiteAdminPublishingProgress } from "./site-admin-publishing-progress";
 import { SiteAdminEditorPublicationControl, SiteAdminPublicationStatus, type PublicationAttempt } from "./site-admin-publication-status";
 import { changedCollectionEntries, editorPublicationAction } from "./site-admin-editor-publication";
@@ -115,14 +118,6 @@ type NowPayload = {
 
 type SummaryPayload = {
   summary: SiteAdminMobileSummary;
-};
-
-
-type ReleaseWakePayload = {
-  configured: boolean;
-  ok: boolean;
-  status: number;
-  error: string;
 };
 
 type PageListItem = {
@@ -162,6 +157,7 @@ type ComponentDefinition = {
 
 type ComponentSummary = {
   count?: number;
+  source?: string;
   entryLabel?: string;
   rows?: { title: string; detail?: string; href?: string }[];
 };
@@ -347,14 +343,6 @@ function findManagedComponentForPage(
   );
 }
 
-function managedComponentMeta(summary: ComponentSummary | undefined) {
-  return `Managed · ${formatEntryCount(summary?.count ?? 0)}`;
-}
-
-function formatEntryCount(count: number) {
-  return `${count} ${count === 1 ? "entry" : "entries"}`;
-}
-
 function sourceForNewContent(input: {
   kind: "posts" | "pages";
   title: string;
@@ -404,8 +392,10 @@ function versionPathFor(kind: EditableKind, id: string): string {
 function titleForKind(kind: EditableKind) {
   if (kind === "pages") return "Pages";
   if (kind === "posts") return "Posts";
-  return "Components";
+  return "Collections";
 }
+
+const KIND_NOUNS: Record<EditableKind, string> = { posts: "post", pages: "page", components: "collection" };
 
 
 function readScopedPublicationReview(scope: string, signal: AbortSignal) {
@@ -438,7 +428,7 @@ function toEditableDetail(
     (kind === "posts" ? `/blog/${id}` : kind === "pages" ? `/${id}` : "");
   const meta =
     kind === "components"
-      ? formatEntryCount(payload.summary?.count ?? 0)
+      ? entryCountLabel(payload.summary?.count)
       : payload.dateText || formatWhen(payload.updatedIso);
   return {
     kind,
@@ -467,7 +457,7 @@ function contentItems(input: {
       meta: (() => {
         const managed = findManagedComponentForPage(item, definitions);
         if (managed) {
-          return managedComponentMeta(componentSummaryFor(input.components, managed.name));
+          return entryCountLabel(componentSummaryFor(input.components, managed.name)?.count);
         }
         return item.updatedIso ? formatWhen(item.updatedIso) : `${item.wordCount ?? 0} words`;
       })(),
@@ -491,7 +481,7 @@ function contentItems(input: {
       id: item.name,
       title: item.label || item.name,
       href: item.primaryRoute || "",
-      meta: formatEntryCount(summary?.count ?? 0),
+      meta: entryCountLabel(summary?.count),
       version: "",
     };
   });
@@ -501,20 +491,10 @@ function isDeleteSupported(kind: EditableKind) {
   return kind === "pages" || kind === "posts";
 }
 
-export function SiteAdminWebConsole({
-  actor,
-  initialSummary,
-  initialSummaryError,
-}: {
-  actor: string;
-  initialSummary: SiteAdminMobileSummary | null;
-  initialSummaryError: string;
-}) {
+export function SiteAdminWebConsole({ actor }: { actor: string }) {
   const [area, setArea] = useState<Area>("content");
-  const [summary, setSummary] = useState<SiteAdminMobileSummary | null>(
-    initialSummary,
-  );
-  const [summaryError, setSummaryError] = useState(initialSummaryError);
+  const [summary, setSummary] = useState<SiteAdminMobileSummary | null>(null);
+  const [summaryError, setSummaryError] = useState("");
   const [home, setHome] = useState<HomePayload | null>(null);
   const [homeTitle, setHomeTitle] = useState("");
   const [homeBody, setHomeBody] = useState("");
@@ -541,8 +521,6 @@ export function SiteAdminWebConsole({
   const [groupEdit, setGroupEdit] = useState<CollectionGroupEdit | null>(null);
   const [deletedItemsOpen, setDeletedItemsOpen] = useState(false);
   const teachingDefaultsRef = useRef(new Map<string, { role: string; period: string }>());
-  const [componentDragId, setComponentDragId] = useState("");
-  const [componentDropId, setComponentDropId] = useState("");
   const [componentReturnTarget, setComponentReturnTarget] =
     useState<ComponentReturnTarget | null>(null);
   const {
@@ -594,7 +572,7 @@ export function SiteAdminWebConsole({
   const [publicationAttempt, setPublicationAttempt] = useState<PublicationAttempt | null>(null);
   const shellRef = useRef<HTMLElement>(null);
   const chromeRef = useRef<HTMLElement>(null);
-  const collectionViewsRef = useRef(new Map<string, { search: string; grouping: ComponentGrouping; scroll: number; expanded: string[] }>());
+  const collectionViewsRef = useRef(new Map<string, { search: string; grouping: ComponentGrouping; scroll?: number; expanded: string[] }>());
   const documentViewsRef = useRef(new Map<string, { search: string; scroll: number; task?: ContentTaskFilter }>());
   const saveSelectedContentRef = useRef<
     (options?: { quiet?: boolean }) => Promise<boolean | void>
@@ -603,7 +581,6 @@ export function SiteAdminWebConsole({
   const saveNowRef = useRef<() => Promise<void>>(async () => {});
 
   const { publicationReview, publicationReviewError, setPublicationReviewError, publicationReviewLoading, publishReviewOpen, setPublishReviewOpen, refreshPublicationReview } = useSiteAdminPublicationReview({
-    ready: hasLoadedOnce,
     read: (signal) => readJson<PublicationReview>("/api/site-admin/publication-review", { signal }),
     onCountChange: setPendingPublishCount,
   });
@@ -614,7 +591,9 @@ export function SiteAdminWebConsole({
   }
   const rawPageItems = useMemo(() => contentItems({ kind: "pages", pages, posts, components }), [components, pages, posts]);
   const rawPostItems = useMemo(() => contentItems({ kind: "posts", pages, posts, components }), [components, pages, posts]);
-  const { documentKind, setDocumentKind, showCollectionIndex, setShowCollectionIndex, contentSearch, setContentSearch, contentTask, setContentTask, setCollapsedPageSlugs, contentPins, taskMetadata, pageItems, postItems, visibleItems, globalSearchItems, pageTree, collapsedPageSlugSet } = useSiteAdminContentLibrary({ actor, rawPages: rawPageItems, rawPosts: rawPostItems, review: publicationReview, pageTreeOrder });
+  const collectionSources = useMemo(() => componentDefinitionsFromPayload(components).map(({ name, label }) =>
+    ({ name, label, source: componentSummaryFor(components, name)?.source || "" })), [components]);
+  const { documentKind, setDocumentKind, showCollectionIndex, setShowCollectionIndex, contentSearch, setContentSearch, contentTask, setContentTask, setCollapsedPageSlugs, contentPins, taskMetadata, pageItems, postItems, visibleItems, globalSearchItems, entryMatches, pageTree, collapsedPageSlugSet } = useSiteAdminContentLibrary({ actor, rawPages: rawPageItems, rawPosts: rawPostItems, collections: collectionSources, review: hasLoadedOnce ? publicationReview : null, pageTreeOrder });
   const { collectionHistory, setCollectionHistory, collectionBaseline, setCollectionBaseline, selectedComponentName, collectionDraft, collectionDraftRef, collectionSource, selectedTeachingDraft, selectedComponentIssues, componentBaselineFingerprints, componentSaveProblems, componentSaveBlocked, checkpointCollectionEdit, undo: undoCollection, redo: redoCollection } = useSiteAdminCollectionDraft(selected, sourceDraft);
 
   const refreshSummaryOnly = useCallback(async () => {
@@ -637,26 +616,21 @@ export function SiteAdminWebConsole({
     onError: setSummaryError,
     onFinished: (outcome, coveredRevision, jobId) => {
       setPublicationAttempt((attempt) => attempt?.job.id === jobId ? { ...attempt, outcome } : attempt);
-      if (outcome.state === "succeeded") {
-        const remaining = Math.max(0, savedContentRevisionRef.current - coveredRevision);
-        setError("");
-        const verified = outcome.verifiedPublicationSha;
-        setNotice(verified ? "Live verified. Checking remaining drafts…" : "Runner finished. Checking the published snapshot…");
-        void refreshPublicationReview().then((review) => {
-          if (verified && review?.baselineSha === verified) {
-            const pending = review.changes.length;
-            setNotice(pending ? `Live verified. ${countLabel(pending)} saved ${pending === 1 ? "change" : "changes"} still unpublished.` : "Live verified. All saved content is current.");
-          } else if (verified) {
-            setNotice(review ? "Publication was verified. A newer Live snapshot is now active." : "Publication was verified. Refresh to see remaining drafts.");
-          } else {
-            if (!review && remaining > 0) setPendingPublishCount((count) => Math.max(count, remaining));
-            setNotice("Runner finished, but did not report frontend verification. Check the Live preview or release log.");
-          }
-        });
-      } else {
-        setNotice("");
-        setError(`${outcome.state === "canceled" ? "Publish canceled" : "Publish failed"}: ${outcome.message}`);
-      }
+      if (outcome.state !== "succeeded") return;
+      const verified = outcome.verifiedPublicationSha;
+      const remaining = Math.max(0, savedContentRevisionRef.current - coveredRevision);
+      if (verified) setNotice("Published.");
+      else setWarning("The Mac mini finished, but did not confirm the public site. Look at the site before you publish again.");
+      void refreshPublicationReview().then((review) => {
+        if (!review) {
+          if (remaining > 0) setPendingPublishCount((count) => Math.max(count, remaining));
+        } else if (verified) {
+          const pending = review.changes.length;
+          setNotice(review.baselineSha !== verified ? "Published. The site has been published again since then."
+            : pending ? `Published. ${pending} saved ${pending === 1 ? "change is" : "changes are"} not published yet.`
+              : "Published. Everything you saved is on the public site.");
+        }
+      });
     },
   });
 
@@ -726,7 +700,6 @@ export function SiteAdminWebConsole({
   const selectedContentKey = selected ? `${selected.kind}:${selected.id}` : "";
   const publicationOrigin = area === "content" ? `content:${selectedContentKey}` : area;
   const originatingAttempt = publicationAttempt?.origin === publicationOrigin ? publicationAttempt : null;
-  const singletonDraftVersion = area === "home" ? home?.sourceVersion.fileSha : area === "now" ? now?.sourceVersion.fileSha : undefined;
 
   useEffect(() => {
     const shell = shellRef.current;
@@ -790,6 +763,7 @@ export function SiteAdminWebConsole({
   const activeReleaseUpdatedAt = Number(
     activeReleaseJob?.updatedAt || activeReleaseJob?.createdAt || 0,
   );
+  const releaseRunner = activeReleaseRunners[0];
   const releaseProgressNow = releaseActivity
     ? Date.now()
     : Number.isFinite(summaryGeneratedAt)
@@ -803,15 +777,16 @@ export function SiteAdminWebConsole({
         now: Number.isFinite(releaseProgressNow) ? releaseProgressNow : 0,
       })
     : release?.progress ?? null;
-  const originatingJob = originatingAttempt && !originatingAttempt.outcome
-    ? activeReleaseJobs.find((job) => job.id === originatingAttempt.job.id) ?? originatingAttempt.job
+  const publicationJob = publicationAttempt && !publicationAttempt.outcome
+    ? activeReleaseJobs.find((job) => job.id === publicationAttempt.job.id) ?? publicationAttempt.job
     : null;
-  const originatingProgress = originatingJob ? buildSiteAdminReleaseProgress({
-    job: originatingJob,
-    jobs: activeReleaseJobs.length ? activeReleaseJobs : [originatingJob],
+  const publicationProgress = publicationJob ? buildSiteAdminReleaseProgress({
+    job: publicationJob,
+    jobs: activeReleaseJobs.length ? activeReleaseJobs : [publicationJob],
     runners: activeReleaseRunners,
-    now: Number.isFinite(releaseProgressNow) ? releaseProgressNow : originatingJob.updatedAt,
+    now: Number.isFinite(releaseProgressNow) ? releaseProgressNow : publicationJob.updatedAt,
   }) : null;
+  const originatingProgress = originatingAttempt ? publicationProgress : null;
   const areaTitle =
     area === "media"
       ? "Media"
@@ -867,10 +842,12 @@ export function SiteAdminWebConsole({
     releaseIsQueued && releaseProgress?.runnerState === "offline";
   // Autosave deliberately stops at the draft, so the console has to count the
   // saves itself rather than wait for the release summary to notice them.
+  const statusChecking = (!summary && !summaryError) || (!publicationReview && !publicationReviewError);
   const liveSync = liveSyncStatus({
     releaseActionKind,
     pendingSaves: pendingPublishCount,
     releaseRunning: releaseIsRunning,
+    checking: statusChecking,
   });
   const publishBlocked =
     releaseSaving ||
@@ -899,6 +876,7 @@ export function SiteAdminWebConsole({
     releaseActionKind: verifiedReview?.baselineSha && !selectedPublicationChange ? "noop" : undefined,
     pendingSaves: selectedPublicationChange ? 1 : 0,
     releaseRunning: Boolean(originatingProgress),
+    checking: publicationReviewLoading,
   }) : liveSync;
   const unverifiedAttempt = originatingAttempt?.outcome?.state === "succeeded" && !originatingAttempt.outcome.verifiedPublicationSha;
   const localOnly = Boolean(localAutosaveAt && localDocumentSource.current === selectedSourceDraft);
@@ -910,14 +888,12 @@ export function SiteAdminWebConsole({
     runnerOffline: area === "content" ? originatingProgress?.stage === "queued" && originatingProgress.runnerState === "offline" : releaseRunnerOffline,
     liveSync: documentLiveSync,
   });
-  const editorStatusLabel = documentStatus.state === "unknown" && publicationReviewLoading
-    ? "Checking live status" : documentStatus.label;
   const liveStatusLabel = selectedDirty
     ? "Save before publishing"
     : releaseRunnerOffline
-      ? "Runner offline"
+      ? "Mac mini offline"
     : releaseIsQueued
-      ? "Queued"
+      ? "Waiting to publish"
     : releaseIsRunning
       ? "Publishing"
       : liveSync.label;
@@ -927,8 +903,6 @@ export function SiteAdminWebConsole({
     ? "Recovered edits are based on another version. Review them before saving the draft."
     : selectedDirty
     ? ""
-    : originatingProgress
-      ? originatingProgress.detail
     : relatedPublicationChange
       ? "A collection on this page has unpublished changes."
       : "";
@@ -938,8 +912,10 @@ export function SiteAdminWebConsole({
     setLoading(true);
     setError("");
     setWarning("");
+    // It asks Cloudflare and takes longest. Nothing on this page waits for it.
+    void refreshSummaryOnly();
+    if (hasLoadedOnce) void refreshPublicationReview();
     const results = await Promise.allSettled([
-      readJson<SummaryPayload>("/api/site-admin/mobile/summary"),
       readJson<HomePayload>("/api/site-admin/home"),
       readJson<NowPayload>("/api/site-admin/now"),
       readJson<PagesPayload>("/api/site-admin/pages?drafts=1"),
@@ -949,7 +925,6 @@ export function SiteAdminWebConsole({
     ]);
     const failures: { scope: string; message: string }[] = [];
     const [
-      summaryResult,
       homeResult,
       nowResult,
       pagesResult,
@@ -957,13 +932,6 @@ export function SiteAdminWebConsole({
       postsResult,
       componentsResult,
     ] = results;
-
-    if (summaryResult.status === "fulfilled") {
-      setSummary(summaryResult.value.summary);
-      setSummaryError("");
-    } else {
-      setSummaryError(summaryResult.reason?.message || "Summary unavailable");
-    }
 
     if (homeResult.status === "fulfilled") {
       setHome(homeResult.value);
@@ -1008,7 +976,7 @@ export function SiteAdminWebConsole({
       setComponents(componentsResult.value);
     } else {
       failures.push({
-        scope: "Components",
+        scope: "Collections",
         message: componentsResult.reason?.message || "failed",
       });
     }
@@ -1039,7 +1007,6 @@ export function SiteAdminWebConsole({
     }
     setLoading(false);
     setHasLoadedOnce(true);
-    if (hasLoadedOnce) void refreshPublicationReview();
   }
 
   useEffect(() => {
@@ -1202,6 +1169,12 @@ export function SiteAdminWebConsole({
   }
 
 
+  /** The number of entries in the lists follows the collection that was just read or saved. */
+  function rememberCollectionSummary(id: string, { summary: latest, source }: EditableDetailPayload) {
+    if (!latest || !isSiteComponentName(id)) return;
+    setComponents((current) => current && { ...current, summaries: { ...current.summaries, [id]: { ...latest, source } } });
+  }
+
   function applySelectedDetail(
     nextKind: EditableKind,
     id: string,
@@ -1210,6 +1183,7 @@ export function SiteAdminWebConsole({
   ) {
     if (selectionGateRef.current.isStale(token)) return null;
     const next = toEditableDetail(nextKind, id, detail);
+    rememberCollectionSummary(id, detail);
     setKind(nextKind);
     if (nextKind === "posts" || nextKind === "pages") {
       setDocumentKind(nextKind);
@@ -1235,8 +1209,6 @@ export function SiteAdminWebConsole({
     setComponentSearch(view?.search || "");
     setComponentGrouping(view?.grouping || "auto");
     setComponentExpandedIds(view?.expanded || []);
-    setComponentDragId("");
-    setComponentDropId("");
     setLocalAutosaveAt("");
     setContentSavedAt("");
     const localDraft = readLocalDraft<EditableContentForm>(`${actor}:${nextKind}`, id);
@@ -1248,9 +1220,7 @@ export function SiteAdminWebConsole({
     );
     setArea("content");
     setInspectorOpen(false);
-    if (view) window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => window.scrollTo({ top: view.scroll }));
-    });
+    if (view?.scroll !== undefined) restoreBrowseScroll(view.scroll);
     return next;
   }
 
@@ -1338,6 +1308,7 @@ export function SiteAdminWebConsole({
       const detail = await readJson<EditableDetailPayload>(
         endpointFor(selectedAtStart.kind, selectedAtStart.id),
       );
+      rememberCollectionSummary(selectedAtStart.id, detail);
       // The author may have opened another document while the round-trip was
       // in flight; writing this response into it would overwrite their body.
       if (selectionGateRef.current.isStale(token)) return;
@@ -1556,11 +1527,11 @@ export function SiteAdminWebConsole({
   function restoreLocalDraft() {
     if (!selected || !localDraftSnapshot) return;
     const needsReview = requiresRecoveryReview(localDraftSnapshot, selected.version);
-    if (needsReview && !window.confirm("A newer server draft exists. Restore the local copy for review? Autosave will stay paused until you save explicitly.")) return;
+    if (needsReview && !window.confirm("A newer saved draft exists. Restore the copy on this device to review it? It is not saved automatically until you press Save draft.")) return;
     setRecoveredDocumentNeedsReview(needsReview);
     if (selected.kind === "posts" || selected.kind === "pages") {
       if (!localDraftSnapshot.form) {
-        setError("This local autosave cannot be restored into the structured editor.");
+        setError("The copy on this device cannot be opened in this editor.");
         return;
       }
       setContentForm(restoreDocumentForm(selected.kind, localDraftSnapshot.form, localDraftSnapshot.source));
@@ -1684,15 +1655,12 @@ export function SiteAdminWebConsole({
     void refreshReleaseJobs();
   }, [area, refreshReleaseJobs]);
 
-  async function queueSavedContentPublish(reason: string, reviewed: PublicationReview): Promise<string> {
+  async function queueSavedContentPublish(reason: string, reviewed: PublicationReview): Promise<void> {
     const action = contentPublishActionForBrowser();
-    if (!action) return "";
+    if (!action) return;
     const coveredRevision = savedContentRevisionRef.current;
     try {
-      const payload = await writeJson<{
-        job?: SiteAdminReleaseJobLike;
-        wake?: ReleaseWakePayload;
-      }>(
+      const payload = await writeJson<{ job?: SiteAdminReleaseJobLike }>(
         "/api/site-admin/release-jobs",
         "POST",
         {
@@ -1708,16 +1676,12 @@ export function SiteAdminWebConsole({
         },
       );
       if (!payload.job?.id) {
-        throw new Error("The release API did not return a job to track.");
+        throw new Error("The server did not say which job it started.");
       }
-      setPublicationAttempt({ origin: publicationOrigin, job: payload.job, scope: reviewed.scope || "all", wakePending: Boolean(payload.wake?.configured && !payload.wake.ok) });
+      setPublicationAttempt({ origin: publicationOrigin, job: payload.job, scope: reviewed.scope || "all" });
       watchRelease(payload.job.id, coveredRevision);
-      const jobId = ` Job ${payload.job.id}.`;
-      return action === "publish-content-production"
-        ? ` Reviewed changes queued for Production.${jobId}`
-        : ` Reviewed changes queued for Staging.${jobId}`;
     } catch (err) {
-      throw new Error(`Publishing could not be queued: ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(`Publishing could not start: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -1728,8 +1692,8 @@ export function SiteAdminWebConsole({
     setWarning("");
     setNotice("");
     try {
-      const publishNotice = await queueSavedContentPublish("content:publish-reviewed", reviewed);
-      if (publishNotice) { setNotice(publishNotice.trim()); setPublishReviewOpen(false); }
+      await queueSavedContentPublish("content:publish-reviewed", reviewed);
+      setPublishReviewOpen(false);
     } catch (error) {
       await refreshPublicationReview();
       setPublicationReviewError(error instanceof Error ? error.message : String(error));
@@ -1757,7 +1721,6 @@ export function SiteAdminWebConsole({
       setHomeBaseline(`${captured.title}\n${captured.bodyMdx}`);
       recordSavedContent();
       void refreshSummaryOnly();
-      setNotice("Home draft saved. Review publication to update the public site.");
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1788,7 +1751,6 @@ export function SiteAdminWebConsole({
       setNowBaseline(`${captured.text}\n${captured.context}\n${captured.location}\n${captured.date}`);
       recordSavedContent();
       void refreshSummaryOnly();
-      setNotice("Now draft saved. Review publication to update the public site.");
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1825,7 +1787,7 @@ export function SiteAdminWebConsole({
       setNow(next);
       setEditingHistoryId("");
       recordSavedContent();
-      setNotice("Now history draft updated.");
+      setNotice("Update saved. Publish to show it on the site.");
       void refreshAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1850,7 +1812,7 @@ export function SiteAdminWebConsole({
       });
       setNow(next);
       recordSavedContent();
-      setNotice("Now history deleted from drafts.");
+      setNotice("Update deleted. It stays on the site until you publish.");
       void refreshAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1864,31 +1826,7 @@ export function SiteAdminWebConsole({
     teachingTerm: selectedTeachingDraft?.items[0]?.term || "",
   });
   const { addTeachingEntry, updateTeachingTerm, moveWorksGroup, updatePublicationYear, reorderSelectedComponentItems } = collectionActions;
-
-  function handleComponentDragStart(event: DragEvent<HTMLElement>, id: string) {
-    if (componentSearch.trim()) {
-      event.preventDefault();
-      return;
-    }
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", id);
-    setComponentDragId(id);
-  }
-
-  function handleComponentDragOver(event: DragEvent<HTMLElement>, id: string) {
-    if (!componentDragId || componentSearch.trim()) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    setComponentDropId(id);
-  }
-
-  function handleComponentDrop(event: DragEvent<HTMLElement>, id: string) {
-    event.preventDefault();
-    const sourceId = componentDragId || event.dataTransfer.getData("text/plain");
-    reorderSelectedComponentItems(sourceId, id);
-    setComponentDragId("");
-    setComponentDropId("");
-  }
+  const collectionDrag = useCollectionDrag({ disabled: Boolean(componentSearch.trim()), onMove: reorderSelectedComponentItems });
 
   function toggleComponentEntry(id: string) {
     checkpointCollectionEdit();
@@ -2063,13 +2001,14 @@ export function SiteAdminWebConsole({
     onUndo: undoCollection,
     onRedo: redoCollection,
     onCheckpoint: checkpointCollectionEdit,
-    draftStatus: editorStatusLabel,
+    draftStatus: documentStatus.label,
     onSave: () => void saveSelectedContent(),
     saveDisabled: saving || !selectedDirty || componentSaveBlocked || loading || Boolean(conflict),
     showSave: selectedDirty || saving,
     publicationActionForEntry: publicationActionForEditor,
     onReviewPublication: openPublicationReview,
     reviewDisabled: publishBlocked || !contentPublishActionForBrowser(),
+    dragProps: collectionDrag.listProps,
   };
 
 
@@ -2119,6 +2058,12 @@ export function SiteAdminWebConsole({
     }
     const opened = await selectContent(nextKind, id);
     if (opened) setComponentReturnTarget(null);
+  }
+
+  async function openCollectionEntry(name: SiteComponentName, entryId: string) {
+    const grouping = collectionViewsRef.current.get(name)?.grouping || "auto";
+    collectionViewsRef.current.set(name, { search: "", grouping, expanded: [entryId] });
+    await selectLibraryContent("components", name);
   }
 
   async function openDocumentKind(nextKind: "posts" | "pages") {
@@ -2341,7 +2286,7 @@ export function SiteAdminWebConsole({
                 onClick={() => void selectManagedComponent(definition)}
               >
                 <span>{definition.label}</span>
-                <small>{formatEntryCount(summary?.count ?? 0)}</small>
+                <small>{entryCountLabel(summary?.count)}</small>
               </button>
             );
           })}
@@ -2447,17 +2392,86 @@ export function SiteAdminWebConsole({
     );
   }
 
+  function renderContentSearch() {
+    return (
+      <label className={styles.contentIndexSearch}>
+        <span className={styles.visuallyHidden}>Search posts, pages and entries</span>
+        <input
+          className={styles.textField}
+          value={contentSearch}
+          onChange={(event) => setContentSearch(event.target.value)}
+          placeholder="Search posts, pages and entries"
+        />
+      </label>
+    );
+  }
+
+  function inContentTask(item: EditableSummary) {
+    return contentMatchesTask({ ...item, issueCount: item.issueCount || 0 }, contentTask);
+  }
+
+  function renderIndexRows(documents: typeof globalSearchItems, showPath: boolean) {
+    return (
+      <ul className={styles.contentIndexList}>
+        {documents.map(({ kind: itemKind, item }) => (
+          <li key={`${itemKind}:${item.id}`} className={styles.contentTaskRow}>
+            <button
+              type="button"
+              className={styles.contentIndexRow}
+              onClick={() => void selectLibraryContent(itemKind, item.id)}
+            >
+              <span className={styles.contentIndexPrimary}>
+                <strong>{item.title}</strong>
+                {showPath ? (
+                  <small>
+                    {itemKind === "pages"
+                      ? `Pages / ${pagePathLabel(item.id, pageItems)}`
+                      : `Posts / ${item.id}`}
+                  </small>
+                ) : null}
+              </span>
+              {renderIndexState(item)}
+            </button>
+            {renderPin(itemKind, item)}
+          </li>
+        ))}
+        {entryMatches.map(({ name, label, entry }) => (
+          <li key={`${name}:${entry.id}`} className={styles.contentTaskRow}>
+            <button
+              type="button"
+              className={styles.contentIndexRow}
+              onClick={() => void openCollectionEntry(name, entry.id)}
+            >
+              <span className={styles.contentIndexPrimary}>
+                <strong>{entry.title}</strong>
+                <small>{label} / {entry.detail}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  function renderNoMatches() {
+    return (
+      <div className={styles.contentIndexEmpty}>
+        <h3>No matching content</h3>
+        <p>Try another search or clear the current filter.</p>
+      </div>
+    );
+  }
+
   function renderDocumentIndex() {
     const searching = Boolean(contentSearch.trim());
-    const candidates = searching
+    const documents = (searching
       ? globalSearchItems
-      : visibleItems.map((item) => ({ kind: documentKind, item }));
-    const indexedItems = candidates.filter(({ item }) => contentMatchesTask({ ...item, issueCount: item.issueCount || 0 }, contentTask));
-    if (contentTask === "recent") indexedItems.sort((a, b) => Date.parse(b.item.modifiedAt || "") - Date.parse(a.item.modifiedAt || ""));
-    const typeLabel = titleForKind(documentKind);
+      : visibleItems.map((item) => ({ kind: documentKind, item }))).filter(({ item }) => inContentTask(item));
+    if (contentTask === "recent") documents.sort((a, b) => Date.parse(b.item.modifiedAt || "") - Date.parse(a.item.modifiedAt || ""));
+    const count = documents.length + entryMatches.length;
     const placeholder = contentListPlaceholder({
       hasLoadedOnce,
-      itemCount: indexedItems.length,
+      itemCount: count,
       searching: searching || contentTask !== "all",
     });
 
@@ -2467,26 +2481,18 @@ export function SiteAdminWebConsole({
           <div className={styles.contentIndexHeading}>
             <p className={styles.cardLabel}>Documents</p>
             <div className={styles.contentIndexTitleLine}>
-              <h2 className={styles.panelTitle}>{searching ? "Search results" : typeLabel}</h2>
+              <h2 className={styles.panelTitle}>{searching ? "Search results" : titleForKind(documentKind)}</h2>
               <span className={styles.contentIndexCount}>
                 {placeholder === "loading"
                   ? "Loading…"
                   : searching
-                    ? `${indexedItems.length} ${indexedItems.length === 1 ? "match" : "matches"}`
-                    : `${indexedItems.length} ${documentKind === "posts" ? "posts" : "pages"}`}
+                    ? `${count} ${count === 1 ? "match" : "matches"}`
+                    : `${count} ${documentKind}`}
               </span>
             </div>
           </div>
           <div className={styles.contentIndexHeaderActions}>
-            <label className={styles.contentIndexSearch}>
-              <span className={styles.visuallyHidden}>Search posts and pages</span>
-              <input
-                className={styles.textField}
-                value={contentSearch}
-                onChange={(event) => setContentSearch(event.target.value)}
-                placeholder="Search posts and pages"
-              />
-            </label>
+            {renderContentSearch()}
             <Button onClick={() => setDeletedItemsOpen(true)} variant="ghost" size="sm">
               Deleted {documentKind}
             </Button>
@@ -2509,42 +2515,13 @@ export function SiteAdminWebConsole({
         ) : placeholder === "ready" && documentKind === "pages" && !searching && contentTask !== "recent" ? (
           renderPageTreeNodes(pageTree)
         ) : placeholder === "ready" ? (
-          <ul className={styles.contentIndexList}>
-            {indexedItems.map(({ kind: itemKind, item }) => (
-              <li key={`${itemKind}:${item.id}`} className={styles.contentTaskRow}>
-                <button
-                  type="button"
-                  className={styles.contentIndexRow}
-                  onClick={() => void selectLibraryContent(itemKind, item.id)}
-                >
-                  <span className={styles.contentIndexPrimary}>
-                    <strong>{item.title}</strong>
-                    {searching || (documentKind === "pages" && contentTask === "recent") ? (
-                      <small>
-                        {itemKind === "pages"
-                          ? `Pages / ${pagePathLabel(item.id, pageItems)}`
-                          : `Posts / ${item.id}`}
-                      </small>
-                    ) : null}
-                  </span>
-                  {renderIndexState(item)}
-                </button>
-                {renderPin(itemKind, item)}
-              </li>
-            ))}
-          </ul>
+          renderIndexRows(documents, searching || (documentKind === "pages" && contentTask === "recent"))
+        ) : placeholder === "no-matches" ? (
+          renderNoMatches()
         ) : (
           <div className={styles.contentIndexEmpty}>
-            <h3>
-              {placeholder === "no-matches"
-                ? "No matching content"
-                : `No ${typeLabel.toLowerCase()} yet`}
-            </h3>
-            <p>
-              {placeholder === "no-matches"
-                ? "Try another search or clear the current filter."
-                : "Create the first item here."}
-            </p>
+            <h3>{`No ${documentKind} yet`}</h3>
+            <p>Create the first item here.</p>
           </div>
         )}
       </Card>
@@ -2552,15 +2529,21 @@ export function SiteAdminWebConsole({
   }
 
   function renderCollectionIndex() {
-    const items = contentItems({ kind: "components", pages, posts, components }).map((item) => taskMetadata("components", item)).filter((item) => contentMatchesTask({ ...item, issueCount: item.issueCount || 0 }, contentTask));
+    const searching = Boolean(contentSearch.trim());
+    const items = contentItems({ kind: "components", pages, posts, components }).map((item) => taskMetadata("components", item)).filter(inContentTask);
     if (contentTask === "recent") items.sort((a, b) => Date.parse(b.modifiedAt || "") - Date.parse(a.modifiedAt || ""));
+    const documents = globalSearchItems.filter(({ item }) => inContentTask(item));
+    const matches = documents.length + entryMatches.length;
     return <Card className={`${styles.editorPanel} ${styles.contentIndexPanel}`}>
       <div className={styles.contentIndexHeader}>
-        <h2 className={styles.panelTitle}>Collections</h2>
-        <span className={styles.contentIndexCount}>{items.length} collections</span>
+        <div className={styles.contentIndexTitleLine}>
+          <h2 className={styles.panelTitle}>{searching ? "Search results" : "Collections"}</h2>
+          <span className={styles.contentIndexCount}>{searching ? `${matches} ${matches === 1 ? "match" : "matches"}` : `${items.length} collections`}</span>
+        </div>
+        <div className={styles.contentIndexHeaderActions}>{renderContentSearch()}</div>
       </div>
       {renderTaskFilter()}
-      <ul className={styles.contentIndexList}>
+      {searching ? matches ? renderIndexRows(documents, true) : renderNoMatches() : <ul className={styles.contentIndexList}>
         {items.map((item) => <li key={item.id} className={styles.contentTaskRow}>
           <button type="button" className={styles.contentIndexRow} onClick={() => void selectLibraryContent("components", item.id)}>
             <span className={styles.contentIndexPrimary}><strong>{item.title}</strong><small>{item.href}</small></span>
@@ -2568,8 +2551,8 @@ export function SiteAdminWebConsole({
           </button>
           {renderPin("components", item)}
         </li>)}
-      </ul>
-      {!items.length ? <p className={styles.contentIndexEmpty}>No collections match this filter.</p> : null}
+      </ul>}
+      {!searching && !items.length ? <p className={styles.contentIndexEmpty}>No collections match this filter.</p> : null}
     </Card>;
   }
 
@@ -2617,18 +2600,16 @@ export function SiteAdminWebConsole({
         </nav>
       </header>
 
-      {notice ? <StatusNotice tone="success">{notice}</StatusNotice> : null}
-      {warning ? <StatusNotice tone="warning">{warning}</StatusNotice> : null}
-      {error ? <StatusNotice tone="danger">{error}</StatusNotice> : null}
+      <SiteAdminMessages notice={notice} warning={warning} error={error}
+        onDismiss={(kind) => (kind === "notice" ? setNotice : kind === "warning" ? setWarning : setError)("")}>
+        <SiteAdminPublicationStatus progress={area === "release" ? null : publicationProgress} outcome={publicationAttempt?.outcome}
+          onRetry={() => openPublicationReview(publicationAttempt?.scope)} onDetails={() => changeArea("release")} onDismiss={() => setPublicationAttempt(null)} />
+      </SiteAdminMessages>
       {calendarSync.needsAttention && area !== "release" && (area !== "content" || !selected) ? (
         <StatusNotice tone="warning"><strong>Calendar sync: {calendarSync.title}.</strong> {calendarSync.detail}</StatusNotice>
       ) : null}
       {(summary?.backup?.state === "failed" || summary?.backup?.state === "overdue") && area !== "release" && (area !== "content" || !selected) ? (
         <StatusNotice tone="warning">{summary.backup.message} The backup log is on the Mac mini.</StatusNotice>
-      ) : null}
-      {(area !== "content" || !selected) && (originatingAttempt || singletonDraftVersion) ? (
-        <SiteAdminPublicationStatus draftVersion={singletonDraftVersion} liveVersion={verifiedReview?.baselineSha} attempt={originatingAttempt}
-          progress={originatingProgress} onReview={() => openPublicationReview(area === "home" ? "document:home.json" : area === "now" ? "document:now.json" : area === "announcements" ? "document:filesystem/announcements.json" : "all")} onActivity={() => changeArea("release")} />
       ) : null}
 
       {area === "content" ? (
@@ -2660,7 +2641,7 @@ export function SiteAdminWebConsole({
                         </ol>
                       </nav>
                     ) : (
-                      <p className={styles.cardLabel}>{titleForKind(selected.kind)}</p>
+                      <p className={styles.cardLabel}>{KIND_NOUNS[selected.kind]}</p>
                     )}
                     {selectedIsStructured ? <h2 className={styles.titleEditor} aria-label={contentForm.title || "Untitled"}>
                       <span aria-hidden="true" className={styles.titleMeasure}>{contentForm.title || "Untitled"}</span>
@@ -2727,7 +2708,7 @@ export function SiteAdminWebConsole({
                 ) : null}
                 <div className={styles.editorStatusBar}>
                   <span className={styles.statusPill} data-state={documentStatus.tone} role="status">
-                    {editorStatusLabel}
+                    {documentStatus.label}
                   </span>
                   {selectedIsStructured ? (
                     <button
@@ -2753,15 +2734,6 @@ export function SiteAdminWebConsole({
                         Restore local draft
                       </Button>
                     ) : null}
-                    {originatingProgress ? (
-                      <Button
-                        onClick={() => changeArea("release")}
-                        variant="subtle"
-                        size="sm"
-                      >
-                        View release
-                      </Button>
-                    ) : null}
                     {publicationReviewError && !originatingProgress ? (
                       <Button onClick={() => void refreshPublicationReview()} variant="subtle" size="sm">Retry status</Button>
                     ) : null}
@@ -2774,14 +2746,8 @@ export function SiteAdminWebConsole({
                       </div>
                     ) : null}
                   </div>
-                  {originatingProgress ? (
-                    <SiteAdminPublishingProgress progress={originatingProgress} />
-                  ) : null}
                 </div>
               </div>
-                <SiteAdminPublicationStatus
-                  attempt={originatingAttempt} progress={originatingProgress}
-                  onActivity={() => changeArea("release")} />
                 {documentIssues.length ? <section className={styles.validationSummary} aria-label="Fields needing attention">
                   <strong>{documentIssues.length} {documentIssues.length === 1 ? "field needs" : "fields need"} attention before publication</strong>
                   {!documentSaveIssues.length ? <p>Incomplete drafts can still be saved.</p> : null}
@@ -2792,13 +2758,13 @@ export function SiteAdminWebConsole({
                     {selectedManagedComponent ? (
                       <>
                         <div className={styles.managedSectionNav} aria-label="Collection view">
-                          <button type="button" onClick={() => editManagedComponent(selectedManagedComponent)}>Entries · {selectedManagedSummary?.count ?? 0}</button>
+                          <button type="button" onClick={() => editManagedComponent(selectedManagedComponent)}>Entries · {countLabel(selectedManagedSummary?.count)}</button>
                           <strong>Page settings</strong>
                         </div>
                         <details className={styles.editorDetails}>
                           <summary>
-                            <span>Advanced page source</span>
-                            <small>{selectedManagedComponent.embedTag}</small>
+                            <span>Page source</span>
+                            <small>Advanced · {selected.id}.mdx</small>
                           </summary>
                           <div className={styles.editorDetailsBody}>
                             <div className={styles.editorBodyShell}>
@@ -2856,16 +2822,14 @@ export function SiteAdminWebConsole({
                         componentExpandedIds={componentExpandedIds} setComponentExpandedIds={setComponentExpandedIds}
                         selectedComponentIssues={selectedComponentIssues} reviewComponentIssue={reviewComponentIssue}
                         selected={selected} collectionSource={collectionSource} applyCollectionSource={applyCollectionSource}
-                        blockingMutation={blockingMutation} componentDragId={componentDragId} componentDropId={componentDropId}
-                        setComponentDragId={setComponentDragId} setComponentDropId={setComponentDropId}
-                        handleComponentDragStart={handleComponentDragStart} handleComponentDragOver={handleComponentDragOver} handleComponentDrop={handleComponentDrop}
+                        blockingMutation={blockingMutation} dragPropsForEntry={collectionDrag.entryProps}
                         issuesForComponentEntry={issuesForComponentEntry} componentBaselineFingerprints={componentBaselineFingerprints}
                         toggleComponentEntry={toggleComponentEntry} addCourseToTerm={addCourseToTerm} setGroupEdit={setGroupEdit} teachingDefaultsRef={teachingDefaultsRef}
                       />
                     ) : (
                       <div className={styles.editorBodyShell} data-document-field="body">
                         <SiteAdminMarkdownEditor
-                          label={`${selected.title} MDX source`}
+                          label={`${selected.title} source`}
                           persistenceKey={`${actor}:${selected.kind}:${selected.id}`}
                           focusRequest={documentFocusRequest}
                           pagePreview={{ title: selected.title, routePath: selected.href, document: selected.kind === "components" ? undefined : { kind: selected.kind, slug: selected.id, source: selectedSourceDraft } }}
@@ -2926,7 +2890,7 @@ export function SiteAdminWebConsole({
                   <p className={styles.inspectorLabel}>State</p>
                   <div className={styles.inspectorPills}>
                     <span className={styles.statusPill} data-state={documentStatus.tone}>
-                      {editorStatusLabel}
+                      {documentStatus.label}
                     </span>
                     {selectedIsStructured ? (
                       <button
@@ -2942,9 +2906,6 @@ export function SiteAdminWebConsole({
                     ) : null}
                   </div>
                   {editorStatusHint ? <p className={styles.editorHint}>{editorStatusHint}</p> : null}
-                  {originatingProgress ? (
-                    <SiteAdminPublishingProgress progress={originatingProgress} compact />
-                  ) : null}
                 </section>
 
                 {inspectorOpen && selectedIsStructured && selected.kind !== "components" && selected.href ? (
@@ -3059,11 +3020,11 @@ export function SiteAdminWebConsole({
                         </div>
                         <div className={styles.assetField}>
                           <label className={styles.fieldLabel}>
-                            OG image
+                            Share image
                             <input
                               className={styles.textField}
                               data-document-field="ogImage"
-                              aria-label="OG image"
+                              aria-label="Share image"
                               aria-invalid={documentIssues.some((issue) => issue.field === "ogImage")}
                               aria-describedby={documentIssues.some((issue) => issue.field === "ogImage") ? "document-ogImage-problem" : undefined}
                               value={contentForm.ogImage}
@@ -3087,10 +3048,10 @@ export function SiteAdminWebConsole({
 
                 {selectedManagedComponent ? (
                   <section className={styles.inspectorSection}>
-                    <p className={styles.inspectorLabel}>Managed collection</p>
+                    <p className={styles.inspectorLabel}>Collection on this page</p>
                     <div className={styles.inspectorStat}>
                       <span>{selectedManagedComponent.label}</span>
-                      <strong>{formatEntryCount(selectedManagedSummary?.count ?? 0)}</strong>
+                      <strong>{entryCountLabel(selectedManagedSummary?.count)}</strong>
                     </div>
                     <Button
                       onClick={() => editManagedComponent(selectedManagedComponent)}
@@ -3103,15 +3064,7 @@ export function SiteAdminWebConsole({
                 ) : null}
 
                 <section className={styles.inspectorSection}>
-                  <p className={styles.inspectorLabel}>Version</p>
-                  <div className={styles.inspectorStat}>
-                    <span>Saved version</span>
-                    <strong title={selected.version}>{shortSha(selected.version)}</strong>
-                  </div>
-                  <div className={styles.inspectorStat}>
-                    <span>Live snapshot</span>
-                    <strong title={verifiedReview?.baselineSha}>{verifiedReview ? shortSha(verifiedReview.baselineSha) : "Not confirmed"}</strong>
-                  </div>
+                  <p className={styles.inspectorLabel}>Version history</p>
                   <SiteAdminVersionHistory
                     path={versionPathFor(selected.kind, selected.id)}
                     currentSource={selectedSourceDraft}
@@ -3130,7 +3083,7 @@ export function SiteAdminWebConsole({
                         await refreshLists();
                         recordSavedContent();
                         await refreshSummaryOnly();
-                        setNotice("Earlier version restored to drafts. Review publication when ready.");
+                        setNotice("Earlier version restored. Publish to show it on the site.");
                       } finally {
                         setBlockingMutation(false);
                       }
@@ -3142,7 +3095,7 @@ export function SiteAdminWebConsole({
                   <details className={`${styles.editorDetails} ${styles.dangerZone}`}>
                     <summary>
                       <span>Danger zone</span>
-                      <small>Delete this item</small>
+                      <small>Delete this {KIND_NOUNS[selected.kind]}</small>
                     </summary>
                     <div className={styles.editorDetailsBody}>
                       <p className={styles.editorHint}>
@@ -3157,7 +3110,7 @@ export function SiteAdminWebConsole({
                           size="sm"
                           disabled={saving}
                         >
-                          Delete {titleForKind(selected.kind).toLowerCase()}
+                          Delete {KIND_NOUNS[selected.kind]}
                         </Button>
                       </div>
                     </div>
@@ -3185,10 +3138,10 @@ export function SiteAdminWebConsole({
               {(["posts", "pages"] as const).map((value) => <button type="button" key={value}
                 aria-pressed={createKind === value} data-active={createKind === value} onClick={() => composer.update({ kind: value })}>{titleForKind(value)}</button>)}
             </div>
-            <input className={styles.editableTitle} aria-label="Title" placeholder="Untitled" value={createTitle}
+            <input className={styles.editableTitle} data-start-here aria-label="Title" placeholder="Untitled" value={createTitle}
               onChange={(event) => composer.update({ title: event.target.value })} />
             <SiteAdminMarkdownEditor label="New content body" value={createBody} onChange={(body) => composer.update({ body })}
-              minHeight={220} placeholder="Start writing…" blocking={saving} immediate />
+              minHeight={220} placeholder="Start writing, or type / for commands…" blocking={saving} immediate />
             <details className={styles.editorDetails}>
               <summary>Publication settings</summary>
               <div className={styles.editorDetailsBody}>
@@ -3217,7 +3170,9 @@ export function SiteAdminWebConsole({
       ) : null}
 
       {area === "settings" ? (
-        <SiteAdminSettingsPanel onDirtyChange={setSettingsDirty} onSavingChange={setSettingsSaving} navigationActions={settingsNavigationRef} />
+        <SiteAdminSettingsPanel onDirtyChange={setSettingsDirty} onSavingChange={setSettingsSaving} navigationActions={settingsNavigationRef}
+          {...publicationState("filesystem/site-config.json")} onSaved={recordSavedContent}
+          onReview={() => openPublicationReview(reviewScopes.has("document:filesystem/site-config.json") ? "document:filesystem/site-config.json" : "all")} />
       ) : null}
 
       {area === "release" ? (
@@ -3225,17 +3180,17 @@ export function SiteAdminWebConsole({
           <Card className={styles.releaseOverview}>
             <div className={styles.cardHeader}>
               <div>
-                <p className={styles.cardLabel}>Release status</p>
+                <p className={styles.cardLabel}>Public site</p>
                 <h2 className={styles.cardTitle}>
                   {releaseIsRunning && releaseProgress
                     ? releaseProgress.label
                     : liveSync.state === "pending"
                       ? "Ready to publish"
                       : liveSync.state === "live"
-                        ? "Live current"
-                        : summaryError
-                          ? "Release status unavailable"
-                          : release?.headline || "Refresh release status"}
+                        ? "Everything is published"
+                        : statusChecking
+                          ? "Checking the public site"
+                          : summaryError ? "Status unavailable" : "Status not confirmed"}
                 </h2>
               </div>
               {releaseIsRunning || liveSync.state !== "live" ? (
@@ -3244,23 +3199,24 @@ export function SiteAdminWebConsole({
                 </span>
               ) : null}
             </div>
-            <p className={styles.cardText}>
-              {releaseIsRunning
-                ? releaseProgress?.detail
-                : liveSync.state === "pending"
-                  ? `${liveSync.pendingCount || "Saved"} content change${
-                      liveSync.pendingCount === 1 ? " is" : "s are"
-                    } ready for the public site.`
-                  : liveSync.state === "live"
-                    ? "Saved content matches the public site."
-                    : summaryError
-                      ? `Could not load release status: ${summaryError}.`
-                      : "Release status has not loaded yet."}
-            </p>
             {releaseIsRunning && releaseProgress ? (
               <SiteAdminPublishingProgress progress={releaseProgress} />
-            ) : null}
-            <div className={styles.releaseSteps} aria-label="Release flow">
+            ) : (
+              <p className={styles.cardText}>
+                {liveSync.state === "pending"
+                  ? `${liveSync.pendingCount || "Some"} saved change${
+                      liveSync.pendingCount === 1 ? " is" : "s are"
+                    } not on the public site yet.`
+                  : liveSync.state === "live"
+                    ? "Saved content matches the public site."
+                    : statusChecking
+                      ? "Comparing your saved content with the public site…"
+                      : summaryError
+                        ? `Could not load the status: ${summaryError}`
+                        : "It is not certain that the public site shows your latest publication. Choose Refresh status to check again."}
+              </p>
+            )}
+            <div className={styles.releaseSteps} aria-label="Publishing steps">
               <div data-active={liveSync.state !== "unknown" ? "true" : "false"}>
                 <strong>Draft</strong>
                 <small>Content is saved</small>
@@ -3275,15 +3231,15 @@ export function SiteAdminWebConsole({
                   {liveSync.pendingCount > 0
                     ? `${liveSync.pendingCount} saved change${
                         liveSync.pendingCount === 1 ? "" : "s"
-                      } not yet live`
+                      } not yet published`
                     : releaseIsRunning
-                      ? "Release in progress"
-                      : liveSync.state === "unknown" ? "Draft comparison unavailable" : "No pending content"}
+                      ? "Publishing now"
+                      : liveSync.state === "unknown" ? "Not compared yet" : "Nothing to publish"}
                 </small>
               </div>
               <div data-active={liveSync.state === "live" ? "true" : "false"}>
                 <strong>Live</strong>
-                <small>{liveSync.state === "live" ? "Public site is current" : "Published snapshot"}</small>
+                <small>{liveSync.state === "live" ? "Public site is up to date" : "What visitors see now"}</small>
               </div>
             </div>
             <div className={styles.panelActions}>
@@ -3314,69 +3270,38 @@ export function SiteAdminWebConsole({
           >
             <summary>
               <span>
-                <strong>Release activity</strong>
-                <small>Source, runner health, and recent jobs</small>
+                <strong>Publishing history</strong>
+                <small>Recent jobs, the Mac mini, and the backup</small>
               </span>
               <span className={styles.muted}>
                 {releaseIsRunning
                   ? "Publishing"
-                  : releaseJobs?.[0]?.status || "No active release"}
+                  : releaseJobs?.[0] ? describeReleaseJob(releaseJobs[0]).state : ""}
               </span>
             </summary>
             <div className={styles.releaseDisclosureBody}>
-              <div className={styles.releaseMetaRow}>
-                <dl className={styles.kvGrid}>
-                  <div>
-                    <dt>Branch</dt>
-                    <dd>{formatValue(source?.branch)}</dd>
-                  </div>
-                  <div>
-                    <dt>Code</dt>
-                    <dd>{shortSha(source?.codeSha)}</dd>
-                  </div>
-                  <div>
-                    <dt>Saved source</dt>
-                    <dd>{shortSha(source?.contentSha)}</dd>
-                  </div>
-                  <div>
-                    <dt>Deploy needed</dt>
-                    <dd>{source?.pendingDeploy === true ? "Yes" : source?.pendingDeploy === false ? "No" : source?.storeKind === "db" ? "Reviewed separately" : "Unknown"}</dd>
-                  </div>
-                  <div>
-                    <dt>Live Worker</dt>
-                    <dd title={summary?.livePublication?.workerVersionId}>{summary?.livePublication ? shortSha(summary.livePublication.workerVersionId) : "Unknown"}</dd>
-                  </div>
-                  <div>
-                    <dt>Published snapshot</dt>
-                    <dd title={summary?.livePublication?.snapshotSha || undefined}>{summary?.livePublication?.snapshotSha ? shortSha(summary.livePublication.snapshotSha) : "Unknown"}</dd>
-                  </div>
-                  <div>
-                    <dt>Last verified</dt>
-                    <dd>{summary?.livePublication?.verifiedAt ? <time dateTime={summary.livePublication.verifiedAt}>{formatWhen(summary.livePublication.verifiedAt)}</time> : "Not confirmed"}</dd>
-                  </div>
-                </dl>
-                <div className={styles.releaseRunnerSummary}>
-                  <span>Runner</span>
-                  <strong>
-                    {releaseProgress?.runnerState === "offline"
-                      ? "Offline"
-                      : activeReleaseRunners[0]?.status ||
-                        (summaryError ? "Unavailable" : "Not seen")}
-                  </strong>
-                  <small>
-                    Release jobs use the shared Site Admin queue. A queued job is preserved if
-                    the runner is temporarily unavailable.
-                  </small>
-                  <span>Backup</span>
-                  <strong>{summary?.backup ? BACKUP_STATE_LABELS[summary.backup.state] : "Unavailable"}</strong>
+              <dl className={styles.kvGrid}>
+                <div>
+                  <dt>Last publication checked</dt>
+                  <dd>{summary?.livePublication?.verifiedAt ? <time dateTime={summary.livePublication.verifiedAt}>{formatWhen(summary.livePublication.verifiedAt)}</time> : "Not confirmed"}</dd>
+                </div>
+                <div>
+                  <dt>Mac mini that publishes</dt>
+                  <dd>
+                    {releaseProgress?.runnerState === "offline" ? "Offline"
+                      : releaseRunner ? releaseRunner.status === "running" ? "Working" : "Ready"
+                        : summaryError ? "Unavailable" : "Not seen yet"}
+                  </dd>
+                  {releaseRunner?.lastSeenAt ? <small>Last seen {formatWhen(releaseRunner.lastSeenAt)}</small> : null}
+                </div>
+                <div>
+                  <dt>Backup</dt>
+                  <dd>{summary?.backup ? BACKUP_STATE_LABELS[summary.backup.state] : "Unavailable"}</dd>
                   {summary?.backup ? <small>{summary.backup.message}</small> : null}
                 </div>
-              </div>
+              </dl>
               <div className={styles.releaseJobsHeader}>
-                <div>
-                  <strong>Recent jobs</strong>
-                  <small>Latest release activity across clients</small>
-                </div>
+                <strong>Recent jobs</strong>
                 <Button onClick={() => void refreshReleaseJobs()} variant="subtle" size="sm">
                   Reload
                 </Button>
@@ -3384,25 +3309,21 @@ export function SiteAdminWebConsole({
               {releaseJobsError ? (
                 <p className={styles.cardText}>{releaseJobsError}</p>
               ) : releaseJobs === null ? (
-                <LoadingState label="Loading release jobs…" />
+                <LoadingState label="Loading recent jobs…" />
               ) : releaseJobs.length === 0 ? (
-                <p className={styles.cardText}>No release jobs recorded yet.</p>
+                <p className={styles.cardText}>Nothing has been published from here yet.</p>
               ) : (
                 <ul className={styles.contentIndexList}>
                   {releaseJobs.slice(0, 6).map((job) => (
                     <li key={job.id}>
                       <div className={styles.contentIndexRow}>
                         <span className={styles.contentIndexPrimary}>
-                          <strong>{job.script || job.action}</strong>
-                          <small>
-                            {job.id} · {job.target}
-                          </small>
+                          <strong>{describeReleaseJob(job).title}</strong>
+                          {job.status === "failed" && job.error ? <small title={job.error}>{job.error}</small> : null}
                         </span>
                         <span className={styles.contentIndexMeta}>
-                          <span className={styles.contentStateBadge}>{job.status}</span>
-                          <small>
-                            {job.phase || formatWhen(job.updatedAt || job.createdAt)}
-                          </small>
+                          <span className={styles.contentStateBadge} data-problem={job.status === "failed"}>{describeReleaseJob(job).state}</span>
+                          <small>{formatWhen(job.finishedAt || job.createdAt)}</small>
                         </span>
                       </div>
                     </li>
@@ -3416,10 +3337,28 @@ export function SiteAdminWebConsole({
             <summary>
               <span>
                 <strong>Diagnostics and recovery</strong>
-                <small>Build details and raw status endpoints</small>
+                <small>Technical details of the running version</small>
               </span>
             </summary>
             <div className={styles.releaseDisclosureBody}>
+              <dl className={styles.kvGrid}>
+                <div>
+                  <dt>Branch</dt>
+                  <dd>{formatValue(source?.branch)}</dd>
+                </div>
+                <div>
+                  <dt>Code</dt>
+                  <dd>{shortSha(source?.codeSha)}</dd>
+                </div>
+                <div>
+                  <dt>Live Worker</dt>
+                  <dd title={summary?.livePublication?.workerVersionId}>{summary?.livePublication ? shortSha(summary.livePublication.workerVersionId) : "Unknown"}</dd>
+                </div>
+                <div>
+                  <dt>Published content</dt>
+                  <dd title={summary?.livePublication?.snapshotSha || undefined}>{summary?.livePublication?.snapshotSha ? shortSha(summary.livePublication.snapshotSha) : "Unknown"}</dd>
+                </div>
+              </dl>
               <SiteAdminStatusPanel />
               <div className={styles.linkRow}>
                 <Link href="/api/site-admin/status">API status</Link>
@@ -3436,9 +3375,9 @@ export function SiteAdminWebConsole({
           {renderContentLibrary()}
           <SiteAdminHomeEditor home={home} homePersistence={homePersistence}
             homeTitle={homeTitle} setHomeTitle={setHomeTitle} homeBody={homeBody} setHomeBody={setHomeBody}
-            homeDirty={homeDirty} saving={saving} publicationState={publicationState} shortSha={shortSha}
+            homeDirty={homeDirty} saving={saving} publicationState={publicationState}
             onReview={() => openPublicationReview("document:home.json")} beforeRestore={navigation.authorize}
-            onRestored={async () => { await refreshAll(); recordSavedContent(); setNotice("Earlier Home draft restored. Review publication when ready."); }}
+            onRestored={async () => { await refreshAll(); recordSavedContent(); setNotice("Earlier Home draft restored. Publish to show it on the site."); }}
             onRestoringChange={setVersionRestoring}
             actor={actor} blockingMutation={blockingMutation}
           />
@@ -3459,12 +3398,11 @@ export function SiteAdminWebConsole({
             navigationActions={announcementNavigationRef}
             onSaved={(action) => {
               recordSavedContent();
-              void (async () => {
-                await refreshSummaryOnly();
-                setNotice(action === "restore"
-                  ? "Earlier announcements restored. Review publication when ready."
-                  : `Announcement draft ${action === "delete" ? "deleted" : "saved"}. Review publication when ready.`);
-              })();
+              void refreshSummaryOnly();
+              // The editor itself shows that a draft was saved.
+              if (action !== "save") setNotice(action === "restore"
+                ? "Earlier announcements restored. Publish to show them on the site."
+                : "Announcement deleted. It stays on the site until you publish.");
             }}
           />
         </section>
@@ -3475,9 +3413,9 @@ export function SiteAdminWebConsole({
           {renderContentLibrary()}
           <SiteAdminNowEditor now={now} nowPersistence={nowPersistence}
             nowText={nowText} setNowText={setNowText} nowDate={nowDate} setNowDate={setNowDate} nowContext={nowContext} setNowContext={setNowContext} nowLocation={nowLocation} setNowLocation={setNowLocation} editingHistoryId={editingHistoryId} setEditingHistoryId={setEditingHistoryId} historyText={historyText} setHistoryText={setHistoryText} historyDate={historyDate} setHistoryDate={setHistoryDate}
-            nowDirty={nowDirty} saving={saving} publicationState={publicationState} shortSha={shortSha}
+            nowDirty={nowDirty} saving={saving} publicationState={publicationState}
             onReview={() => openPublicationReview("document:now.json")} beforeRestore={navigation.authorize}
-            onRestored={async () => { await refreshAll(); recordSavedContent(); setNotice("Earlier Now draft restored. Review publication when ready."); }}
+            onRestored={async () => { await refreshAll(); recordSavedContent(); setNotice("Earlier Now draft restored. Publish to show it on the site."); }}
             onRestoringChange={setVersionRestoring}
              formatWhen={formatWhen} saveHistoryEdit={saveHistoryEdit} startHistoryEdit={startHistoryEdit} deleteHistory={deleteHistory}
           />
@@ -3510,7 +3448,7 @@ export function SiteAdminWebConsole({
         initialScope={publicationReviewScope}
         busy={releaseSaving} disabled={hasUnsavedChanges || saving || releaseSaving || releaseIsRunning || !contentPublishActionForBrowser()}
         hasUnsaved={hasUnsavedChanges}
-        target={contentPublishActionForBrowser() === "publish-content-production" ? "Production" : contentPublishActionForBrowser() === "publish-content-staging" ? "Staging" : "Local preview"}
+        target={contentPublishActionForBrowser() === "publish-content-production" ? "the live site" : contentPublishActionForBrowser() === "publish-content-staging" ? "the test site" : "nowhere (this is a local copy)"}
         readScope={readScopedPublicationReview}
         onClose={() => setPublishReviewOpen(false)} onRefresh={() => void refreshPublicationReview()} onConfirm={(reviewed) => void publishSavedContent(reviewed)}
         onIssue={async (issue) => {

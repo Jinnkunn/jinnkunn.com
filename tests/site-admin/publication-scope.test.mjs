@@ -20,7 +20,9 @@ const baseline = publicationSnapshot({
 test("single News selection does not publish another entry or a broken unrelated draft", () => {
   const draftNews = `---\ntitle: News\n---\n\n${row("new", "Selected entry")}\n\n${row("news-1", "Unpublished revision to A")}\n\n${row("news-2", "Old entry B")}\n`;
   const saved = publicationSnapshot({ ...baseline.sources, [news]: draftNews, [post]: '---\ntitle: ""\n---\n' });
-  assert.ok(publicationScopeOptions(saved, baseline).some((option) => option.id === "news:new"));
+  assert.deepEqual(publicationScopeOptions(saved, baseline).find((option) => option.id === "news:new"), {
+    id: "news:new", label: "News: 2026-03-21 · Selected entry",
+  });
   const selected = publicationCandidate(saved, baseline, "news:new");
   assert.equal(selected.sources[post], baseline.sources[post]);
   assert.match(selected.sources[news], /Selected entry/);
@@ -87,6 +89,19 @@ test("single document edits preserve Live and refuse route changes or links to a
   const hidden = publicationSnapshot({ ...changed.sources, [post]: changed.sources[post].replace("title: Example", "title: Example\ndraft: true") });
   assert.throws(() => publicationCandidate(hidden, baseline, `document:${post}`), /affects site structure/);
   assert.equal(publicationCandidate(linked, baseline, "all").sha, linked.sha);
+});
+
+test("Site settings can be published on their own, unless a link in them needs an unpublished page", () => {
+  const file = "filesystem/site-config.json";
+  const settings = (config) => JSON.stringify({ settings: { siteName: "Example", ...config.settings }, nav: config.nav || [] });
+  const live = publicationSnapshot({ ...baseline.sources, [file]: settings({}) });
+  const withCv = settings({ settings: { cvUrl: "https://files.example.test/cv.pdf" } });
+  const saved = publicationSnapshot({ ...live.sources, [file]: withCv, [post]: `${header}Unfinished edit.`, "home.json": '{"title":"Edited"}' });
+  assert.deepEqual(publicationCandidate(saved, live, `document:${file}`).sources, { ...live.sources, [file]: withCv });
+  assert.deepEqual(publicationScopeOptions(saved, live).map(({ label }) => label).sort(), ["Example", "Site settings"]);
+
+  const linked = publicationSnapshot({ ...saved.sources, [file]: settings({ nav: [{ label: "Talks", href: "/talks" }] }), "pages/talks.mdx": header });
+  assert.throws(() => publicationCandidate(linked, live, `document:${file}`), /references unpublished content/);
 });
 
 test("single Teaching edits preserve Live neighbors and require a stable group and order", () => {

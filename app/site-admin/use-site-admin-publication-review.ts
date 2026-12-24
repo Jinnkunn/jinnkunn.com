@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PublicationReview } from "@/lib/shared/publication-snapshot";
 
-export function useSiteAdminPublicationReview({ ready, read, onCountChange }: {
-  ready: boolean; read: (signal: AbortSignal) => Promise<PublicationReview>; onCountChange: (count: number) => void;
+export function useSiteAdminPublicationReview({ read, onCountChange }: {
+  read: (signal: AbortSignal) => Promise<PublicationReview>; onCountChange: (count: number) => void;
 }) {
   const [publicationReview, setReview] = useState<PublicationReview | null>(null);
   const [publicationReviewError, setError] = useState("");
@@ -27,7 +27,8 @@ export function useSiteAdminPublicationReview({ ready, read, onCountChange }: {
       return null;
     } finally { if (!request.signal.aborted) setLoading(false); }
   }, []);
-  useEffect(() => { if (ready) void refreshPublicationReview(); }, [ready, refreshPublicationReview]);
+  // At the start, and again when the review window opens.
+  useEffect(() => { void refreshPublicationReview(); }, [refreshPublicationReview]);
   useEffect(() => { if (publishReviewOpen) void refreshPublicationReview(); }, [publishReviewOpen, refreshPublicationReview]);
   useEffect(() => () => pending.current?.abort(), []);
   return { publicationReview, publicationReviewError, setPublicationReviewError: setError, publicationReviewLoading, publishReviewOpen, setPublishReviewOpen, refreshPublicationReview };

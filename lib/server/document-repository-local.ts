@@ -144,45 +144,50 @@ export function createLocalDocumentRepository(
     }
   }
 
-  return {
-    kind: "filesystem",
+  async function readFolder(prefix: string, recursive = false) {
+    const out: { entry: DocumentEntry; data: Uint8Array }[] = [];
 
-    async list(prefix, listOptions) {
-      const normalizedPrefix = normalizeDocumentPath(prefix);
-      const out: DocumentEntry[] = [];
-
-      async function walk(directoryPath: string): Promise<void> {
-        const directory = resolve(directoryPath);
-        let names: string[];
-        try {
-          names = await fs.readdir(directory.fullPath);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-          throw error;
+    async function walk(directoryPath: string): Promise<void> {
+      const directory = resolve(directoryPath);
+      let names: string[];
+      try {
+        names = await fs.readdir(directory.fullPath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+        throw error;
+      }
+      for (const name of names) {
+        const documentPath = normalizeDocumentPath(`${directoryPath}/${name}`);
+        const resolved = resolve(documentPath);
+        const stat = await fs.stat(resolved.fullPath);
+        if (stat.isDirectory()) {
+          if (recursive) await walk(documentPath);
+          continue;
         }
-        for (const name of names) {
-          const documentPath = normalizeDocumentPath(`${directoryPath}/${name}`);
-          const resolved = resolve(documentPath);
-          const stat = await fs.stat(resolved.fullPath);
-          if (stat.isDirectory()) {
-            if (listOptions?.recursive) await walk(documentPath);
-            continue;
-          }
-          if (!stat.isFile()) continue;
-          const data = await fs.readFile(resolved.fullPath);
-          out.push({
+        if (!stat.isFile()) continue;
+        const data = await fs.readFile(resolved.fullPath);
+        out.push({
+          entry: {
             name,
             path: documentPath,
             version: sha1Bytes(data),
             size: data.byteLength,
             updatedAt: stat.mtimeMs,
-          });
-        }
+          },
+          data,
+        });
       }
+    }
 
-      await walk(normalizedPrefix);
-      out.sort((left, right) => left.path.localeCompare(right.path));
-      return out;
+    await walk(normalizeDocumentPath(prefix));
+    return out.sort((left, right) => left.entry.path.localeCompare(right.entry.path));
+  }
+
+  return {
+    kind: "filesystem",
+
+    async list(prefix, listOptions) {
+      return (await readFolder(prefix, listOptions?.recursive)).map(({ entry }) => entry);
     },
 
     async stat(input) {
@@ -212,6 +217,13 @@ export function createLocalDocumentRepository(
       return document
         ? { path: document.path, content: asUtf8(document.data), version: document.version }
         : null;
+    },
+
+    async readTexts(prefix, listOptions) {
+      return (await readFolder(prefix, listOptions?.recursive))
+        // A folder holds no mark for binary files; a zero byte gives them away.
+        .filter(({ data }) => !data.includes(0))
+        .map(({ entry, data }) => ({ path: entry.path, content: asUtf8(data), version: entry.version }));
     },
 
     async readBinary(input) {

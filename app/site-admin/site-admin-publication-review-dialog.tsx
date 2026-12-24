@@ -43,7 +43,7 @@ export function SiteAdminPublicationReviewDialog({ review, loading, error, busy,
   const warnings = active?.validation?.warnings.filter((issue) => !issue.hidden) || [];
   const draftWarnings = active?.validation?.warnings.filter((issue) => issue.hidden) || [];
   return <SiteAdminActionDialog title="Review publication" onClose={onClose} wide busy={busy}>
-    <p className={styles.cardText}>Target: <strong>{target}</strong></p>
+    <p className={styles.cardText}>Publishing to: <strong>{target}</strong></p>
     <div className={styles.publicationScope}>
       <label htmlFor={scopeId}>Changes to publish</label>
       <select id={scopeId} className={styles.textField} value={scope} disabled={busy || loading} onChange={(event) => { setLoaded(undefined); setScope(event.target.value); }}>
@@ -57,7 +57,7 @@ export function SiteAdminPublicationReviewDialog({ review, loading, error, busy,
       : canReadScope ? <p className={styles.cardText}>Only the changes shown here will go live. Other drafts stay saved.</p> : null}
     {!waiting && unavailable ? <p role="status">This edit has no independent saved update. Choose another update or explicitly review all saved changes.</p> : null}
     {hasUnsaved ? <p role="alert">Save your open draft before confirming publication.</p> : null}
-    {waiting ? <p role="status">Comparing saved content with the published snapshot…</p> : null}
+    {waiting ? <p role="status">Comparing your saved content with the public site…</p> : null}
     {activeError ? <p role="alert">{activeError}</p> : null}
     {blockers.length ? <section aria-label="Publication issues">
       <h3 className={styles.reviewHeading}>Needs attention before publishing</h3>
@@ -81,7 +81,7 @@ export function SiteAdminPublicationReviewDialog({ review, loading, error, busy,
     <div className={styles.conflictActions}>
       <Button variant="subtle" onClick={onClose}>Cancel</Button>
       <Button variant="subtle" disabled={waiting || busy} onClick={() => { setRefresh((value) => value + 1); onRefresh(); }}>Refresh review</Button>
-      <Button tone="accent" disabled={disabled || needsSelection || waiting || Boolean(activeError) || !active?.changes.length || blockers.length > 0} onClick={() => active && onConfirm(active)}>{scope === "all" ? "Publish all changes" : "Publish selection"}</Button>
+      <Button tone="accent" disabled={disabled || needsSelection || waiting || Boolean(activeError) || !active?.changes.length || blockers.length > 0} aria-busy={busy} onClick={() => active && onConfirm(active)}>{busy ? "Publishing…" : scope === "all" ? "Publish all changes" : "Publish selection"}</Button>
     </div>
   </SiteAdminActionDialog>;
 }

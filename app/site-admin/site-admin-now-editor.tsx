@@ -22,12 +22,12 @@ historyText: string; setHistoryText: Dispatch<SetStateAction<string>>;
 historyDate: string; setHistoryDate: Dispatch<SetStateAction<string>>;
  nowDirty: boolean; saving: boolean;
  publicationState: (path: string) => { pending: boolean; live: boolean };
- shortSha: (sha?: string) => string; onReview: () => void; beforeRestore: () => Promise<boolean>;
+ onReview: () => void; beforeRestore: () => Promise<boolean>;
  onRestored: () => Promise<void>;
  onRestoringChange: (saving: boolean) => void;
   formatWhen: (value: string | number | undefined) => string; saveHistoryEdit: () => Promise<void>; startHistoryEdit: (item: SiteAdminNowUpdate) => void; deleteHistory: (id: string) => Promise<void>;
 };
-export function SiteAdminNowEditor({ now, nowPersistence, nowText, setNowText, nowDate, setNowDate, nowContext, setNowContext, nowLocation, setNowLocation, editingHistoryId, setEditingHistoryId, historyText, setHistoryText, historyDate, setHistoryDate, nowDirty, saving, publicationState, shortSha, onReview, beforeRestore, onRestored, onRestoringChange, formatWhen, saveHistoryEdit, startHistoryEdit, deleteHistory }: Props) {
+export function SiteAdminNowEditor({ now, nowPersistence, nowText, setNowText, nowDate, setNowDate, nowContext, setNowContext, nowLocation, setNowLocation, editingHistoryId, setEditingHistoryId, historyText, setHistoryText, historyDate, setHistoryDate, nowDirty, saving, publicationState, onReview, beforeRestore, onRestored, onRestoringChange, formatWhen, saveHistoryEdit, startHistoryEdit, deleteHistory }: Props) {
  return (
           <div className={styles.nowEditorStack}>
             <Card className={styles.formPanel}>
@@ -77,14 +77,11 @@ export function SiteAdminNowEditor({ now, nowPersistence, nowText, setNowText, n
                 />
               </label>
             </div>
-            <p className={styles.editorHint}>
-              Saved content can be published from the Publish tab.
-            </p>
             {now ? (
               <details className={styles.editorDetails}>
                 <summary>
                   <span>Version history</span>
-                  <small>{shortSha(now.sourceVersion.fileSha)}</small>
+                  <small>Compare or restore earlier drafts</small>
                 </summary>
                 <div className={styles.editorDetailsBody}>
                   <SiteAdminVersionHistory

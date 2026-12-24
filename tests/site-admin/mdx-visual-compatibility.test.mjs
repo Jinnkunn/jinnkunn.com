@@ -24,6 +24,28 @@ test("visual MDX compatibility accepts Markdown, GFM, math, and static component
   assert.deepEqual(result, { compatible: true, issues: [] });
 });
 
+test("visual MDX compatibility accepts styled dividers that stand alone", () => {
+  const divider = '<hr style={{ border: 0, marginBlock: "var(--ds-space-6)" }} />';
+  for (const source of [
+    `One\n\n${divider}\n\nTwo`,
+    `One\n\n${divider}`,
+    `One\n\n${divider}  \r\n\r\nTwo`,
+    `<hr\n  className="line"\n/>\n\nTwo`,
+  ]) {
+    assert.deepEqual(analyzeVisualMdxCompatibility(source), { compatible: true, issues: [] }, source);
+  }
+
+  // The editor would swallow the next line, or cut the tag in two.
+  for (const source of [
+    `One\n\n${divider}\nTwo`,
+    `One\n\n<hr\n\n  className="line"\n/>\n\nTwo`,
+    `One ${divider} two`,
+    `One\n\n<hr></hr>\n\nTwo`,
+  ]) {
+    assert.equal(analyzeVisualMdxCompatibility(source).compatible, false, source);
+  }
+});
+
 test("visual MDX compatibility rejects paired components and reports their line", () => {
   const result = analyzeVisualMdxCompatibility(
     ["Intro", "", '<Toggle title="References">', "Body", "</Toggle>"].join("\n"),
