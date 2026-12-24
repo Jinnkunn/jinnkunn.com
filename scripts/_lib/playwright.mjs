@@ -11,12 +11,25 @@ import { chromium } from "playwright-core";
  * per script and keeps the launch policy consistent.
  */
 
+// The live site loads its visitor counters from these hosts. Our own checks open many
+// pages, and most of the counted visits used to be theirs, so their browser cannot
+// find these hosts. A script that passes its own rules replaces these ones, which is
+// fine for a local server: it loads no counter.
+const NOT_COUNTED =
+  "--host-resolver-rules=MAP static.cloudflareinsights.com ~NOTFOUND, MAP www.googletagmanager.com ~NOTFOUND";
+
 export async function launchBrowser(options = {}) {
-  const { headless = true, channel = process.env.PLAYWRIGHT_CHANNEL || "chrome", ...rest } = options;
+  const {
+    headless = true,
+    channel = process.env.PLAYWRIGHT_CHANNEL || "chrome",
+    args = [],
+    ...rest
+  } = options;
+  const launch = { headless, args: [NOT_COUNTED, ...args], ...rest };
   try {
-    return await chromium.launch({ channel, headless, ...rest });
+    return await chromium.launch({ channel, ...launch });
   } catch {
-    return await chromium.launch({ headless, ...rest });
+    return await chromium.launch(launch);
   }
 }
 

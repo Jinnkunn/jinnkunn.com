@@ -17,7 +17,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { chromium } from "playwright-core";
+
+import { launchBrowser } from "../_lib/playwright.mjs";
 
 const ROOT = process.cwd();
 const OUT_DIR = path.join(ROOT, "output", "playwright", "search");
@@ -84,15 +85,6 @@ function startNext(root, port) {
     stdio: "inherit",
     env: { ...process.env, PORT: String(port) },
   });
-}
-
-async function launchBrowser() {
-  // Prefer system Chrome when available, but fall back for CI runners.
-  try {
-    return await chromium.launch({ channel: "chrome", headless: true });
-  } catch {
-    return await chromium.launch({ headless: true });
-  }
 }
 
 async function openSearch(page) {

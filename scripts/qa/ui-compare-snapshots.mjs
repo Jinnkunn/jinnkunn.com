@@ -20,9 +20,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "playwright-core";
 import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
+
+import { launchBrowser } from "../_lib/playwright.mjs";
 
 const ROOT = process.cwd();
 const OUT_DIR = path.join(ROOT, "output", "playwright", "compare");
@@ -62,16 +63,6 @@ function urlFor(origin, p) {
   const base = normalizeOrigin(origin);
   if (!base) throw new Error("Missing origin");
   return `${base}${p}`;
-}
-
-async function launchBrowser() {
-  // Prefer system Chrome when available (local dev), but fall back to bundled Chromium
-  // (GitHub Actions runners may not expose the "chrome" channel).
-  try {
-    return await chromium.launch({ channel: "chrome", headless: true });
-  } catch {
-    return await chromium.launch({ headless: true });
-  }
 }
 
 async function captureSet({ origin, prefix, viewports, targets, runDir }) {

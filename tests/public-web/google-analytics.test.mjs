@@ -1,12 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import vm from "node:vm";
+
+import { chromium } from "playwright-core";
 
 import {
   buildGoogleAnalyticsInitScript,
   isGoogleAnalyticsId,
   normalizeGoogleAnalyticsId,
 } from "../../lib/shared/google-analytics.ts";
+import { launchBrowser } from "../../scripts/_lib/playwright.mjs";
 
 test("google analytics: normalizes GA4 measurement ids", () => {
   assert.equal(normalizeGoogleAnalyticsId(" g-abc123def4 "), "G-ABC123DEF4");
@@ -57,4 +61,20 @@ test("google analytics: only visits to the public pages of the live site are cou
     "https://site.example.test/site-admin/content",
     "https://site.example.test/auth?next=/private",
   ]) assert.deepEqual(visit(address), { loaded: [], commands: [] }, address);
+});
+
+test("google analytics: our own checks of the live site are not counted", async (t) => {
+  t.mock.method(chromium, "launch", async (options) => options);
+  const { args } = await launchBrowser({ args: ["--no-proxy-server"] });
+  assert.equal(args.length, 2);
+  assert.match(args[0], /^--host-resolver-rules=/);
+  for (const host of ["www.googletagmanager.com", "static.cloudflareinsights.com"]) {
+    assert.ok(args[0].includes(`MAP ${host} ~NOTFOUND`), host);
+  }
+  // These can open the live site. A browser that they start on their own would be counted.
+  for (const name of ["production-style-regression", "search-snapshots", "smoke-prod", "ui-compare-snapshots"]) {
+    const script = readFileSync(new URL(`../../scripts/qa/${name}.mjs`, import.meta.url), "utf8");
+    assert.match(script, /launchBrowser\(/, name);
+    assert.doesNotMatch(script, /playwright-core/, name);
+  }
 });
