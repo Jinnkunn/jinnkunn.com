@@ -1,15 +1,23 @@
 import type { RouteManifestItem } from "../routes-manifest";
-import { asRecordArray, isRecord, readTrimmedString } from "../notion/coerce.ts";
 import { normalizeProtectedAccessMode } from "../shared/access.ts";
 import { HIERARCHY_TRAVERSAL_LIMIT } from "../shared/hierarchy.ts";
+import { isObject } from "../shared/object-utils.ts";
 import { compactId, normalizeRoutePath } from "../shared/route-utils.ts";
 import type { AdminConfig, EffectiveAccess, RouteTree } from "./route-explorer-types.ts";
+
+function asRecordArray(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter(isObject) : [];
+}
+
+function readTrimmedString(value: unknown): string {
+  return String(value ?? "").trim();
+}
 
 export function parseAdminRoutesPayload(
   payload: unknown,
   items: RouteManifestItem[],
 ): AdminConfig {
-  const raw = isRecord(payload) ? payload : {};
+  const raw = isObject(payload) ? payload : {};
   const overridesInput = asRecordArray(raw.overrides);
   const protectedInput = asRecordArray(raw.protectedRoutes);
 

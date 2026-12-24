@@ -14,7 +14,7 @@ function isObject(x: unknown): x is Record<string, unknown> {
 }
 
 export function parseAllowedContentUsers(): Set<string> {
-  // 1) Notion-controlled allowlist (compiled at deploy time).
+  // 1) Allowlist from Settings (compiled at deploy time).
   let fromConfig: string[] = [];
   try {
     const cfg = siteConfig as unknown;

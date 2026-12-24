@@ -57,14 +57,10 @@ const nextConfig = {
   async redirects() {
     const out = [];
 
-    // Notion-imported media still lives under `/notion-assets/<hash>.png`
-    // in the admin's content because that's the path the legacy
-    // `scripts/content/sync-notion.mjs` writer used. The deployed Cloudflare
-    // Worker doesn't serve from `public/`, so the actual asset lives on
-    // R2 (cdn.jinkunchen.com). Redirect any `/notion-assets/*` request
-    // to its CDN counterpart so admin-saved relative URLs keep working
-    // without us having to rewrite content/home.json on every save.
-    // Permanent (308) so browsers + Cloudflare cache the bounce.
+    // Pictures that once came from Notion are saved in the content as
+    // `/notion-assets/<hash>.png`. The files are in R2 (cdn.jinkunchen.com),
+    // so send those addresses there. Permanent (308), so browsers and
+    // Cloudflare can cache it.
     out.push({
       source: "/notion-assets/:path*",
       destination: "https://cdn.jinkunchen.com/notion-assets/:path*",

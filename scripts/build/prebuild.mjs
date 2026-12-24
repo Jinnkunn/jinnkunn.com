@@ -45,8 +45,7 @@ function ensureGeneratedStubs() {
     fs.writeFileSync(file, JSON.stringify(obj, null, 2) + "\n", "utf8");
   };
 
-  // These files are imported at build time (edge / proxy) so CI must have *something*
-  // even when NOTION_* is not configured.
+  // The app imports these files at build time, so every checkout must have *something*.
   writeIfMissing("routes.json", {});
   writeIfMissing("routes-manifest.json", []);
   writeIfMissing("search-index.json", []);
@@ -610,7 +609,7 @@ export function buildContentIndexes(root = process.cwd()) {
   return { routes, searchIndex, warnings, fileCount };
 }
 
-function writeContentIndexes({ writeSearchIndex = true } = {}) {
+function writeContentIndexes() {
   const root = process.cwd();
   const generatedDir = path.join(root, "content", "generated");
   fs.mkdirSync(generatedDir, { recursive: true });
@@ -631,9 +630,7 @@ function writeContentIndexes({ writeSearchIndex = true } = {}) {
   }
 
   writeIfChanged(path.join(generatedDir, "content-routes.json"), routes);
-  if (writeSearchIndex) {
-    writeIfChanged(path.join(generatedDir, "search-index.json"), searchIndex);
-  }
+  writeIfChanged(path.join(generatedDir, "search-index.json"), searchIndex);
 
   const published = routes.filter((r) => !r.draft).length;
   console.log(
@@ -649,9 +646,7 @@ function resolveMode() {
   // content pipeline; everything else falls through to the legacy `stubs`
   // default.
   const explicit = String(process.env.CONTENT_SYNC_MODE || "").trim().toLowerCase();
-  if (explicit === "notion" || explicit === "stubs" || explicit === "db") {
-    return explicit;
-  }
+  if (explicit === "stubs" || explicit === "db") return explicit;
   const storage = String(process.env.SITE_ADMIN_STORAGE || "").trim().toLowerCase();
   if (storage === "db") return "db";
   return "stubs";
@@ -689,25 +684,6 @@ export async function main() {
   }
 
   const mode = resolveMode();
-
-  if (mode === "notion") {
-    const hasNotion =
-      Boolean(process.env.NOTION_TOKEN) && Boolean(process.env.NOTION_SITE_ADMIN_PAGE_ID);
-    if (!hasNotion) {
-      throw new Error(
-        "CONTENT_SYNC_MODE=notion requires NOTION_TOKEN and NOTION_SITE_ADMIN_PAGE_ID",
-      );
-    }
-    console.log("[prebuild] CONTENT_SYNC_MODE=notion; running Notion sync...");
-    await run("npm", ["run", "sync:notion"]);
-    ensureGeneratedStubs();
-    // Notion sync indexes rendered Notion pages (including raw-HTML routes),
-    // which is a superset of the MDX tree; leave its search index alone.
-    writeContentIndexes({ writeSearchIndex: false });
-    writeComponentSourceManifest();
-    writeBaseline();
-    return;
-  }
 
   if (mode === "db") {
     console.log("[prebuild] CONTENT_SYNC_MODE=db; dumping content from D1...");

@@ -41,7 +41,6 @@ saves to those files, so check `git status` before you commit.
 - `db` (default when `SITE_ADMIN_STORAGE=db`): first copy the content of a D1
   database into `content/`, without the password-protected pages.
   `SITE_ADMIN_DB_ENV` picks the database: `staging` or `production`.
-- `notion`: the old import from Notion. The site no longer uses it.
 
 The release and publish commands fetch the right content themselves and set this
 mode for their own build.

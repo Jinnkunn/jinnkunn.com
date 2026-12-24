@@ -264,7 +264,7 @@ type WithSiteAdminOptions = RequireSiteAdminOptions & {
  * trivial (cookie decode, JWT verify, allowlist lookup). Throttling
  * before the handler runs both blunts brute-force attempts against
  * token/session decoding and protects the heavier downstream work
- * (Notion reads, D1 writes) from a flood.
+ * (D1 reads and writes) from a flood.
  */
 export function applyAdminRateLimit(
   req: NextRequest,

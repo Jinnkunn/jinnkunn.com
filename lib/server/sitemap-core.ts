@@ -20,7 +20,6 @@ import type { ProtectedRoute } from "@/lib/shared/protected-route";
 import { canonicalizeRoutePath, compactId, normalizeRoutePath } from "@/lib/shared/route-utils";
 import { parseSitemapExcludeEntries } from "@/lib/shared/sitemap-excludes";
 import { readContentJson } from "@/lib/server/content-json";
-import { listRawHtmlFiles } from "@/lib/server/content-files";
 
 export type SitemapNode = {
   routePath: string;
@@ -79,11 +78,6 @@ type RouteSources = {
   routeMtimeMs: Map<string, number>;
   routeTitles: Map<string, string>;
 };
-
-function routePathFromRawRelPath(relPath: string): string {
-  if (relPath === "index") return "/";
-  return normalizeRoutePath(`/${String(relPath || "").replace(/^\/+/, "")}`) || "/";
-}
 
 function isPublicSitemapRoute(routePath: string): boolean {
   const p = normalizeRoutePath(routePath || "/") || "/";
@@ -370,10 +364,6 @@ function collectRouteSources(ctx: SitemapExclusionContext): RouteSources {
     if (cleanTitle && !routeTitles.has(canonical)) routeTitles.set(canonical, cleanTitle);
   };
 
-  for (const file of listRawHtmlFiles()) {
-    const routePath = routePathFromRawRelPath(file.relPath);
-    tryAdd(routePath, file.mtimeMs);
-  }
   for (const route of collectContentRoutes()) tryAdd(route.routePath, route.lastmodMs, route.title);
   for (const extraRoute of EXTRA_ROUTES) tryAdd(extraRoute);
   tryAdd("/blog");

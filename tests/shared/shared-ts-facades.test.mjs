@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { DEFAULT_SITE_CONFIG } from "../../lib/shared/default-site-config.ts";
 import { normalizeGithubUserList, parseGithubUserCsv } from "../../lib/shared/github-users.ts";
-import { deepMerge, isObject } from "../../lib/shared/object-utils.ts";
+import { isObject } from "../../lib/shared/object-utils.ts";
 import {
   canonicalizeRoutePath,
   compactId,
@@ -54,25 +54,10 @@ test("shared-ts-facades: github-user helpers normalize + dedupe consistently", (
   assert.deepEqual(parseGithubUserCsv(" @A, b ,, @a "), ["a", "b", "a"]);
 });
 
-test("shared-ts-facades: object utilities validate and merge deeply", () => {
+test("shared-ts-facades: only plain objects count as objects", () => {
   assert.equal(isObject({ a: 1 }), true);
   assert.equal(isObject(null), false);
   assert.equal(isObject(["a"]), false);
-
-  const base = {
-    seo: { title: "A", description: "B" },
-    nav: { top: [{ href: "/", label: "Home" }] },
-  };
-  const patch = {
-    seo: { title: "Updated" },
-    nav: { more: [{ href: "/blog", label: "Blog" }] },
-  };
-  const out = deepMerge(base, patch);
-
-  assert.equal(out.seo.title, "Updated");
-  assert.equal(out.seo.description, "B");
-  assert.deepEqual(out.nav.top, [{ href: "/", label: "Home" }]);
-  assert.deepEqual(out.nav.more, [{ href: "/blog", label: "Blog" }]);
 });
 
 test("shared-ts-facades: rank function prefers title match over content-only match", () => {

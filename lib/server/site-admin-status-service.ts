@@ -1,15 +1,10 @@
 import "server-only";
 
-import fs from "node:fs";
 import path from "node:path";
 
 import { getRoutesManifest } from "@/lib/routes-manifest";
 import { getSearchIndex } from "@/lib/search-index";
-import {
-  getGeneratedContentDir,
-  getNotionSyncCacheDir,
-  listRawHtmlFiles,
-} from "@/lib/server/content-files";
+import { getGeneratedContentDir } from "@/lib/server/content-files";
 import {
   hasCloudflareApiDeployConfig,
   resolveCloudflareWorkerName,
@@ -20,7 +15,7 @@ import {
   pickRuntimeCodeSha,
   type DeployVersionMetadata,
 } from "./deploy-metadata.ts";
-import { safeDir, safeStat } from "@/lib/server/fs-stats";
+import { safeStat } from "@/lib/server/fs-stats";
 import { getSiteAdminSourceStore } from "@/lib/server/site-admin-source-store";
 import type { SiteAdminStatusPayload } from "@jinnkunn/contracts/api";
 import { parseAllowedContentUsers } from "@/lib/content-auth";
@@ -34,7 +29,19 @@ import { readSiteAdminLivePublication } from "./site-admin-live-publication";
 
 export type SiteAdminStatusResponsePayload = Omit<SiteAdminStatusPayload, "ok">;
 const REPRODUCIBLE_BUILD_EPOCH_MAX_MS = Date.UTC(2019, 0, 1);
-const PREFLIGHT_SAMPLE_MAX = 8;
+
+/**
+ * What is left of the import from Notion, which is gone. Older clients (the desktop
+ * app, an admin tab that is still open) reject a status without these fields.
+ */
+const NO_IMPORT = {
+  env: { hasNotionToken: false, hasNotionAdminPageId: false, notionVersion: "" },
+  notion: { adminPage: null, rootPage: null },
+  preflight: {
+    generatedFiles: { ok: true, expected: 0, missingRoutes: [] },
+    notionBlocks: { ok: true, unsupportedBlockCount: 0, pagesWithUnsupported: 0, sampleRoutes: [] },
+  },
+};
 
 function pickCommitSha(): string {
   return (
@@ -300,18 +307,6 @@ function normalizeGeneratedFileMtime(
   return stat;
 }
 
-function routePathToRawRel(routePath: string): string {
-  const normalized = normalizeRoutePath(routePath);
-  if (!normalized || normalized === "/") return "index";
-  return normalized.replace(/^\/+/, "");
-}
-
-function rawRelToRoutePath(relPath: string): string {
-  const rel = String(relPath || "").trim().replace(/^\/+/, "").replace(/\/+$/, "");
-  if (!rel || rel === "index") return "/";
-  return `/${rel}`;
-}
-
 function isExternalHref(href: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(href);
 }
@@ -330,13 +325,6 @@ function buildPreflight(input: {
     const id = compactId(row.id);
     if (id) manifestPageIdSet.add(id);
   }
-
-  const rawFiles = listRawHtmlFiles();
-  const rawRelSet = new Set(rawFiles.map((it) => String(it.relPath || "").trim()).filter(Boolean));
-  const missingRoutes = Array.from(manifestRouteSet)
-    .filter((route) => !rawRelSet.has(routePathToRawRel(route)))
-    .sort((a, b) => a.localeCompare(b))
-    .slice(0, 100);
 
   const routeOverrides = site?.content?.routeOverrides && typeof site.content.routeOverrides === "object"
     ? site.content.routeOverrides
@@ -381,31 +369,8 @@ function buildPreflight(input: {
     }
   }
 
-  let unsupportedBlockCount = 0;
-  let pagesWithUnsupported = 0;
-  const sampleRoutes: string[] = [];
-  for (const raw of rawFiles) {
-    let html = "";
-    try {
-      html = fs.readFileSync(raw.filePath, "utf8");
-    } catch {
-      continue;
-    }
-    const hits = html.match(/\bnotion-unsupported\b/g);
-    if (!hits || hits.length === 0) continue;
-    unsupportedBlockCount += hits.length;
-    pagesWithUnsupported += 1;
-    if (sampleRoutes.length < PREFLIGHT_SAMPLE_MAX) {
-      sampleRoutes.push(rawRelToRoutePath(raw.relPath));
-    }
-  }
-
   return {
-    generatedFiles: {
-      ok: missingRoutes.length === 0,
-      expected: manifestRouteSet.size,
-      missingRoutes,
-    },
+    ...NO_IMPORT.preflight,
     routeOverrides: {
       ok: orphanPageIds.length === 0 && duplicatePaths.length === 0,
       orphanPageIds: orphanPageIds.sort((a, b) => a.localeCompare(b)).slice(0, 100),
@@ -414,12 +379,6 @@ function buildPreflight(input: {
     navigation: {
       ok: invalidInternalHrefs.length === 0,
       invalidInternalHrefs: invalidInternalHrefs.slice(0, 100),
-    },
-    notionBlocks: {
-      ok: unsupportedBlockCount === 0,
-      unsupportedBlockCount,
-      pagesWithUnsupported,
-      sampleRoutes,
     },
   };
 }
@@ -465,7 +424,7 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
     syncMeta: safeStat(path.join(generatedDir, "sync-meta.json")),
     searchIndex: safeStat(path.join(generatedDir, "search-index.json")),
     routesJson: safeStat(path.join(generatedDir, "routes.json")),
-    notionSyncCache: safeDir(getNotionSyncCacheDir()),
+    notionSyncCache: { exists: false },
   };
   const syncedAtMs = syncMeta?.syncedAt ? parseIsoMs(syncMeta.syncedAt) : NaN;
 
@@ -483,11 +442,6 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
   const commitSha = pickCommitSha();
   const deployedCommitSha = commitSha ? commitSha.toLowerCase() : null;
 
-  const notion: SiteAdminStatusResponsePayload["notion"] = {
-    adminPage: null,
-    rootPage: null,
-  };
-
   const generatedLatestMs = maxFinite([
     files.siteConfig.mtimeMs ?? NaN,
     files.routesManifest.mtimeMs ?? NaN,
@@ -497,16 +451,7 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
     files.routesJson.mtimeMs ?? NaN,
   ]);
 
-  const notionLatestEditedMs = maxFinite([
-    notion.adminPage?.lastEdited ? parseIsoMs(notion.adminPage.lastEdited) : NaN,
-    notion.rootPage?.lastEdited ? parseIsoMs(notion.rootPage.lastEdited) : NaN,
-  ]);
-
   const effectiveSyncMs = Number.isFinite(syncedAtMs) ? syncedAtMs : generatedLatestMs;
-  const stale =
-    Number.isFinite(notionLatestEditedMs) && Number.isFinite(effectiveSyncMs)
-      ? notionLatestEditedMs > effectiveSyncMs + 3_000
-      : null;
   const preflight = buildPreflight({ manifest, site });
   let source: SiteAdminStatusResponsePayload["source"] = {
     storeKind: "local",
@@ -616,9 +561,7 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
       hasDeployTarget: hasDeployTargetConfigured(),
       isVercel: Boolean(process.env.VERCEL),
       vercelRegion: process.env.VERCEL_REGION || "",
-      hasNotionToken: false,
-      hasNotionAdminPageId: false,
-      notionVersion: "",
+      ...NO_IMPORT.env,
       hasDeployHookUrl: Boolean((process.env.DEPLOY_HOOK_URL || "").trim()),
       hasNextAuthSecret: Boolean((process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET || "").trim()),
       hasFlagsSecret: true,
@@ -646,14 +589,14 @@ export async function buildSiteAdminStatusPayload(): Promise<SiteAdminStatusResp
       searchIndexItems,
       syncMeta,
     },
-    notion,
+    notion: NO_IMPORT.notion,
     source,
     ...(deployments ? { deployments } : {}),
     preflight,
     freshness: {
-      stale,
+      stale: null,
       syncMs: Number.isFinite(effectiveSyncMs) ? effectiveSyncMs : null,
-      notionEditedMs: Number.isFinite(notionLatestEditedMs) ? notionLatestEditedMs : null,
+      notionEditedMs: null,
       generatedLatestMs: Number.isFinite(generatedLatestMs) ? generatedLatestMs : null,
     },
     diagnostics: readErrorLogSummary(10),

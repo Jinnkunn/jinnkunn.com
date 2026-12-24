@@ -5,7 +5,7 @@ This repository is a single product workspace with four major surfaces:
 - Public website and Site Admin, served by Next.js and Cloudflare Workers.
 - Desktop Workspace, served by Tauri under `apps/workspace`.
 - Release platform, including Cloudflare deploy scripts, release jobs, and the Mac mini runner.
-- Content tooling, including D1-backed content, Notion import utilities, and public calendar data.
+- Content tooling, including D1-backed content and public calendar data.
 
 The structure is intentionally still root-based for the Next.js app. Moving the site into
 `apps/site` would touch OpenNext, Cloudflare deploy paths, static-shell export, content dumps,
@@ -32,8 +32,7 @@ and CI at the same time. Keep that as a later migration only after the release p
 | --- | --- |
 | `scripts/_lib/` | Shared script helpers. No product-specific orchestration. |
 | `scripts/build/` | Build-time helpers such as `prebuild` and static shell asset export. |
-| `scripts/content/` | D1 content dump, content publish, DB migration, and Notion sync. |
-| `scripts/content/notion-sync/` | Notion-specific import/render pipeline. |
+| `scripts/content/` | D1 content dump, content publish, and DB migration. |
 | `scripts/release/` | Cloudflare deploy, release status, production promotion, release agent, and runner verification. |
 | `scripts/qa/` | Smoke tests, visual/a11y/perf checks, design-system checks, and workspace QA scripts. |
 | `scripts/workspace/` | Workspace-specific local tools such as the MCP server. |
@@ -48,7 +47,6 @@ directly under `scripts/` unless they are short-lived migration helpers.
 | `tests/calendar/` | Public calendar serialization, DB projection, hydration, and tag logic. |
 | `tests/content/` | Content stores, page/post parsing, slugs, assets, redirects, and editor/content round trips. |
 | `tests/design-system/` | Design tokens, primitives, theme, and style guardrails. |
-| `tests/notion-sync/` | Notion adapters and sync/render pipeline. |
 | `tests/public-web/` | Public website rendering, SEO, sitemap, routes, publications, static shell, and public style contracts. |
 | `tests/release/` | Cloudflare deploy, release metadata, jobs, guards, and runner wake behavior. |
 | `tests/search/` | Search API model, service, ranking, and contracts. |

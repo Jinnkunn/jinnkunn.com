@@ -33,11 +33,11 @@ node_modules/
 # This is a public repo — a stray `git add -A` would publish it.
 /_purdue_materials/
 
-# notion generated content/assets (synced at build time)
+# Generated content, written by the build.
 /content/generated/*
 
-# Allow committing a small stub config file so middleware/imports work even
-# when Notion sync hasn't run locally.
+# Small stubs of the files that the app imports, so a fresh clone works before
+# the first build.
 !/content/generated/protected-routes.json
 !/content/generated/classic-css-assets.json
 !/content/generated/component-sources.json
@@ -49,11 +49,6 @@ node_modules/
 !/content/generated/routes.json
 !/content/generated/site-config.json
 !/content/generated/sync-meta.json
-
-# `public/notion-assets/` used to live here, but `content/generated/**`
-# hardcodes `/notion-assets/<sha>.png` paths in the baked HTML — if the
-# files aren't in the repo, prod 404s. Track them until the content
-# pipeline moves off hard-coded paths.
 
 # production
 /build

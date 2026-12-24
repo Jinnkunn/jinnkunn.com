@@ -102,7 +102,7 @@ jobs:
       - name: Check Design System Contract
         run: npm run check:design-system
 
-      # `npm run build` is safe without NOTION_*; prebuild will skip sync.
+      # Builds from the files under `content/`; no database access is needed.
       - name: Build
         run: npm run build
 

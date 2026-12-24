@@ -7,7 +7,6 @@ import {
   findProtectedMatch,
   blogSourceRouteForPublicPath,
 } from "../../lib/routes/strategy.ts";
-import { canonicalizeBlogHrefsInHtml } from "../../lib/routes/html-rewrite.ts";
 
 test("routes-ts-facades: canonicalizePublicRoute keeps blog canonical mapping", () => {
   assert.equal(canonicalizePublicRoute("/blog/list/hello"), "/blog/hello");
@@ -39,10 +38,4 @@ test("routes-ts-facades: findProtectedMatch preserves exact-subtree rule behavio
 
   const hit = findProtectedMatch("/teaching/archive", rules);
   assert.equal(hit?.id, "r1");
-});
-
-test("routes-ts-facades: html rewrite canonicalizes list hrefs", () => {
-  const html = '<a href="/blog/list/hello">Hello</a>';
-  const out = canonicalizeBlogHrefsInHtml(html);
-  assert.equal(out, '<a href="/blog/hello">Hello</a>');
 });

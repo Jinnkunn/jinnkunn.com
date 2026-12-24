@@ -109,15 +109,9 @@ function explicitIconSelector(entry) {
 }
 
 test("public-web-style-guardrails: public content links keep Notion link classes", async () => {
-  const richTextRenderer = await read("scripts/content/notion-sync/render-rich-text.mjs");
   const mdxComponents = await read("components/posts-mdx/components.tsx");
   const classicLink = await read("components/classic/classic-link.tsx");
 
-  assertIncludes(
-    richTextRenderer,
-    'class="notion-link link"',
-    "Notion sync rich-text renderer",
-  );
   assertIncludes(
     mdxComponents,
     'joinClassNames("notion-link link", className)',

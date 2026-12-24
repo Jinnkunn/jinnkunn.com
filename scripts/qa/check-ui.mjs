@@ -20,18 +20,6 @@ async function main() {
   // 1) E2E smoke checks for key interactions
   // 2) representative accessibility checks in light/dark themes
   // 3) UI snapshots for visual regression
-  const skipSync = process.env.SKIP_SYNC === "1" || process.env.SKIP_SYNC === "true";
-
-  if (!skipSync) {
-    const hasNotion =
-      Boolean(process.env.NOTION_TOKEN) && Boolean(process.env.NOTION_SITE_ADMIN_PAGE_ID);
-    if (hasNotion) {
-      await run("npm", ["run", "sync:notion"]);
-    }
-  } else {
-    console.log("[check:ui] SKIP_SYNC enabled; skipping content sync");
-  }
-
   await run("npm", ["run", "smoke:ui"]);
   await run("npm", ["run", "check:a11y"]);
   await run("npm", ["run", "snapshot:ui"]);

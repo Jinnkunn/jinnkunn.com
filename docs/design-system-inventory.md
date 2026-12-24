@@ -81,7 +81,7 @@ Rules:
 
 | Pattern | Current Route/Area | Preferred Building Blocks |
 | --- | --- | --- |
-| Classic content page | `/bio`, `/connect`, long-tail Notion pages | Classic shell, raw Notion renderer, route CSS only for compatibility fixes. |
+| Classic content page | `/bio`, `/connect`, and the other pages under `content/pages` | Classic shell, MDX components, route CSS only for compatibility fixes. |
 | Home layout | `/` | Classic home CSS + content schema. Do not substitute generic hero components. |
 | List pages | `/publications`, `/works`, `/teaching`, `/blog` | The entry pattern in `docs/design-system.md` ("Lists of entries"), in the existing classic list markup. |
 | Dated notes | `/news` | A small gray date above each note, in the existing classic markup. |
