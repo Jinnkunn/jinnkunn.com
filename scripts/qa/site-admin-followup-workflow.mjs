@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { chooseEditorMode } from "../_lib/site-admin-editor-options.mjs";
-import { checkDocumentAuthoring, checkParagraphSpacing, checkWriteBlockStability } from "../_lib/site-admin-authoring-checks.mjs";
+import { checkCourseAuthoring, checkDocumentAuthoring, checkParagraphSpacing, checkWriteBlockStability } from "../_lib/site-admin-authoring-checks.mjs";
 import matter from "gray-matter";
 import { createCollectionsFixture } from "../_lib/site-admin-collections-fixture.mjs";
 import { createNextAuthSessionCookie } from "../_lib/site-admin-auth-cookie.mjs";
@@ -577,6 +577,11 @@ async function main() {
     await draftBody.getByText(savedParagraph, { exact: true }).waitFor();
     await checkParagraphSpacing(draftBody);
     await page.keyboard.press("Escape");
+
+    log("Course: the classes of a term, topics typed one after another, autosave and the public page");
+    await page.goto(`${origin}/site-admin?area=content&view=pages`);
+    await checkCourseAuthoring({ page, docs, eventually });
+    await page.goto(`${origin}/site-admin?area=content&view=pages&kind=pages&id=docs%2Fstart`);
 
     log("Page access: passwords are write-only, changes are reviewed, and stale saves are rejected");
     const openAccess = async () => {

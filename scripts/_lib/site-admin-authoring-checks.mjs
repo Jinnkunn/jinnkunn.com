@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import matter from "gray-matter";
 import { chooseEditorMode } from "./site-admin-editor-options.mjs";
 
 const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
@@ -154,4 +155,42 @@ export async function checkDocumentAuthoring({ page, writes, docs, eventually })
   await page.getByRole("button", { name: /^Entries ·/ }).click();
   await page.getByRole("button", { name: "Add update", exact: true }).waitFor();
   await library("Posts");
+}
+
+/** A teacher makes a course and types its schedule, and the draft of the public page shows it. */
+export async function checkCourseAuthoring({ page, docs, eventually }) {
+  const year = String(new Date().getFullYear());
+  const path = `pages/teaching/demo1234/${year}-winter.mdx`;
+  await page.getByRole("button", { name: "New page", exact: true }).click();
+  await page.getByRole("button", { name: "Courses", exact: true }).click();
+  const composer = page.getByRole("dialog", { name: "New course", exact: true });
+  await composer.getByLabel("Title", { exact: true }).fill("Sample course");
+  await composer.getByLabel("Course code", { exact: true }).fill("DEMO 1234");
+  await composer.getByRole("combobox", { name: "Term" }).selectOption("Winter");
+  await composer.getByRole("combobox", { name: "Year" }).selectOption(year);
+  await composer.getByRole("button", { name: "Create course", exact: true }).click();
+  const schedule = page.getByRole("region", { name: "Schedule", exact: true });
+  await schedule.getByLabel("Tue", { exact: true }).check();
+  await schedule.getByLabel("First class", { exact: true }).fill(`${year}-01-04`);
+  await schedule.getByLabel("Last class", { exact: true }).fill(`${year}-01-17`);
+  await schedule.getByRole("button", { name: "Add 2 classes", exact: true }).click();
+  // The cursor is in the first topic now, and Enter goes to the next one.
+  await page.keyboard.type("First topic");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Second topic");
+  await schedule.getByRole("button", { name: /^Add a deadline/ }).last().click();
+  await page.keyboard.type("Assignment 1");
+  const rows = () => matter(docs.get(path), {}).data.course.schedule.map(({ kind = "class", topic }) => `${kind}: ${topic}`);
+  await eventually(() => assert.deepEqual(rows(), ["class: First topic", "class: Second topic", "deadline: Assignment 1"]), "The schedule is saved while typing");
+  await page.evaluate(axeSource);
+  const { violations } = await page.evaluate(() => globalThis.axe.run('[aria-label="Schedule"]'));
+  assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes[0].html]), []);
+
+  await page.getByRole("button", { name: "Preview draft", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Page preview", exact: true });
+  await preview.getByRole("status").filter({ hasText: "Draft in the public page shell" }).waitFor();
+  const shown = preview.frameLocator("iframe").locator("#schedule ~ .course-rows");
+  for (const text of ["First topic", "Second topic", "Assignment 1"]) await shown.getByText(text).waitFor();
+  await page.keyboard.press("Escape");
+  docs.delete(path);
 }
