@@ -3615,6 +3615,7 @@ button.statusPill:disabled {
 .collectionFieldGroup { display: grid; min-width: 0; padding: 0; margin: 0; gap: 8px; border: 0; }
 .collectionFieldGroup legend { margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--ds-text-secondary); }
 .collectionTermFields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.collectionTermFields .monthRangeOngoing { justify-self: start; }
 .collectionTokens { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .collectionTokens li { display: flex; align-items: center; gap: 2px; }
 .collectionTokens input { flex: 1; margin-inline-end: 4px; }
@@ -4157,9 +4158,31 @@ button.statusPill:disabled {
   .managedPreviewList,
   .componentEntryGrid,
   .settingsGrid,
-  .settingsNavRow,
   .versionCompareGrid {
     grid-template-columns: 1fr;
+  }
+
+  /* A link takes two lines here: what it says and where it goes, then its switches. */
+  .settingsNavList {
+    gap: 16px;
+  }
+
+  .settingsNavRow {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .settingsNavRow > .textField {
+    min-width: 0;
+    flex: 2 1 35%;
+  }
+
+  .settingsNavRow > .textField + .textField {
+    flex: 3 1 55%;
+  }
+
+  .settingsNavRow > .navMoveControls {
+    margin-left: auto;
   }
 
   .monthRangeControl {
@@ -4399,6 +4422,14 @@ button.statusPill:disabled {
     padding: 28px 22px 96px;
   }
 }
+
+/* The four tabs and the two buttons beside them share one row down to 360px. */
+@media (max-width: 380px) {
+  .adminTab {
+    padding: 0 5px;
+  }
+}
+
 .assetReferences {
   min-width: 0;
   font-size: 0.8125rem;

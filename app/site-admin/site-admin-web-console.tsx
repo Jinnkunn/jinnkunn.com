@@ -277,11 +277,6 @@ function dateInputFromIso(value: string | undefined): string {
   return `${read("year")}-${read("month")}-${read("day")}`;
 }
 
-function formatValue(value: string | undefined) {
-  const trimmed = String(value || "").trim();
-  return trimmed || "Not available";
-}
-
 const BACKUP_STATE_LABELS = {
   "not-set-up": "Not set up",
   ok: "Current",
@@ -531,6 +526,8 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
   const createCourse = composer.form.course ?? { code: "", term: "", school: pages?.pages.findLast((page) => page.course?.school)?.course?.school ?? "" };
   const resolvedCreateSlug = newDocumentSlug(composer.form);
   const creatingRef = useRef(false);
+  // True while a new course is being opened. The editor then shows its schedule.
+  const opensAtScheduleRef = useRef(false);
   const localDocumentSource = useRef<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -729,10 +726,19 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
 
   useEffect(() => {
     if (!selectedContentKey) return;
+    const atSchedule = opensAtScheduleRef.current;
+    opensAtScheduleRef.current = false;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById("site-admin-editor-panel")?.scrollIntoView({
-        block: "start",
-      });
+      // A new course is shown at its schedule, which is the next thing to fill in.
+      const schedule = atSchedule ? document.querySelector<HTMLElement>('[data-document-field="course.schedule"]') : null;
+      if (!schedule) {
+        document.getElementById("site-admin-editor-panel")?.scrollIntoView({
+          block: "start",
+        });
+        return;
+      }
+      schedule.scrollIntoView({ block: "center" });
+      schedule.querySelector<HTMLElement>("input,textarea,select")?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [selectedContentKey]);
@@ -760,6 +766,10 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
     : null;
   const release = summary?.release;
   const source = summary?.source;
+  // Where content is kept in the database, only the live publication knows the
+  // code it was built with. A row with nothing to show is left out.
+  const liveBranch = (summary?.livePublication?.branch || source?.branch || "").trim();
+  const liveCodeSha = (summary?.livePublication?.codeSha || source?.codeSha || "").trim();
   const activityReleaseJob = useMemo(
     () => (releaseActivity ? selectActiveReleaseJob(releaseActivity.jobs) : null),
     [releaseActivity],
@@ -1638,9 +1648,12 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       composer.clear();
       const listsRefreshed = await refreshLists();
       setContentMode("browse");
+      // Writing goes on where it began. A course goes on with its schedule,
+      // and the editor shows it once the course is on the page.
+      opensAtScheduleRef.current = createKind === "courses";
       const opened = await selectContent(kind, slug, true);
-      // Writing goes on where it began. A course goes on with its schedule.
-      if (opened && createKind !== "courses") setDocumentFocusRequest((value) => value + 1);
+      if (!opened) opensAtScheduleRef.current = false;
+      else if (createKind !== "courses") setDocumentFocusRequest((value) => value + 1);
       setContentSavedAt(new Date().toISOString());
       recordSavedContent();
       void refreshSummaryOnly();
@@ -1652,6 +1665,7 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
       }
       return true;
     } catch (err) {
+      opensAtScheduleRef.current = false;
       setError(err instanceof Error ? err.message : String(err));
       return false;
     } finally {
@@ -3347,14 +3361,18 @@ export function SiteAdminWebConsole({ actor }: { actor: string }) {
             </summary>
             <div className={styles.releaseDisclosureBody}>
               <dl className={styles.kvGrid}>
-                <div>
-                  <dt>Branch</dt>
-                  <dd>{formatValue(source?.branch)}</dd>
-                </div>
-                <div>
-                  <dt>Code</dt>
-                  <dd>{shortSha(source?.codeSha)}</dd>
-                </div>
+                {liveBranch ? (
+                  <div>
+                    <dt>Branch</dt>
+                    <dd>{liveBranch}</dd>
+                  </div>
+                ) : null}
+                {liveCodeSha ? (
+                  <div>
+                    <dt>Code</dt>
+                    <dd title={liveCodeSha}>{shortSha(liveCodeSha)}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Live Worker</dt>
                   <dd title={summary?.livePublication?.workerVersionId}>{summary?.livePublication ? shortSha(summary.livePublication.workerVersionId) : "Unknown"}</dd>

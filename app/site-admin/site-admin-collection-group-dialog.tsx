@@ -54,10 +54,10 @@ export function SiteAdminCollectionGroupDialog({ group, onClose, onApply }: {
           {range.valid ? <div className={styles.collectionTermFields}>
             <label className={styles.fieldLabel}>Start month<input type="month" className={styles.textField} value={range.start} onChange={(event) => setRange({ ...range, start: event.target.value })} /></label>
             <label className={styles.fieldLabel}>End month<input type="month" className={styles.textField} value={range.end} disabled={range.ongoing} onChange={(event) => setRange({ ...range, end: event.target.value })} /></label>
-            <label className={styles.checkboxField}><input type="checkbox" checked={range.ongoing} onChange={(event) => setRange({ ...range, ongoing: event.target.checked, end: "" })} />Ongoing</label>
+            <label className={styles.monthRangeOngoing}><input type="checkbox" checked={range.ongoing} onChange={(event) => setRange({ ...range, ongoing: event.target.checked, end: "" })} />Ongoing</label>
           </div> : <label className={styles.fieldLabel}>Period<input className={styles.textField} value={period} onChange={(event) => setPeriod(event.target.value)} /></label>}
         </fieldset>
-        {group.term !== null ? <label className={styles.checkboxField}><input type="checkbox" checked={fillEmpty} onChange={(event) => setFillEmpty(event.target.checked)} />Fill empty role and period in existing courses</label> : null}
+        {group.term !== null ? <label className={styles.checkField}><input type="checkbox" checked={fillEmpty} onChange={(event) => setFillEmpty(event.target.checked)} />Fill empty role and period in existing courses</label> : null}
       </> : group.kind === "publications" ? <label className={styles.fieldLabel}>Year<input className={styles.textField} inputMode="numeric" value={label} onChange={(event) => setLabel(event.target.value)} required pattern="[0-9]{4}( and Before)?" /></label>
         : <label className={styles.fieldLabel}>Move to<select className={styles.textField} value={label} onChange={(event) => setLabel(event.target.value)}><option value="recent">Recent</option><option value="passed">Past</option></select></label>}
       {group.count > 0 ? <p className={styles.cardText}>{group.count} {group.kind === "teaching" ? "courses" : group.kind === "works" ? "roles" : "publications"} in this group</p> : null}
