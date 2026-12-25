@@ -76,13 +76,15 @@ function savedSince(saves, sha) {
 /**
  * Gives each published file the time its text was saved.
  *
- * The build dates a page by its file (`scripts/build/prebuild.mjs`), and
- * `materializePublicationSnapshot` has just written all of them. Without this,
- * every release tells the sitemap that every page changed that minute.
+ * The build dates a page by its file (`scripts/build/prebuild.mjs`), and the
+ * files of a release workspace were all written a moment ago. Without this,
+ * every release and every publication tells the sitemap that every page changed
+ * that minute.
  *
  * `saves` are the rows of `content_files` and `content_files_history` for these
  * files: `rel_path`, `sha`, `updated_at`. Returns the files that no save accounts
- * for; they keep the time they were written.
+ * for. They get the time 0, which the build reads as no date at all: the time a
+ * file was written here says nothing about its page.
  */
 export function datePublishedFiles(root, baseline, saves) {
   const byFile = new Map();
@@ -93,11 +95,8 @@ export function datePublishedFiles(root, baseline, saves) {
   const undated = [];
   for (const [rel, body] of Object.entries(baseline.sources)) {
     const since = savedSince(byFile.get(rel) ?? [], createHash("sha1").update(body).digest("hex"));
-    if (since === null) {
-      undated.push(rel);
-      continue;
-    }
-    const time = new Date(since);
+    if (since === null) undated.push(rel);
+    const time = new Date(since ?? 0);
     fs.utimesSync(path.join(root, "content", rel), time, time);
   }
   return undated;

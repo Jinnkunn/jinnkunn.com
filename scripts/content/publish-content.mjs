@@ -19,11 +19,12 @@ import { verifyOverlayContent, verifyStaticAssetResponses } from "../_lib/overla
 import { activeOverlayTable, PRIVATE_PASSWORD_SHELL_PREFIX, STATIC_POLICY_PATH, versionedOverlay } from "../../lib/shared/static-release.ts";
 import { listPasswordShellFiles } from "../build/export-static-shell-assets.mjs";
 import { activateVerifiedOverlay, prepareOverlayGeneration, readOverlayPointer, switchOverlayPointer, validateOverlayCandidate } from "../_lib/versioned-overlay.mjs";
-import { materializePublicationSnapshot, readPublicationSnapshot, validatePublishedSnapshot } from "../_lib/publication-snapshot-files.mjs";
+import { datePublishedFiles, materializePublicationSnapshot, readPublicationSnapshot, validatePublishedSnapshot } from "../_lib/publication-snapshot-files.mjs";
 import { differingPaths, evaluatePublishedCopy, planPublishedCopy, publishedCopyLines } from "../_lib/published-content-guard.mjs";
 import { assertPublicationReady } from "../../lib/shared/publication-validation.ts";
 import { ALL_PUBLICATION_SCOPE, publicationCandidate } from "../../lib/shared/publication-scope.ts";
 import { assertPublicationSnapshot, PUBLICATION_BASELINE_PATH, publicationSearchSnapshot, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
+import { publicationPageDates } from "../../lib/shared/publication-sitemap.ts";
 import {
   acquireReleaseLock,
   formatHeldLock,
@@ -1433,6 +1434,40 @@ export async function readSaves(env, paths) {
   return rows;
 }
 
+/**
+ * Gives the content files of a release workspace the times their texts were
+ * saved in `env`. The build that follows dates each page by its files, and they
+ * were all written a moment ago.
+ *
+ * True when every file now has its save time, or the mark for having none. Only
+ * then may the dates that the build finds be stored with the publication
+ * (`buildOverlayCandidate`). Wrong dates are not worth a failed publication, so
+ * a database that cannot be read only costs the dates: the pages then have none.
+ * Only for a release workspace, never the operator's checkout.
+ */
+export async function datePublishedContent(env, releaseRoot, baseline, label = "publish-content") {
+  const files = Object.keys(baseline.sources);
+  let saves = null;
+  try {
+    saves = await readSaves(env, files);
+  } catch (error) {
+    console.warn(`[${label}] could not read when the published files were saved; the sitemap gives their pages no date: ${error?.message || error}`);
+  }
+  try {
+    const undated = datePublishedFiles(releaseRoot, baseline, saves ?? []);
+    if (saves) {
+      console.log(`[${label}] dated ${files.length - undated.length} of ${files.length} published files by when they were saved`);
+      if (undated.length > 0) {
+        console.warn(`[${label}] no save on record for ${undated.join(", ")}; the sitemap gives their pages no date`);
+      }
+    }
+    return true;
+  } catch (error) {
+    console.warn(`[${label}] could not date the published files; no page dates are stored with this publication: ${error?.message || error}`);
+    return false;
+  }
+}
+
 // Production is usually the newer side, so list what the copy would change
 // there and refuse unless staging is newer or the operator confirmed this list.
 async function reviewStagingCopy({ confirmation, dryRun, productionWorker, staging }) {
@@ -1462,9 +1497,11 @@ async function publishStagingSnapshot({ git, productionWorker, publicationBaseli
   const liveBuildId = (await readOverlayStatus("production", productionWorker.overlayKey))?.targetBuildId;
   if (!liveBuildId) throw new Error("The active production overlay has no verified build ID.");
   const contentInputSha = hashContentInput(releaseRoot);
+  // These texts were written on staging, so that is where their saves are.
+  const contentDated = await datePublishedContent("staging", releaseRoot, publicationBaseline);
   buildStaticShells({ nextBuildId: liveBuildId, root: releaseRoot });
   return publishBuiltOverlay({ env: "production", releaseRoot, git: buildSource, publicationBaseline,
-    targetWorker: productionWorker, contentInputSha, liveBuildId, reviewedPointer, skipVerify });
+    targetWorker: productionWorker, contentInputSha, liveBuildId, contentDated, reviewedPointer, skipVerify });
 }
 
 async function copyStagingOverlayToProduction({ git, confirmation, dryRun, skipVerify }) {
@@ -1596,7 +1633,25 @@ async function copyStagingOverlayToProduction({ git, confirmation, dryRun, skipV
 
 let heldReleaseLock = null;
 
-async function buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId }) {
+/**
+ * The dates of a publication's pages, as its build found them, or nothing when
+ * that build could not know them. `contentDated` says that the content files had
+ * their save times when the build ran (`datePublishedContent`).
+ */
+export function readPageDates({ releaseRoot, publicationBaseline, contentDated }) {
+  if (!contentDated) return null;
+  try {
+    return publicationPageDates(
+      publicationBaseline,
+      JSON.parse(fs.readFileSync(path.join(releaseRoot, "content/generated/content-routes.json"), "utf8")),
+    );
+  } catch (error) {
+    console.warn(`[publish-content] no page dates are stored with this publication: ${error?.message || error}`);
+    return null;
+  }
+}
+
+async function buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId, contentDated = false }) {
   const shellFiles = walkStaticOverlayFiles(staticRootFor(releaseRoot));
   if (shellFiles.length === 0) throw new Error("No static shell files found to publish.");
   if (targetWorker.overlayKey) {
@@ -1608,6 +1663,7 @@ async function buildOverlayCandidate({ env, releaseRoot, git, publicationBaselin
   const nextStaticFiles = collectReferencedNextStaticFiles({ files: shellFiles, root: releaseRoot });
   const files = [...shellFiles, ...nextStaticFiles].sort((a, b) => a.assetPath.localeCompare(b.assetPath));
   const snapshotSha = overlaySnapshot(files);
+  const pageDates = readPageDates({ releaseRoot, publicationBaseline, contentDated });
   const diff = await prepareOverlayDiff({
     contentInputSha,
     publicationBaseline: {
@@ -1617,6 +1673,8 @@ async function buildOverlayCandidate({ env, releaseRoot, git, publicationBaselin
         JSON.parse(fs.readFileSync(path.join(releaseRoot, "content/generated/search-index.json"), "utf8")),
         JSON.parse(fs.readFileSync(path.join(releaseRoot, "content/generated/routes-manifest.json"), "utf8")),
       ),
+      // Read by the sitemaps, which take their pages from the search index above.
+      ...(pageDates && { sitemap: pageDates }),
     },
     env,
     files,
@@ -1646,8 +1704,8 @@ async function assertCompatibleResources({ env, diff }) {
 // `reviewedPointer` is the publication an operator agreed to replace. Without
 // it, whatever is active once the build is done gets replaced.
 async function publishBuiltOverlay({ env, releaseRoot, git, publicationBaseline, targetWorker,
-  contentInputSha, liveBuildId, reviewedPointer = null, dryRun = false, skipVerify = false }) {
-  const { files, nextStaticFiles, snapshotSha, diff, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId });
+  contentInputSha, liveBuildId, contentDated = false, reviewedPointer = null, dryRun = false, skipVerify = false }) {
+  const { files, nextStaticFiles, snapshotSha, diff, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId, contentDated });
   if (targetWorker.overlayKey && !dryRun) {
     if (skipVerify) throw new Error("Versioned publications require verification.");
     await ensureOverlayTable(env);
@@ -1712,14 +1770,14 @@ export function assertPackagedReleaseAssets({ releaseRoot = ROOT, shellFiles = w
 }
 
 // The inactive Worker ID is unique. Its pointer cannot affect the old Worker.
-export async function prepareCodeOverlay({ env, releaseRoot, git, versionId, publicationSha, contentInputSha }) {
+export async function prepareCodeOverlay({ env, releaseRoot, git, versionId, publicationSha, contentInputSha, contentDated = false }) {
   if (!versionId) throw new Error("Missing uploaded Worker version ID.");
   const targetWorker = { overlayKey: versionId, workerCodeSha: git.sha };
   const publicationBaseline = readPublicationSnapshot(releaseRoot);
   assertPublicationSnapshot(publicationBaseline, publicationSha);
   const liveBuildId = fs.readFileSync(path.join(releaseRoot, ".next/BUILD_ID"), "utf8").trim();
   if (!liveBuildId) throw new Error("Release artifact is missing its Next build ID.");
-  const { diff, files, shellFiles, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId });
+  const { diff, files, shellFiles, status } = await buildOverlayCandidate({ env, releaseRoot, git, publicationBaseline, targetWorker, contentInputSha, liveBuildId, contentDated });
   assertPackagedReleaseAssets({ releaseRoot, shellFiles, files });
   await ensureOverlayTable(env);
   const prepared = await prepareOverlayGeneration({ query: cfD1Query, env, rows: diff.candidateRows, status, git, note: `prepared Worker ${versionId}` });
@@ -2009,10 +2067,15 @@ async function main() {
     );
     return;
   }
-  if (!args.skipBuild) buildStaticShells({ nextBuildId: liveBuildId, root: releaseRoot });
+  let contentDated = false;
+  if (!args.skipBuild) {
+    // The snapshot is this run's own; a checkout keeps the times of its files.
+    if (useD1Snapshot) contentDated = await datePublishedContent(args.env, releaseRoot, publicationBaseline);
+    buildStaticShells({ nextBuildId: liveBuildId, root: releaseRoot });
+  }
   const { snapshotSha, fileCount, upload, assets, serving } = await publishBuiltOverlay({
     env: args.env, releaseRoot, git: buildSource, publicationBaseline, targetWorker, contentInputSha,
-    liveBuildId, dryRun: args.dryRun, skipVerify: args.skipVerify,
+    liveBuildId, contentDated, dryRun: args.dryRun, skipVerify: args.skipVerify,
   });
   if (serving?.searchSnapshotSha === publicationBaseline.sha) logPhase(`frontend verified ${publicationBaseline.sha}`);
 

@@ -46,10 +46,12 @@ const homepage = (sources) =>
     .join("\n");
 
 // Stands in for the Next build: one page that shows every published source.
+// Like the real build, it first lists the pages and dates each by its files.
 const FAKE_BUILD = `
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { readPublicationSnapshot } from "./scripts/_lib/publication-snapshot-files.mjs";
+import { buildContentIndexes } from "./scripts/build/prebuild.mjs";
 const homepage = ${homepage};
 fs.mkdirSync(".next/server/app/(classic)", { recursive: true });
 fs.mkdirSync("content/generated", { recursive: true });
@@ -58,6 +60,7 @@ fs.writeFileSync(".next/server/app/(classic)/page_client-reference-manifest.js",
 fs.writeFileSync(".next/react-loadable-manifest.json", "{}");
 fs.writeFileSync("content/generated/search-index.json", "[]");
 fs.writeFileSync("content/generated/routes-manifest.json", "[]");
+fs.writeFileSync("content/generated/content-routes.json", JSON.stringify(buildContentIndexes(".").routes));
 const { file, sql } = JSON.parse(process.env.DURING_BUILD || "{}");
 if (sql) new DatabaseSync(file).exec(sql);
 `;
@@ -98,7 +101,7 @@ let nextVersion;
 before(async () => {
   // Resolved, because the script only runs when its own path matches argv.
   checkout = await realpath(await mkdtemp(path.join(tmpdir(), "publish-from-staging-")));
-  for (const rel of ["app/site-admin", "cloudflare", "lib", "migrations", "packages", "scripts", "wrangler.toml"]) {
+  for (const rel of ["app/site-admin", "cloudflare", "components/publications/labels.ts", "lib", "migrations", "packages", "scripts", "wrangler.toml"]) {
     await cp(rel, path.join(checkout, rel), { recursive: true });
   }
   await cp("content/home.json", path.join(checkout, "content/home.json"));
@@ -210,17 +213,24 @@ async function setup(t, publishPath) {
     return store(env, sources, options);
   }
 
+  const stored = (assetPath) =>
+    databases.production
+      .prepare(`SELECT body FROM ${activeOverlayTable(overlayKey("production"))} WHERE asset_path = ?`)
+      .get(assetPath)?.body;
+
+  // The record production keeps of what it publishes now.
+  const record = () => JSON.parse(stored(PUBLICATION_BASELINE_PATH));
+
   // What production serves now, by source file.
   function served() {
-    const table = activeOverlayTable(overlayKey("production"));
-    const body = (assetPath) =>
-      databases.production.prepare(`SELECT body FROM ${table} WHERE asset_path = ?`).get(assetPath)?.body;
-    const { sources } = JSON.parse(body(PUBLICATION_BASELINE_PATH));
-    assert.equal(body("/__static/index.html"), homepage(sources), "page and snapshot belong together");
+    const { sources } = record();
+    assert.equal(stored("/__static/index.html"), homepage(sources), "page and snapshot belong together");
     return sources;
   }
 
-  async function run({ args = [], confirmation, duringBuild, offline, productionCode = codeSha } = {}) {
+  // `fromStaging: false` publishes what production itself has saved, as Site Admin does.
+  // `events` are requests that Cloudflare fails, see tests/helpers/fake-cloudflare.mjs.
+  async function run({ args = [], confirmation, duringBuild, events, fromStaging = true, offline, productionCode = codeSha } = {}) {
     if (offline) await writeFile(path.join(folder, "offline"), "");
     const worker = (env, code) => ({
       message: `source=${code} branch=main code=${code}${overlayKey(env) ? " overlay=versioned" : ""}`,
@@ -228,6 +238,7 @@ async function setup(t, publishPath) {
     });
     const databaseId = (env) => d1DatabaseIdForEnv({ root: checkout, env });
     const cloudflare = {
+      events,
       databases: Object.fromEntries(Object.keys(databases).map((env) => [databaseId(env), databaseFile(env)])),
       site: { database: databaseId("production"), origin: ORIGIN, overlayKey: overlayKey("production") },
       workers: {
@@ -244,7 +255,7 @@ async function setup(t, publishPath) {
         pathToFileURL(path.resolve("tests/helpers/fake-cloudflare.mjs")).href,
         path.join(checkout, "scripts/content/publish-content.mjs"),
         "--env=production",
-        "--from-staging",
+        ...(fromStaging ? ["--from-staging"] : []),
         ...args,
       ],
       {
@@ -269,7 +280,7 @@ async function setup(t, publishPath) {
     return log.split("\n").filter((line) => line && !harmless.test(line));
   }
 
-  return { activate, databases, publish, run, save, served, writes };
+  return { activate, databases, publish, record, run, save, served, writes };
 }
 
 const confirm = (planId) => ({ CONFIRM_CONTENT_OVERWRITE: "1", CONFIRM_CONTENT_PLAN: planId });
@@ -456,6 +467,30 @@ describe("publish:content:prod:from-staging", { concurrency: 4 }, () => {
     assert.equal(served()["pages/about.mdx"], mdx("published during the build"));
   });
 
+  test("versioned: records when staging saved each page, for the sitemaps", async (t) => {
+    const { publish, record, run, save } = await setup(t, "versioned");
+    publish("staging", {
+      "pages/about.mdx": ["staging text", LATER],
+      "pages/new.mdx": ["staging page", LATER + 60_000],
+    });
+    // A draft saved after the published text does not date it.
+    save("staging", "pages/about.mdx", mdx("a draft"), LATER + 120_000);
+    publish("production", { "pages/about.mdx": ["production text", EARLIER] });
+
+    const { status, stderr, stdout } = await run();
+
+    assert.equal(status, 0, stderr);
+    assert.ok(stdout.includes("[publish-content] dated 2 of 3 published files by when they were saved"), stdout);
+    // The texts were written on staging. Nothing there records a save of the home page.
+    assert.match(stderr, /no save on record for home\.json; the sitemap gives their pages no date/);
+    const { sha, sitemap } = record();
+    assert.deepEqual(sitemap, {
+      version: 1,
+      snapshotSha: sha,
+      lastmod: { "/about": new Date(LATER).toISOString(), "/new": new Date(LATER + 60_000).toISOString() },
+    });
+  });
+
   test("legacy: refuses when what production publishes is not on record", async (t) => {
     const { databases, publish, run, writes } = await setup(t, "legacy");
     publish("staging", { "pages/about.mdx": ["staging text", LATER] });
@@ -469,5 +504,70 @@ describe("publish:content:prod:from-staging", { concurrency: 4 }, () => {
     assert.equal(status, 1);
     assert.match(stderr, / {2}- what production publishes is not on record, so nothing can be compared\n/);
     assert.deepEqual(await writes(), []);
+  });
+});
+
+// Site Admin publishes what production itself has saved, after the site owner
+// reviewed it against what is live.
+describe("publish:content:prod", { concurrency: 2 }, () => {
+  const HOME = '{"title":"Home"}';
+  const reviewed = (live, candidate) => ({
+    CONTENT_PUBLICATION_EXPECT_BASELINE: live, CONTENT_PUBLICATION_EXPECT_SNAPSHOT: candidate.sha,
+  });
+
+  test("records when each page was saved, for the sitemaps", async (t) => {
+    const { publish, record, run, save, served } = await setup(t, "versioned");
+    save("production", "home.json", HOME, EARLIER);
+    publish("production", { "pages/about.mdx": ["first text", EARLIER], "pages/kept.mdx": ["never touched again", EARLIER] });
+    const live = publicationSnapshot(served()).sha;
+    // The site owner rewrites a page, saves it twice, and adds a page.
+    save("production", "pages/about.mdx", mdx("second text"), LATER);
+    save("production", "pages/about.mdx", mdx("second text"), LATER + 30_000);
+    save("production", "pages/new.mdx", mdx("a new page"), LATER + 60_000);
+    const candidate = publicationSnapshot({
+      "home.json": HOME,
+      "pages/about.mdx": mdx("second text"),
+      "pages/kept.mdx": mdx("never touched again"),
+      "pages/new.mdx": mdx("a new page"),
+    });
+
+    const { status, stderr, stdout } = await run({ fromStaging: false, confirmation: reviewed(live, candidate) });
+
+    assert.equal(status, 0, stderr);
+    assert.ok(stdout.includes("[publish-content] dated 4 of 4 published files by when they were saved"), stdout);
+    const { sha, sitemap, sources } = record();
+    assert.deepEqual(sources, candidate.sources);
+    assert.deepEqual(sitemap, {
+      version: 1,
+      snapshotSha: sha,
+      lastmod: {
+        "/": new Date(EARLIER).toISOString(),
+        // Saved again unchanged, a text is as old as the first of those saves.
+        "/about": new Date(LATER).toISOString(),
+        "/kept": new Date(EARLIER).toISOString(),
+        "/new": new Date(LATER + 60_000).toISOString(),
+      },
+    });
+  });
+
+  test("a database that cannot say when the pages were saved costs only the dates", async (t) => {
+    const { publish, record, run, save, served } = await setup(t, "versioned");
+    save("production", "home.json", HOME, EARLIER);
+    publish("production", { "pages/about.mdx": ["first text", EARLIER] });
+    const live = publicationSnapshot(served()).sha;
+    save("production", "pages/about.mdx", mdx("second text"), LATER);
+    const candidate = publicationSnapshot({ "home.json": HOME, "pages/about.mdx": mdx("second text") });
+
+    const { status, stderr } = await run({
+      fromStaging: false,
+      confirmation: reviewed(live, candidate),
+      events: [{ match: "FROM content_files_history WHERE rel_path IN", status: 500 }],
+    });
+
+    assert.equal(status, 0, stderr);
+    assert.match(stderr, /could not read when the published files were saved; the sitemap gives their pages no date/);
+    assert.equal(served()["pages/about.mdx"], mdx("second text"));
+    // Not the minute in which this run wrote the files out.
+    assert.deepEqual(record().sitemap.lastmod, {});
   });
 });
