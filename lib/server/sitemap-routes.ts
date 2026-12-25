@@ -52,7 +52,7 @@ export function getSitemapUrls(): SitemapUrl[] {
   return ordered.map((row) => ({
     routePath: row.routePath,
     section: sectionForRoutePath(row.routePath),
-    lastmod: resolveLastmod(snapshot.routeMtimeMs.get(row.routePath), snapshot.fallbackLastmod),
+    lastmod: resolveLastmod(snapshot.routeMtimeMs.get(row.routePath)),
   }));
 }
 

@@ -95,6 +95,24 @@ test("sitemap: lastmod tracks frontmatter dates from the generated index", () =>
   assert.ok(checked >= 15, `expected to verify many lastmods, only checked ${checked}`);
 });
 
+test("sitemap: the list of posts is dated by its newest post", () => {
+  const urls = new Map(sitemapRoutes.getSitemapUrls().map((u) => [u.routePath, u.lastmod]));
+  const newest = publishedRoutes
+    .filter((row) => row.kind === "post" && !row.protected && row.lastmod)
+    .map((row) => Date.parse(row.lastmod))
+    .sort((a, b) => b - a)[0];
+  assert.equal(urls.get("/blog"), new Date(newest).toISOString());
+});
+
+test("sitemap: a page with no date on record claims none", () => {
+  const urls = new Map(sitemapRoutes.getSitemapUrls().map((u) => [u.routePath, u.lastmod]));
+  // Neither is written by anyone, so nothing says when it last changed. They
+  // used to carry the day the content was imported, the same on every page.
+  assert.deepEqual([urls.get("/calendar"), urls.get("/sitemap")], [null, null]);
+  const xml = sitemapXml.renderSitemapUrlsetXml("https://example.com", sitemapRoutes.getSitemapSectionUrls("pages"));
+  assert.match(xml, /<url>\s*<loc>https:\/\/example\.com\/calendar<\/loc>\s*<\/url>/);
+});
+
 test("sitemap xml: urlset renders <lastmod> when present and omits it when not", () => {
   const xml = sitemapXml.renderSitemapUrlsetXml("https://example.com", [
     { routePath: "/blog/a", lastmod: "2026-02-07T00:00:00.000Z" },

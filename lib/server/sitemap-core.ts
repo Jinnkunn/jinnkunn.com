@@ -15,7 +15,6 @@ import {
   type SitemapAutoExcludeConfig,
 } from "@/lib/shared/sitemap-policy";
 import { HIERARCHY_TRAVERSAL_LIMIT } from "@/lib/shared/hierarchy";
-import { getSyncMeta } from "@/lib/sync-meta";
 import type { ProtectedRoute } from "@/lib/shared/protected-route";
 import { canonicalizeRoutePath, compactId, normalizeRoutePath } from "@/lib/shared/route-utils";
 import { parseSitemapExcludeEntries } from "@/lib/shared/sitemap-excludes";
@@ -38,7 +37,6 @@ export type SitemapSnapshot = {
   nodes: Map<string, SitemapNode>;
   routeMtimeMs: Map<string, number>;
   routeTitles: Map<string, string>;
-  fallbackLastmod: string | null;
 };
 
 type SitemapExclusionContext = {
@@ -231,17 +229,12 @@ function normalizeIsoTimestamp(value: string): string | null {
   return new Date(ms).toISOString();
 }
 
-function resolveFallbackLastmod(): string | null {
-  const syncedAt = getSyncMeta()?.syncedAt;
-  if (!syncedAt) return null;
-  return normalizeIsoTimestamp(syncedAt);
-}
-
-export function resolveLastmod(mtimeMs: number | undefined, fallbackLastmod: string | null): string | null {
+/** A page with no date on record gets none: a made-up one teaches crawlers to ignore them all. */
+export function resolveLastmod(mtimeMs: number | undefined): string | null {
   if (typeof mtimeMs === "number" && Number.isFinite(mtimeMs) && mtimeMs > 0) {
     return new Date(mtimeMs).toISOString();
   }
-  return fallbackLastmod;
+  return null;
 }
 
 export function latestLastmod(values: Array<string | null>): string | null {
@@ -370,9 +363,14 @@ function collectRouteSources(ctx: SitemapExclusionContext): RouteSources {
     if (cleanTitle && !routeTitles.has(canonical)) routeTitles.set(canonical, cleanTitle);
   };
 
-  for (const route of collectContentRoutes()) tryAdd(route.routePath, route.lastmodMs, route.title);
+  // The list of posts changes when its newest post does.
+  let newestPostMs = 0;
+  for (const route of collectContentRoutes()) {
+    tryAdd(route.routePath, route.lastmodMs, route.title);
+    if (route.routePath.startsWith("/blog/")) newestPostMs = Math.max(newestPostMs, route.lastmodMs);
+  }
   for (const extraRoute of EXTRA_ROUTES) tryAdd(extraRoute);
-  tryAdd("/blog");
+  tryAdd("/blog", newestPostMs);
   tryAdd("/");
   return { routeMtimeMs, routeTitles };
 }
@@ -404,7 +402,6 @@ export function collectSitemapSnapshot(): SitemapSnapshot {
     nodes,
     routeMtimeMs,
     routeTitles,
-    fallbackLastmod: resolveFallbackLastmod(),
   };
 }
 

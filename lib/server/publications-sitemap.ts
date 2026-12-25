@@ -26,7 +26,7 @@ export async function loadPublicationsSitemap() {
   return {
     urls: listedSitemapRoutes(routes).map((routePath) => ({
       routePath,
-      lastmod: resolveLastmod(routeMtimeMs.get(routePath), null),
+      lastmod: resolveLastmod(routeMtimeMs.get(routePath)),
     })),
     snapshotSha: String(published.snapshotSha),
   };

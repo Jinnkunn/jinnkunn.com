@@ -159,6 +159,10 @@ test("a full release prepares a matching overlay before activation and never rep
   assert.doesNotMatch(script, /clearContentOverlayAfterCodeDeploy/);
   assert.match(script, /await readPublishedBaseline\(args\.env, previousWorker\)/);
   assert.match(script, /materializePublicationSnapshot\(releaseRoot, previousBaseline\)/);
+  // The build dates pages by these files, so they get their save times first.
+  const written = script.indexOf("materializePublicationSnapshot(releaseRoot, previousBaseline)");
+  const dated = script.indexOf("await datePinnedContent(args.env, releaseRoot, previousBaseline)");
+  assert.ok(written < dated && dated < script.indexOf('run("npm", ["run", "prebuild"], { cwd: releaseRoot'));
   assert.match(script, /publicationSha: pinnedPublication\.sha/);
   assert.ok(script.indexOf("await prepareCodeOverlay") < script.indexOf("DEPLOY_EXPECT_VERSION_ID"));
   const promotion = await fs.readFile(path.join(process.cwd(), "scripts/release/release-from-staging.mjs"), "utf8");

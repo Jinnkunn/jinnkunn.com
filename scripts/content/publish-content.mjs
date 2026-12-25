@@ -1415,7 +1415,8 @@ async function readServedPublication(env, overlayKey) {
 
 // Every save on record for these pages. Each path is bound twice, and D1 takes
 // at most 100 parameters per query.
-async function readSaves(env, paths) {
+/** Every save on record for these files: the current text and its earlier versions. */
+export async function readSaves(env, paths) {
   const rows = [];
   for (const group of chunks(paths, 50)) {
     const list = group.map(() => "?").join(", ");

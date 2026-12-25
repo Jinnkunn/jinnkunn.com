@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isPublicationSource, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
@@ -43,4 +44,61 @@ export function materializePublicationSnapshot(root, baseline) {
     fs.writeFileSync(file, body);
   }
   if (readPublicationSnapshot(root).sha !== sha) throw new Error("Could not reproduce the published content baseline.");
+}
+
+/** Unix milliseconds. A row saved in May 2026 holds an ISO date instead. */
+function saveTime(save) {
+  const time = Number(save.updated_at);
+  return Number.isFinite(time) ? time : Date.parse(String(save.updated_at));
+}
+
+/** When a text became what it is, going by the saves of its file. */
+function savedSince(saves, sha) {
+  const dated = saves
+    .map((save) => ({ sha: save.sha, at: saveTime(save) }))
+    .filter(({ at }) => at > 0)
+    .sort((a, b) => a.at - b.at);
+  let run = null;
+  let since = null;
+  // Oldest first. A text saved again unchanged is as old as its first save, and
+  // one that was changed and then put back is as old as the putting back.
+  for (const save of dated) {
+    if (save.sha !== sha) {
+      run = null;
+      continue;
+    }
+    run ??= save.at;
+    since = run;
+  }
+  return since;
+}
+
+/**
+ * Gives each published file the time its text was saved.
+ *
+ * The build dates a page by its file (`scripts/build/prebuild.mjs`), and
+ * `materializePublicationSnapshot` has just written all of them. Without this,
+ * every release tells the sitemap that every page changed that minute.
+ *
+ * `saves` are the rows of `content_files` and `content_files_history` for these
+ * files: `rel_path`, `sha`, `updated_at`. Returns the files that no save accounts
+ * for; they keep the time they were written.
+ */
+export function datePublishedFiles(root, baseline, saves) {
+  const byFile = new Map();
+  for (const save of saves) {
+    if (!byFile.has(save.rel_path)) byFile.set(save.rel_path, []);
+    byFile.get(save.rel_path).push(save);
+  }
+  const undated = [];
+  for (const [rel, body] of Object.entries(baseline.sources)) {
+    const since = savedSince(byFile.get(rel) ?? [], createHash("sha1").update(body).digest("hex"));
+    if (since === null) {
+      undated.push(rel);
+      continue;
+    }
+    const time = new Date(since);
+    fs.utimesSync(path.join(root, "content", rel), time, time);
+  }
+  return undated;
 }

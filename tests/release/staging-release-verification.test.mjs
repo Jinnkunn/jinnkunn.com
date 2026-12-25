@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
-import { materializePublicationSnapshot, readPublicationSnapshot } from "../../scripts/_lib/publication-snapshot-files.mjs";
+import { datePublishedFiles, materializePublicationSnapshot, readPublicationSnapshot } from "../../scripts/_lib/publication-snapshot-files.mjs";
+import { buildContentIndexes } from "../../scripts/build/prebuild.mjs";
 import { writeMarker } from "../../scripts/_lib/release-cache.mjs";
 import { stagingReleaseIdentity, verifyStagingRelease } from "../../scripts/_lib/staging-release-verification.mjs";
 
@@ -33,6 +35,56 @@ test("staging build reproduces the published sources, including deletions, witho
   materializePublicationSnapshot(root, baseline);
   assert.deepEqual(readPublicationSnapshot(root), baseline);
   assert.ok(!fs.existsSync(path.join(root, "content/posts/removed.mdx")));
+});
+
+test("a release dates each published file, and so each page, by the save that made its text", (t) => {
+  const root = temporaryRoot(t);
+  const page = (title, body) => `---\ntitle: ${title}\n---\n\n${body}\n`;
+  const HOME = JSON.stringify({ title: "Home", bodyMdx: "Hello." });
+  const baseline = publicationSnapshot({
+    "home.json": HOME,
+    "pages/bio.mdx": page("Bio", "As published."),
+    "pages/now.mdx": page("Now", "Now."),
+    "pages/news.mdx": page("News", "<NewsBlock />"),
+    "components/news.mdx": "An item.\n",
+    "pages/imported.mdx": page("Imported", "Never saved in this database."),
+  });
+  fs.mkdirSync(path.join(root, "content"));
+  materializePublicationSnapshot(root, baseline);
+  const time = (rel) => fs.statSync(path.join(root, "content", rel)).mtimeMs;
+  const written = time("pages/imported.mdx");
+  const save = (rel_path, body, day, is_current = 0) => ({
+    rel_path, sha: createHash("sha1").update(body).digest("hex"), updated_at: Date.UTC(2026, 10, day, 12), is_current,
+  });
+  const undated = datePublishedFiles(root, baseline, [
+    // The staging database has a row whose time is an ISO date, not milliseconds.
+    { ...save("home.json", HOME, 3), updated_at: "2026-11-03T12:00:00.000Z" },
+    { ...save("home.json", "{}", 4), updated_at: "not a time" },
+    // A draft saved after the published text does not date it.
+    save("pages/bio.mdx", page("Bio", "As published."), 5),
+    save("pages/bio.mdx", page("Bio", "A later draft."), 9, 1),
+    // Saved again unchanged, it is as old as the first of those saves. Changed
+    // and put back, it is as old as the putting back.
+    save("pages/now.mdx", page("Now", "Now."), 2),
+    save("pages/now.mdx", page("Now", "Then."), 4),
+    save("pages/now.mdx", page("Now", "Now."), 6),
+    save("pages/now.mdx", page("Now", "Now."), 8, 1),
+    // A page changes when the list on it does.
+    save("pages/news.mdx", page("News", "<NewsBlock />"), 1, 1),
+    save("components/news.mdx", "An item.\n", 7),
+    save("components/news.mdx", "An item.\n", 7, 1),
+    // The same text saved in another file says nothing about this one.
+    save("pages/elsewhere.mdx", page("Imported", "Never saved in this database."), 1, 1),
+  ]);
+  assert.deepEqual(undated, ["pages/imported.mdx"]);
+  assert.equal(time("pages/imported.mdx"), written, "a file no save accounts for keeps its time");
+  assert.deepEqual(readPublicationSnapshot(root), baseline, "dating a file does not change it");
+
+  const dates = new Map(buildContentIndexes(root).routes.map(({ routePath, lastmod }) => [routePath, lastmod]));
+  assert.deepEqual(
+    ["/", "/bio", "/now", "/news"].map((routePath) => dates.get(routePath)),
+    [3, 5, 6, 7].map((day) => new Date(Date.UTC(2026, 10, day, 12)).toISOString()),
+  );
 });
 
 test("staging acceptance rejects another environment or mismatched baseline", () => {
