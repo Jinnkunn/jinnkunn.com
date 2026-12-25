@@ -396,26 +396,21 @@ function runRunnerGit({ args, onLine, repo, spawnSyncImpl }) {
 }
 
 /**
- * Links the packages that the lockfiles of a job's clone ask for into it. They
+ * Links the packages that the lockfile of a job's clone asks for into it. They
  * come from the package cache, which installs a missing set first. There is no
  * fallback to other packages: a release built with old ones reports success and
  * puts old frontend code back on the site.
  */
-export async function prepareJobPackages({ action, cacheRoot, executionRepo, label, onLine }) {
-  // A content publish does not use the packages of Site Admin.
-  const directories = CONTENT_PUBLISH_ACTIONS.has(action) ? [""] : ["", path.join("apps", "workspace")];
-  for (const directory of directories) {
-    try {
-      await linkReleasePackages({
-        cacheRoot,
-        directory,
-        label,
-        log: (line) => onLine("status", line),
-        sourceRoot: executionRepo,
-      });
-    } catch (error) {
-      throw new Error(`Refused, nothing was changed: ${error.message}.`);
-    }
+export async function prepareJobPackages({ cacheRoot, executionRepo, label, onLine }) {
+  try {
+    await linkReleasePackages({
+      cacheRoot,
+      label,
+      log: (line) => onLine("status", line),
+      sourceRoot: executionRepo,
+    });
+  } catch (error) {
+    throw new Error(`Refused, nothing was changed: ${error.message}.`);
   }
 }
 
@@ -612,7 +607,6 @@ async function runJob({ baseUrl, token, agentId, repo, dryRun, noSync, job }) {
       executionRepo = execution.repo;
       cleanupExecutionRepo = execution.cleanup;
       await prepareJobPackages({
-        action,
         cacheRoot: packageCache,
         executionRepo,
         label: `main ${execution.sha.slice(0, 12)}`,
