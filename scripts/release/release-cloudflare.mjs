@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 
 import { assertNoAccessRulesInTree } from "../_lib/content-git-export.mjs";
 import { loadProjectEnv } from "../_lib/load-project-env.mjs";
-import { datePublishedFiles, materializePublicationSnapshot, readPublicationSnapshot } from "../_lib/publication-snapshot-files.mjs";
+import { materializePublicationSnapshot, readPublicationSnapshot } from "../_lib/publication-snapshot-files.mjs";
 import { assertPublicationReady } from "../../lib/shared/publication-validation.ts";
 import { readMarker, writeMarker } from "../_lib/release-cache.mjs";
 import { verifyStagingRelease } from "../_lib/staging-release-verification.mjs";
-import { hashContentInput, readPublishedBaseline, readSaves, readTargetWorkerDeployment, prepareCodeOverlay, waitForWorkerVersion } from "../content/publish-content.mjs";
+import { datePublishedContent, hashContentInput, readPublishedBaseline, readTargetWorkerDeployment, prepareCodeOverlay, waitForWorkerVersion } from "../content/publish-content.mjs";
 import { VERSIONED_OVERLAY_TAG } from "../../lib/shared/static-release.ts";
 import {
   createReleaseWorkspacePlan,
@@ -335,22 +335,6 @@ function dumpD1Content({ targetRoot, env, label }) {
   );
 }
 
-// The sitemap in the Worker dates a page by its file, and the files of the
-// release were all written a moment ago. Wrong dates are not worth a failed
-// release, so a database that cannot be read only costs the dates.
-async function datePinnedContent(env, releaseRoot, baseline) {
-  const files = Object.keys(baseline.sources);
-  try {
-    const undated = datePublishedFiles(releaseRoot, baseline, await readSaves(env, files));
-    console.log(`[release-cloudflare] dated ${files.length - undated.length} of ${files.length} published files by when they were saved`);
-    if (undated.length > 0) {
-      console.warn(`[release-cloudflare] no save on record for ${undated.join(", ")}; the sitemap dates their pages by this release`);
-    }
-  } catch (error) {
-    console.warn(`[release-cloudflare] could not read when the published files were saved; the sitemap dates every page by this release: ${error?.message || error}`);
-  }
-}
-
 function hashReleaseContent(root) {
   const contentRoot = path.join(root, "content");
   if (!fs.existsSync(contentRoot)) return "";
@@ -626,10 +610,14 @@ async function main() {
     `[release-cloudflare] using committed HEAD from immutable snapshot ${path.relative(ROOT, releaseRoot)}${git.dirty ? `; excluded ${git.dirtyFileCount} working-tree change${git.dirtyFileCount === 1 ? "" : "s"}` : ""}`,
   );
   const pinnedBuildEnv = { CONTENT_SYNC_MODE: "stubs", SKIP_SYNC: "0", NEXT_BUILD_ID: "" };
+  // The build dates a page by its files, and a release has only just written
+  // them. Their save times make those dates true, and only then are they stored
+  // with the publication that this release prepares.
+  let contentDated = false;
   if (previousBaseline) {
     materializePublicationSnapshot(releaseRoot, previousBaseline);
     console.log(`[release-cloudflare] pinned ${args.env} published content ${previousBaseline.sha.slice(0, 12)}`);
-    await datePinnedContent(args.env, releaseRoot, previousBaseline);
+    contentDated = await datePublishedContent(args.env, releaseRoot, previousBaseline, "release-cloudflare");
   }
   const pinnedPublication = readPublicationSnapshot(releaseRoot);
   assertPublicationReady(pinnedPublication);
@@ -712,7 +700,7 @@ async function main() {
   if (!uploadedVersionId) throw new Error("Could not identify uploaded Worker candidate.");
   const { verify, cleanup, ...codeOverlay } = await prepareCodeOverlay({
     env: args.env, releaseRoot, git, versionId: uploadedVersionId, publicationSha: pinnedPublication.sha,
-    contentInputSha: pinnedContentInputSha,
+    contentInputSha: pinnedContentInputSha, contentDated,
   });
 
   const beforeActivation = await readTargetWorkerDeployment(args.env, { allowMissing: true });

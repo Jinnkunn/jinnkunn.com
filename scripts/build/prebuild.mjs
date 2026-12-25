@@ -377,7 +377,7 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
   const pageBody = collected.contentLines.join("\n");
   const publicationPage = routePath === "/publications";
   let publicationsSource = "";
-  let contentMtimeMs = Number.isFinite(mtimeMs) ? mtimeMs : 0;
+  const fileTimes = [Number.isFinite(mtimeMs) ? mtimeMs : 0];
   for (const embed of resolveEmbeddedComponents(root, parsed.content)) {
     let embedded = null;
     try {
@@ -388,7 +388,7 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
         ? { headings: [], bodyLines: publicationsInBlock(pageBody, embeddedSource).map(publicationSearchLine) }
         : collectSearchLines(matter(embeddedSource).content);
       if (publicationPage && embed.name === "publications") publicationsSource = embeddedSource;
-      contentMtimeMs = Math.max(contentMtimeMs, fs.statSync(embed.file).mtimeMs);
+      fileTimes.push(fs.statSync(embed.file).mtimeMs);
     } catch (err) {
       throw new Error(`${kind}: <${embed.name}Block /> source is unreadable (${err?.message || err})`);
     }
@@ -417,8 +417,11 @@ function parseContentEntry({ root, kind, slug, routePath, source, mtimeMs }) {
 
   // An embedded component is page content: editing `content/components/news.mdx`
   // changes what /news renders, so it has to move the page's lastmod too.
-  if (!lastmod && contentMtimeMs > 0) {
-    lastmod = new Date(contentMtimeMs).toISOString();
+  // A publisher gives a file whose last save it cannot find the time 0
+  // (`datePublishedFiles`). The page then has no date: its other files only say
+  // when part of it changed.
+  if (!lastmod && fileTimes.every((time) => time > 0)) {
+    lastmod = new Date(Math.max(...fileTimes)).toISOString();
   }
 
   const papers = publicationPage

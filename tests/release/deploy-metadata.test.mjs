@@ -161,8 +161,11 @@ test("a full release prepares a matching overlay before activation and never rep
   assert.match(script, /materializePublicationSnapshot\(releaseRoot, previousBaseline\)/);
   // The build dates pages by these files, so they get their save times first.
   const written = script.indexOf("materializePublicationSnapshot(releaseRoot, previousBaseline)");
-  const dated = script.indexOf("await datePinnedContent(args.env, releaseRoot, previousBaseline)");
+  const dated = script.indexOf("await datePublishedContent(args.env, releaseRoot, previousBaseline");
   assert.ok(written < dated && dated < script.indexOf('run("npm", ["run", "prebuild"], { cwd: releaseRoot'));
+  // Only then are the dates that the build finds stored with the publication.
+  assert.match(script, /contentDated = await datePublishedContent\(args\.env, releaseRoot, previousBaseline, "release-cloudflare"\)/);
+  assert.match(script, /await prepareCodeOverlay\(\{[^}]*\bcontentDated,/);
   assert.match(script, /publicationSha: pinnedPublication\.sha/);
   assert.ok(script.indexOf("await prepareCodeOverlay") < script.indexOf("DEPLOY_EXPECT_VERSION_ID"));
   const promotion = await fs.readFile(path.join(process.cwd(), "scripts/release/release-from-staging.mjs"), "utf8");

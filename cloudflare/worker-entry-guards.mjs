@@ -57,14 +57,18 @@ export function isRscRequest(request) {
 // runtime (~0.4 s for RSS).
 
 /** Rendered from the active publication, which the response names in a header. */
-export const PUBLISHED_FEED_PATHS = Object.freeze(["/rss.xml", "/blog/rss.xml", "/sitemap-publications.xml"]);
+export const PUBLISHED_FEED_PATHS = Object.freeze([
+  "/rss.xml",
+  "/blog/rss.xml",
+  "/sitemap-pages.xml",
+  "/sitemap-blog.xml",
+  "/sitemap-publications.xml",
+  "/sitemap-teaching.xml",
+]);
 
 export const EDGE_CACHED_FEED_PATHS = Object.freeze([
   ...PUBLISHED_FEED_PATHS,
   "/sitemap.xml",
-  "/sitemap-pages.xml",
-  "/sitemap-blog.xml",
-  "/sitemap-teaching.xml",
   "/llms.txt",
 ]);
 

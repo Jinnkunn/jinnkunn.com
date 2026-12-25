@@ -5,6 +5,7 @@ import {
   collectSitemapSnapshot,
   latestLastmod,
   resolveLastmod,
+  type SitemapSource,
   type SitemapTreeRow,
 } from "@/lib/server/sitemap-core";
 import {
@@ -46,8 +47,13 @@ export function getHierarchicalSitemapRoutePaths(): string[] {
   return getHierarchicalSitemapRoutes().map((row) => row.routePath);
 }
 
-export function getSitemapUrls(): SitemapUrl[] {
-  const snapshot = collectSitemapSnapshot();
+/**
+ * Every listed page, in the order of the tree. Without a source these are the
+ * pages of this build; `lib/server/published-sitemap.ts` passes those of the
+ * active publication.
+ */
+export function getSitemapUrls(source?: SitemapSource): SitemapUrl[] {
+  const snapshot = collectSitemapSnapshot(source);
   const ordered = buildOrderedSitemapRows(snapshot.nodes);
   return ordered.map((row) => ({
     routePath: row.routePath,
@@ -56,8 +62,8 @@ export function getSitemapUrls(): SitemapUrl[] {
   }));
 }
 
-export function getSitemapSectionUrls(section: SitemapSection): SitemapUrl[] {
-  return getSitemapUrls().filter((row) => row.section === section);
+export function getSitemapSectionUrls(section: SitemapSection, source?: SitemapSource): SitemapUrl[] {
+  return getSitemapUrls(source).filter((row) => row.section === section);
 }
 
 export function getSitemapSectionDocs(): SitemapSectionDoc[] {
