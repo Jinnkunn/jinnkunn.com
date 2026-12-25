@@ -142,6 +142,24 @@ test("ci: lint runs and no job deploys on push", () => {
   assert.doesNotMatch(yaml, /wrangler (deploy|versions)/, "CI must not invoke wrangler deploys");
 });
 
+test("ci: the dead-code check runs on every event, in a job without secrets", () => {
+  const { jobs } = parse(read(".github/workflows/ci.yml"));
+  const job = jobs["dead-code"];
+  const step = job?.steps.find(({ run }) => run === "npm run check:dead-code");
+  assert.ok(step, "`npm run check:dead-code` is not part of CI");
+  assert.equal(job.if, undefined);
+  assert.equal(step.if, undefined);
+  // knip is fetched by npx and its dependencies are not in package-lock.json.
+  // Keep its version exact, and keep it out of the job that has the secrets:
+  // a step there could change what the later steps of that job run.
+  assert.match(JSON.parse(read("package.json")).scripts["check:dead-code"], /^npx --yes knip@\d+\.\d+\.\d+ /);
+  assert.doesNotMatch(JSON.stringify(job), /secrets\./);
+  assert.equal(job.env, undefined);
+  assert.deepEqual(job.permissions, { contents: "read" });
+  assert.equal(job.steps[0].with?.["persist-credentials"], false);
+  assert.doesNotMatch(JSON.stringify(jobs.build), /check:dead-code|knip/);
+});
+
 // The same hole as ci.yml: prod-smoke.yml was manual-only and had never run, so
 // dead links on the live site went unnoticed.
 test("production quality: runs every week, and one failed check does not hide the other", () => {

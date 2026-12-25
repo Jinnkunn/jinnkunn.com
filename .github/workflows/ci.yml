@@ -239,3 +239,33 @@ jobs:
           name: ci-perf-artifacts
           path: output/perf/**
           if-no-files-found: ignore
+
+  # Fails when a source file is no longer imported by anything
+  # (`npm run check:dead-code`).
+  #
+  # It is a job of its own because knip is downloaded when the check runs: its
+  # own version is fixed, but the packages it brings along are not in
+  # package-lock.json. This job has no secrets, and nothing it does can reach
+  # the files or the environment of `build`.
+  dead-code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Check Dead Code
+        run: npm run check:dead-code

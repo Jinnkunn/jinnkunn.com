@@ -298,7 +298,7 @@ Set `CHECK_COMPARE=1` to also run `snapshot:compare`.
 
 ## GitHub Actions
 
-- `CI`: `npm ci` + `check:scripts` + `build` + `test` + **quick UI smoke** + **full-site axe a11y checks** + **performance budgets**.
+- `CI`: `npm ci` + `check:scripts` + `build` + `test` + **quick UI smoke** + **full-site axe a11y checks** + **performance budgets**. A second job, `dead-code`, fails when a source file is no longer imported by anything (`npm run check:dead-code`).
 - `Production Quality`: every Monday, or manually. Runs Playwright smoke checks + sitemap/canonical/internal-link quality checks on the production origin.
 
 The full UI smoke checks, the screenshot comparison and the search screenshots
