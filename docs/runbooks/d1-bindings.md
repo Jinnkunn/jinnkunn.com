@@ -51,11 +51,9 @@ but each environment uses only its own already-published sources.
 - `.github/workflows/snapshot-staging-d1.yml` is manual-only. Dispatch it
   when staging D1 needs a git recovery/audit snapshot; the weekday
   schedule stays disabled to avoid routine Actions minutes.
-- `.github/workflows/post-deploy-visual-check.yml` runs on every
-  successful release-from-dispatch run and Playwright-compares
-  staging.jinkunchen.com to jinkunchen.com — catches a class of "deploy
-  succeeded but the result looks wrong" failures the dispatch path's
-  CI checks no longer cover.
+- A staging release compares staging.jinkunchen.com with jinkunchen.com in a
+  browser (`check:staging-visual`) before it is accepted. The fallback
+  workflow runs the same release command, so it gets the same check.
 
 ## Production D1 safety boundary
 

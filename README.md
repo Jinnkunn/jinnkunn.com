@@ -76,9 +76,8 @@ Optional:
 - `DEPLOY_HOOK_MAX_ATTEMPTS` (default `3`)
 - `DEPLOY_HOOK_RETRY_BASE_DELAY_MS` (default `350`)
 
-The GitHub workflows `CI`, `UI Smoke`, `UI Compare`, `Search Snapshots`, and
-`Production Quality` read `NEXTAUTH_SECRET` from the repository secret of the same
-name. If it is missing, they use a temporary value.
+The GitHub workflows `CI` and `Production Quality` read `NEXTAUTH_SECRET` from the
+repository secret of the same name. If it is missing, they use a temporary value.
 
 ## Deploy API (Signed POST)
 
@@ -300,7 +299,8 @@ Set `CHECK_COMPARE=1` to also run `snapshot:compare`.
 ## GitHub Actions
 
 - `CI`: `npm ci` + `check:scripts` + `build` + `test` + **quick UI smoke** + **full-site axe a11y checks** + **performance budgets**.
-- `UI Smoke`: manual only (workflow_dispatch). Runs build + E2E smoke checks against a local dev server.
 - `Production Quality`: every Monday, or manually. Runs Playwright smoke checks + sitemap/canonical/internal-link quality checks on the production origin.
-- `UI Compare`: manual, captures screenshots from orig vs clone.
-- `Search Snapshots`: manual, captures search overlay screenshots from a deployment.
+
+The full UI smoke checks, the screenshot comparison and the search screenshots
+have no workflow of their own. Run them on your own machine with `npm run smoke:ui`,
+`npm run snapshot:compare` and `npm run snapshot:search`.

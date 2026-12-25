@@ -163,7 +163,8 @@ jobs:
           npm run smoke:site-admin:write:staging
 
       # Keep a fast UI gate on PRs: core nav/search/mobile behavior only.
-      # Heavier embed/reference checks stay in manual UI Smoke workflow.
+      # The heavier embed and reference checks are `npm run smoke:ui` without
+      # the quick profile, run by hand.
       #
       # This and the three steps below run everywhere except PRs with no
       # UI-impacting diff. The old `event_name == 'push'` form was unreachable
