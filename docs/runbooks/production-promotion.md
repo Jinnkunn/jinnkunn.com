@@ -14,7 +14,8 @@ static baseline/version ids in this document; always read live status from the
   from the web Site Admin and release code with the CLI commands below; keep
   GitHub Actions as an explicit fallback only.
 - `main` is protected by GitHub branch protection:
-  - required checks: `build`, `workspace-quality`
+  - required checks: `build`. If GitHub still lists `workspace-quality` there,
+    remove it: that job belonged to the desktop app and no longer runs.
   - strict status checks: enabled
   - force pushes and branch deletion: disabled
 - Production content is reviewed and published in the web Site Admin. It is
@@ -257,10 +258,12 @@ synthetic session is not accepted, those rows are reported as `gated skipped`.
 
 ### Desktop app
 
-The desktop app's **Release Center** and **Smart Release** button are no longer
-the routine path. Like the commands above, they treat different content in the
-two environments as normal, not as work to publish. App builds from before
-2026-12-21 still offer **Publish Draft to Live** for it. Do not use that button:
+The desktop app is no longer part of this repository. A copy that is still
+installed keeps working against the same API, but its **Release Center** and
+**Smart Release** button are not the routine path. Like the commands above, they
+treat different content in the two environments as normal, not as work to
+publish. App builds from before 2026-12-21, which is every released one, still
+offer **Publish Draft to Live** for it. Do not use that button:
 it runs `publish:content:prod:from-staging`, which refuses while production may
 be newer (see
 [Replacing production's content with staging's](#replacing-productions-content-with-stagings)).
@@ -332,10 +335,6 @@ a disposable page:
   - Delete the page, restore it from **Deleted pages**, then delete it again and
     publish the removal.
 
-The desktop app is built and released separately. When a change touches
-`apps/workspace` or the Site Admin APIs it uses, also run
-[Tauri Site Admin QA](./tauri-site-admin-qa.md).
-
 ## Release Notes Template
 
 Use this as the PR/release body before asking for production approval:
@@ -361,7 +360,7 @@ Use this as the PR/release body before asking for production approval:
 - `npm run verify:staging:authenticated`
 - `npm run check:staging-visual`
 - `npm run verify:cf:staging`
-- GitHub PR checks: `build`, `workspace-quality`
+- GitHub PR checks: `build`
 
 ## Old Vercel Projects
 
@@ -370,8 +369,7 @@ Staging and production run only on Cloudflare. The two old Vercel projects,
 `vercel` in this repository: it could create a new public copy of the site.
 
 Old commits and pull requests can still show Vercel checks, because GitHub keeps
-them. New ones only need the GitHub Actions checks (`build`,
-`workspace-quality`).
+them. New ones only need the GitHub Actions check `build`.
 
 ## Rollback
 

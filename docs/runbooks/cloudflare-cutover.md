@@ -3,8 +3,7 @@
 ## 1. Scope
 
 - Runtime target: Cloudflare Workers (Workers-first).
-- Routine release path: local Cloudflare scripts from the Tauri workspace
-  or CLI.
+- Routine release path: local Cloudflare scripts from the CLI.
 - Staging content source of truth: D1 (`SITE_ADMIN_STORAGE=db`).
 - Production promotion source: the exact code-and-content build artifact
   verified on staging. Promotion fails closed if that cache is unavailable.
@@ -62,7 +61,7 @@
 ## 4. Staging Smoke
 
 1. Config flow:
-   - edit content from the workspace -> Save
+   - edit content in Site Admin -> Save
    - verify staging D1 reflects the change
    - run `npm run release:staging`
    - verify staging public route reflects the change

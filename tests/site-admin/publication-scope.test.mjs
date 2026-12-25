@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMdxBlock, parseMdxBlocks, serializeMdxBlocks } from "../../apps/workspace/src/surfaces/site-admin/mdx-blocks.ts";
-import { buildComponentSource, parseComponentSource } from "../../apps/workspace/src/surfaces/site-admin/mdx-source.ts";
 import { prepareEntryPublication } from "../../lib/shared/publication-entry-scope.ts";
 import { publicationCandidate, publicationScopeOptions } from "../../lib/shared/publication-scope.ts";
 import { assertPublicationSnapshot, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
@@ -45,36 +43,36 @@ test("a News entry added among entries without saved IDs requires group review",
   assert.deepEqual(publicationScopeOptions(save(...older, added), save(...older)), []);
 });
 
-// Like the desktop editor, which rewrites the whole file on every edit.
-const desktopEdit = (source, change) => {
-  const { form, body } = parseComponentSource(source);
-  return buildComponentSource(form, serializeMdxBlocks(change(parseMdxBlocks(body))));
-};
+// Files as the retired desktop editor saved them. It wrote the whole file again
+// on every edit: the frontmatter in its own form, and a new entry with no empty
+// line before the next one.
+const desktopHeader = '---\ntitle: "Example"\n---\n\n';
+const desktopId = "mdx-block-7780c465-24fd-4ded-b6de-20366543d4bb";
 
 test("a Works entry edited or added in the desktop editor can be published on its own", () => {
   const entry = (id, role) => `<WorksEntry entryId="${id}" category="recent" role="${role}">\n\nBody ${id}.\n\n</WorksEntry>`;
   const live = `${header}${entry("a", "Role A")}\n\n${entry("b", "Role B")}\n`;
-  const edited = prepareEntryPublication("works", live, desktopEdit(live, ([a, b]) => [a, { ...b, worksRole: "New role" }]));
+  const edited = prepareEntryPublication("works", live, `${desktopHeader}${entry("a", "Role A")}\n\n${entry("b", "New role")}\n`);
   assert.deepEqual(edited.entries.map(({ id }) => id), ["b"]);
   assert.equal(edited.select("b").updated, live.replace("Role B", "New role"));
 
-  const added = { ...createMdxBlock("works-entry"), worksRole: "Role C" };
-  const extended = prepareEntryPublication("works", live, desktopEdit(live, (blocks) => [added, ...blocks]));
-  assert.deepEqual(extended.entries.map(({ id }) => id), [added.worksEntryId]);
-  assert.deepEqual(extended.select(added.worksEntryId).updated.match(/Role \w/g), ["Role C", "Role A", "Role B"]);
+  const added = `<WorksEntry entryId="${desktopId}" category="recent" role="Role C">\n</WorksEntry>`;
+  const extended = prepareEntryPublication("works", live, `${desktopHeader}${added}\n${entry("a", "Role A")}\n\n${entry("b", "Role B")}\n`);
+  assert.deepEqual(extended.entries.map(({ id }) => id), [desktopId]);
+  assert.deepEqual(extended.select(desktopId).updated.match(/Role \w/g), ["Role C", "Role A", "Role B"]);
 });
 
 test("a News entry edited or added in the desktop editor can be published on its own", () => {
   const source = `${header}${row("a", "Entry A")}\n\n${row("b", "Entry B")}\n`;
   const live = publicationSnapshot({ [news]: source });
-  const save = (change) => publicationSnapshot({ [news]: desktopEdit(source, change) });
-  const edited = save(([a, b]) => [a, { ...b, children: [{ ...b.children[0], text: "Revised" }] }]);
+  const save = (body) => publicationSnapshot({ [news]: `${desktopHeader}${body}` });
+  const edited = save(`${row("a", "Entry A")}\n\n${row("b", "Revised")}\n`);
   assert.deepEqual(publicationScopeOptions(edited, live).map(({ id }) => id), ["news:b"]);
   assert.equal(publicationCandidate(edited, live, "news:b").sources[news], source.replace("Entry B", "Revised"));
 
-  const added = { ...createMdxBlock("news-entry"), children: [{ ...createMdxBlock("paragraph"), text: "Entry C" }] };
-  const extended = save((blocks) => [added, ...blocks]);
-  const scope = `news:${added.newsEntryId}`;
+  const added = row(desktopId, "Entry C").replace("2026-03-21", "2026-03-22");
+  const extended = save(`${added}\n${row("a", "Entry A")}\n\n${row("b", "Entry B")}\n`);
+  const scope = `news:${desktopId}`;
   assert.deepEqual(publicationScopeOptions(extended, live).map(({ id }) => id), [scope]);
   assert.deepEqual(publicationCandidate(extended, live, scope).sources[news].match(/Entry [A-C]/g), ["Entry C", "Entry A", "Entry B"]);
 });

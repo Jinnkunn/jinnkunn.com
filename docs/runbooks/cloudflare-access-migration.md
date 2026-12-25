@@ -95,6 +95,10 @@ SITE_ADMIN_SERVICE_TOKENS=tauri-workspace.service.jinkunchen.com
 
 ## Phase 2 — cut-over (not yet done)
 
+Step 2 and Phase 3 were written for the Tauri desktop app, which was removed
+from this repository on 2026-12-24. The iOS app and Docs still sign in with the
+app token, and neither phase covers them.
+
 1. Ensure staging app works end-to-end with `SITE_ADMIN_AUTH_MODE=cf-access`.
 2. Copy-proof: create a CF Access service token for the Tauri desktop app
    (Zero Trust → Access → Service Auth → Service Tokens → **Create Service

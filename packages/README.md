@@ -1,8 +1,7 @@
 # Shared application packages
 
-These private packages are the canonical cross-client implementation layer for
-the public Web app, Site Admin, the Tauri workspace, and the Workspace MCP
-server.
+These private packages are the canonical implementation layer for the public
+Web app, Site Admin, and the scripts of this repository.
 
 - `@jinnkunn/calendar-core`: calendar normalization, timezone, tags, public
   projection, and ICS generation. It must stay platform independent.

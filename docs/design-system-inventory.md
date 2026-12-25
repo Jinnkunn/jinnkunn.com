@@ -24,9 +24,8 @@ Notion/classic look while the codebase gains shared contracts for future work.
 | Surface | Owner | Styling Source | Rule |
 | --- | --- | --- | --- |
 | Public classic pages | Web public | `public/styles/super*.css`, `public/styles/notion.css`, `app/(classic)/*.css` | Preserve production appearance unless explicitly approved. |
-| Site Admin workspace | Desktop admin | `apps/workspace/src/surfaces/site-admin/*`, `apps/workspace/src/index.css`, `components/ui/*` | Prefer shared primitives and `--ds-*` tokens. |
-| Tauri workspace | Desktop app | `apps/workspace/src/index.css` | Keep macOS-native layout, expose `--ds-*` aliases for shared semantics. |
-| Home preview iframe | Tauri/Web bridge | `apps/workspace/src/surfaces/site-admin/home-builder/preview-document.ts` and preview API stylesheets | Use built public CSS assets, not hand-rolled preview-only styling. |
+| Site Admin | Web admin | `app/site-admin/*.module.css`, `components/site-admin/*`, `components/ui/*` | Prefer shared primitives and `--ds-*` tokens. |
+| Page preview iframe | Web admin | Preview API (`app/api/site-admin/preview/*`) stylesheets | Use built public CSS assets, not hand-rolled preview-only styling. |
 | Compatibility bridge | Migration layer | `app/(classic)/design-system-bridge.css` | Bridge legacy variables only; new names start in `--ds-*`. |
 
 ## Token Contract
@@ -78,7 +77,7 @@ Rules:
 | Dated notes | `/news` | A small gray date above each note, in the existing classic markup. |
 | Admin dashboard | `/site-admin` | `StatusNotice`, `Card`, `Button`, `IconButton`. |
 | Admin settings | Settings in `/site-admin` | `Field`, `Textarea`, `CheckboxRow`, `Button`. |
-| Empty/error/loading states | Web + Tauri | `StatusNotice`, `LoadingState`. |
+| Empty/error/loading states | `/site-admin` | `StatusNotice`, `LoadingState`. |
 | Dialogs | `/site-admin` | `SiteAdminActionDialog`, `Button`, `StatusNotice`. |
 
 ## Regression Gates

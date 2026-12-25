@@ -95,19 +95,8 @@
     "check:a11y": "node scripts/qa/a11y-check.mjs",
     "check:perf": "node scripts/qa/perf-budget.mjs",
     "check:design-system": "node scripts/qa/check-design-system.mjs",
-    "check:workspace-ui": "node scripts/qa/workspace-ui-smoke.mjs",
-    "qa:workspace:site-admin": "node scripts/qa/workspace-site-admin-qa.mjs",
-    "qa:workspace:site-admin:local": "node scripts/qa/workspace-site-admin-qa.mjs --local-only",
-    "qa:workspace:site-admin:staging": "node scripts/qa/workspace-site-admin-qa.mjs --skip-workspace-build --skip-workspace-tests --skip-workspace-ui",
     "check:home-style": "node scripts/qa/home-style-contract.mjs",
-    "check:ui": "node scripts/qa/check-ui.mjs",
-    "workspace:tauri:dev": "cd apps/workspace && npm run tauri:dev",
-    "workspace:tauri:build": "cd apps/workspace && npm run tauri:build",
-    "workspace:mcp": "node --no-warnings scripts/workspace/workspace-mcp-server.mjs",
-    "workspace:mcp:self-test": "node --no-warnings scripts/workspace/workspace-mcp-server.mjs --self-test",
-    "workspace:mcp:confirmations": "node --no-warnings scripts/workspace/workspace-mcp-server.mjs --confirmations",
-    "workspace:mcp:approve": "node --no-warnings scripts/workspace/workspace-mcp-server.mjs --approve",
-    "workspace:mcp:reject": "node --no-warnings scripts/workspace/workspace-mcp-server.mjs --reject"
+    "check:ui": "node scripts/qa/check-ui.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.4",

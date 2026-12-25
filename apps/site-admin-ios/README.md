@@ -16,8 +16,8 @@ Native SwiftUI companion for managing `jinkunchen.com` from iPhone.
 - Keeps environment-bound token storage internally so old Live tokens can be
   cleared safely, but the app no longer exposes a global Draft/Live switch.
 
-The app is intentionally not a mobile clone of the Tauri workspace. Complex
-site structure editing stays in desktop/web Site Admin; this app is the quick
+The app is intentionally not a mobile clone of the web Site Admin. Complex
+site structure editing stays in the web Site Admin; this app is the quick
 control surface for status, content counts, runner health, and release actions.
 
 ## Local Build

@@ -113,19 +113,16 @@ curl -X POST "https://<your-site-domain>/api/deploy" \
 
 `wrangler.toml` defines the `staging` and `production` environments. `npm run build:cf` builds a Worker locally without activating it. `deploy:cf:*` only activates an already-uploaded matching version; it is not the normal release path. Do not run an unannotated `wrangler deploy` for a normal release.
 
-## Workspace App (Tauri)
+## App Sign-In
 
-Desktop app baseline is in `apps/workspace` and reuses `/api/site-admin/*`:
+Programs outside the browser, such as the iOS app in `apps/site-admin-ios` and
+Docs, sign in to `/api/site-admin/*` with an app token:
 
-```bash
-npm run workspace:tauri:dev
-```
-
-Desktop auth flow endpoint:
 - `GET /api/site-admin/app-auth/authorize?redirect_uri=http://127.0.0.1:<port>/callback&state=<nonce>`
 - `POST /api/site-admin/app-auth/renew` exchanges a valid app token for a new one; see [Keep Docs Signed In](docs/runbooks/calendar-observation-sync.md#keep-docs-signed-in)
 
-See `apps/workspace/README.md` for setup and scope.
+The Tauri desktop app that used to live in `apps/workspace` is no longer part of
+this repository. Its source is in the Git history, up to commit `a0bd2b23`.
 
 ## Site Admin Status
 

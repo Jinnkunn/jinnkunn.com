@@ -64,20 +64,6 @@ async function readJson(relativePath) {
   return JSON.parse(await fs.readFile(path.join(ROOT, relativePath), "utf8"));
 }
 
-async function listSourceFiles(directory) {
-  const entries = await fs.readdir(directory, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const absolute = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await listSourceFiles(absolute)));
-    } else if (/\.(?:ts|tsx)$/.test(entry.name)) {
-      files.push(absolute);
-    }
-  }
-  return files;
-}
-
 test("shared packages: compatibility facades execute the canonical implementation", () => {
   assert.equal(
     normalizePublicCalendarDataFromFacade,
@@ -190,38 +176,15 @@ test("shared packages: document paths use one content-root vocabulary", () => {
   );
 });
 
-test("shared packages: Web and Workspace dependencies stay aligned", async () => {
+test("shared packages: the site uses the packages of this repository", async () => {
   const rootPackage = await readJson("package.json");
-  const workspacePackage = await readJson("apps/workspace/package.json");
 
   for (const packageName of SHARED_PACKAGE_NAMES) {
     assert.match(dependencyVersion(rootPackage, packageName), /^file:packages\//);
-    assert.match(
-      dependencyVersion(workspacePackage, packageName),
-      /^file:\.\.\/\.\.\/packages\//,
-    );
   }
 
-  assert.equal(rootPackage.dependencies.react, workspacePackage.dependencies.react);
-  assert.equal(rootPackage.dependencies["react-dom"], workspacePackage.dependencies["react-dom"]);
   assert.equal(
     rootPackage.dependencies.next,
     rootPackage.devDependencies["@next/bundle-analyzer"],
   );
-});
-
-test("shared packages: Workspace does not reach back into Web contract files", async () => {
-  const sourceRoot = path.join(ROOT, "apps/workspace/src");
-  const files = await listSourceFiles(sourceRoot);
-  const violations = [];
-  const forbiddenImport = /\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/(?:shared\/calendar|site-admin\/(?:api-types|types|calendar|component-registry|.*contract))/;
-
-  for (const file of files) {
-    const source = await fs.readFile(file, "utf8");
-    if (forbiddenImport.test(source)) {
-      violations.push(path.relative(ROOT, file).split(path.sep).join("/"));
-    }
-  }
-
-  assert.deepEqual(violations, []);
 });

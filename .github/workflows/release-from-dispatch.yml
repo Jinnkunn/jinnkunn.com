@@ -1,6 +1,6 @@
 name: Release on dispatch (fallback)
 
-# Explicit GitHub Actions fallback for cases where the Tauri/local
+# Explicit GitHub Actions fallback for cases where the local
 # Cloudflare release path cannot run. The normal operator path uses
 # npm run release:staging / release:prod:from-staging from the local
 # checkout, so routine content and calendar releases do not consume
