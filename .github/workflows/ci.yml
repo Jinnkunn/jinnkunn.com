@@ -163,7 +163,8 @@ jobs:
           npm run smoke:site-admin:write:staging
 
       # Keep a fast UI gate on PRs: core nav/search/mobile behavior only.
-      # Heavier embed/reference checks stay in manual UI Smoke workflow.
+      # The heavier embed and reference checks are `npm run smoke:ui` without
+      # the quick profile, run by hand.
       #
       # This and the three steps below run everywhere except PRs with no
       # UI-impacting diff. The old `event_name == 'push'` form was unreachable
@@ -239,61 +240,32 @@ jobs:
           path: output/perf/**
           if-no-files-found: ignore
 
-  workspace-quality:
-    # Tauri workspace lives in apps/workspace with its own package.json +
-    # tsconfig. The root `build` job's `next build` doesn't typecheck it,
-    # so TS errors there can slip past CI. This job closes that gap and runs
-    # the Rust backend unit tests (sync/outbox/local_db/notes/etc.).
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  # Fails when a source file is no longer imported by anything
+  # (`npm run check:dead-code`).
+  #
+  # It is a job of its own because knip is downloaded when the check runs: its
+  # own version is fixed, but the packages it brings along are not in
+  # package-lock.json. This job has no secrets, and nothing it does can reach
+  # the files or the environment of `build`.
+  dead-code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            apps/workspace/package-lock.json
 
-      # Shared file: packages resolve dependencies from their real repo paths,
-      # not from apps/workspace/node_modules.
-      - name: Install (shared packages)
+      - name: Install
         run: npm ci --prefer-offline --no-audit --no-fund
 
-      - name: Install (workspace)
-        working-directory: apps/workspace
-        run: npm ci --prefer-offline --no-audit --no-fund
-
-      - name: Type Check (workspace)
-        working-directory: apps/workspace
-        run: npm run typecheck
-
-      - name: Test (workspace)
-        working-directory: apps/workspace
-        run: npm test
-
-      - name: Install Tauri system deps (Linux)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            librsvg2-dev \
-            libayatana-appindicator3-dev \
-            patchelf
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Rust (workspace)
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/workspace/src-tauri
-
-      - name: Cargo Test (workspace backend)
-        working-directory: apps/workspace/src-tauri
-        run: cargo test --lib
+      - name: Check Dead Code
+        run: npm run check:dead-code

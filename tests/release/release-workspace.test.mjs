@@ -52,7 +52,8 @@ test("release workspace: snapshot contains committed source and excludes dirty w
   const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "release-workspace-"));
   t.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }));
 
-  fs.mkdirSync(path.join(repoRoot, "apps", "workspace", "node_modules"), {
+  // A second folder with packages of its own.
+  fs.mkdirSync(path.join(repoRoot, "tools", "example", "node_modules"), {
     recursive: true,
   });
   fs.mkdirSync(path.join(repoRoot, "node_modules"), { recursive: true });
@@ -68,10 +69,10 @@ test("release workspace: snapshot contains committed source and excludes dirty w
   fs.writeFileSync(path.join(repoRoot, "packages", "content-core", "package.json"), "{}\n");
   fs.symlinkSync(path.join(repoRoot, "packages", "content-core"), path.join(repoRoot, "node_modules", "@jinnkunn", "content-core"));
   fs.writeFileSync(path.join(repoRoot, "tracked.txt"), "committed\n");
-  fs.writeFileSync(path.join(repoRoot, "apps", "workspace", "package.json"), "{}\n");
+  fs.writeFileSync(path.join(repoRoot, "tools", "example", "package.json"), "{}\n");
 
   run("git", ["init"], repoRoot);
-  run("git", ["add", "tracked.txt", "apps/workspace/package.json", "packages/content-core/package.json"], repoRoot);
+  run("git", ["add", "tracked.txt", "tools/example/package.json", "packages/content-core/package.json"], repoRoot);
   run(
     "git",
     [
@@ -96,14 +97,14 @@ test("release workspace: snapshot contains committed source and excludes dirty w
     sha,
     environment: "production",
     snapshotId: "test",
-    dependencyRoots: ["", "apps/workspace"],
+    dependencyRoots: ["", "tools/example"],
     copyRootDependencies: true,
   });
 
   assert.equal(fs.readFileSync(path.join(snapshotRoot, "tracked.txt"), "utf8"), "committed\n");
   assert.equal(fs.existsSync(path.join(snapshotRoot, "untracked.txt")), false);
   assert.equal(fs.readFileSync(path.join(snapshotRoot, "node_modules", "@jinnkunn", "content-core", "package.json"), "utf8"), "{}\n");
-  assert.equal(fs.statSync(path.join(snapshotRoot, "apps", "workspace", "node_modules")).isDirectory(), true);
+  assert.equal(fs.statSync(path.join(snapshotRoot, "tools", "example", "node_modules")).isDirectory(), true);
   const snapshotNextServer = path.join(snapshotRoot, "node_modules", "next", "server.js");
   assert.equal(fs.lstatSync(path.dirname(snapshotNextServer)).isSymbolicLink(), false);
   assert.equal(fs.realpathSync(path.join(snapshotRoot, "node_modules", ".bin", "next")), fs.realpathSync(snapshotNextServer));

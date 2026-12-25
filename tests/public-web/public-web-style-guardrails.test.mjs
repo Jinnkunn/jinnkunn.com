@@ -569,10 +569,6 @@ test("public-web-style-guardrails: Now page is content-managed and discoverable"
   const pageTree = JSON.parse(await read("content/page-tree.json"));
   const siteConfig = JSON.parse(await read("content/filesystem/site-config.json"));
   const siteConfigSource = await read("lib/site-config.ts");
-  const siteOverview = await read("apps/workspace/src/surfaces/site-admin/SiteOverviewCard.tsx");
-  const statusPanel = await read("apps/workspace/src/surfaces/site-admin/StatusPanel.tsx");
-  const nowComposer = await read("apps/workspace/src/surfaces/site-admin/NowStatusComposer.tsx");
-  const syncOnWrite = await read("apps/workspace/src/surfaces/site-admin/sync-on-write.ts");
   const nowApi = await read("app/api/site-admin/now/route.ts");
   const publicNowApi = await read("app/api/public/now/route.ts");
   const nowFeed = await read("components/posts-mdx/now-feed.tsx");
@@ -587,12 +583,6 @@ test("public-web-style-guardrails: Now page is content-managed and discoverable"
   assert.ok(nowNavItem, "Now nav row should remain content-managed");
   assert.equal(nowNavItem.enabled, false, "Now nav row should be temporarily hidden from public navigation");
   assertIncludes(siteConfigSource, "it.enabled === false", "Public nav should skip disabled nav rows");
-  assertIncludes(siteOverview, 'target: "pages:now"', "Site Admin overview Now shortcut");
-  assertIncludes(statusPanel, "NowStatusComposer", "Site Admin should expose a quick Now updater");
-  assertIncludes(nowComposer, 'type="date"', "Now composer should allow date-only editing");
-  assertIncludes(nowComposer, '"update-history"', "Now composer should edit history entries");
-  assertIncludes(nowComposer, '"delete-history"', "Now composer should delete history entries");
-  assertIncludes(syncOnWrite, '"/api/site-admin/now"', "Now updates should refresh local D1 mirrors");
   assertIncludes(nowApi, "appendSiteAdminNowUpdate", "Now updates should use the source-store API");
   assertIncludes(nowApi, "updateSiteAdminNowHistory", "Now API should support history edits");
   assertIncludes(nowApi, "deleteSiteAdminNowHistory", "Now API should support history deletes");

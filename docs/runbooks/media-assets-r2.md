@@ -59,7 +59,7 @@ bytes out of Git:
 
 ```mermaid
 flowchart LR
-  A["Tauri Site Admin"] --> B["/api/site-admin/assets"]
+  A["Site Admin"] --> B["/api/site-admin/assets"]
   B --> C["R2 bucket: jinnkunn"]
   C --> D["cdn.jinkunchen.com"]
   B --> E["content JSON/MDX stores CDN URL"]

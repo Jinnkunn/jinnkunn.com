@@ -84,26 +84,20 @@ test("normalizeHomeData: silently drops legacy section data", () => {
 });
 
 // News no longer has a normalize layer — entries live as `<NewsEntry>`
-// blocks inside `content/pages/news.mdx` and round-trip through
-// `apps/workspace/src/surfaces/site-admin/mdx-blocks.ts`. The
-// equivalent newest-first sort + invalid-entry drop happen at render
-// time inside `components/posts-mdx/news-block.tsx`.
+// blocks inside `content/pages/news.mdx`. The equivalent newest-first sort
+// + invalid-entry drop happen at render time inside
+// `components/posts-mdx/news-block.tsx`.
 
 // Publications migrated to inline `<PublicationsEntry data='...' />`
 // blocks inside `content/pages/publications.mdx`. The DTO normalizer
-// is gone; equivalent invariants live in the publications-entry round-
-// trip tests in apps/workspace/src/surfaces/site-admin/mdx-blocks.test.ts.
+// is gone.
 
 // Teaching migrated to inline `<TeachingEntry>` blocks inside
-// `content/pages/teaching.mdx`. Equivalent invariants live in the
-// teaching-entry round-trip tests in
-// apps/workspace/src/surfaces/site-admin/mdx-blocks.test.ts.
+// `content/pages/teaching.mdx`.
 
 // ----------------------------------------------------------------------------
 // Works migrated to inline `<WorksEntry>` blocks inside
-// `content/pages/works.mdx`. Equivalent invariants live in the
-// works-entry round-trip tests in
-// apps/workspace/src/surfaces/site-admin/mdx-blocks.test.ts.
+// `content/pages/works.mdx`.
 
 // ----------------------------------------------------------------------------
 // Now — lightweight public status feed.

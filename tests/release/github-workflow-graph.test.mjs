@@ -5,7 +5,9 @@
 // declares `name: Foo`. Rename the upstream workflow and the hook stops
 // firing — no error, no warning, no run in the Actions tab. That happened to
 // post-deploy-visual-check.yml, which pointed at "Release on dispatch (db
-// mode)" from commit 1c8ffa6 until 2026-08 and silently never ran.
+// mode)" from commit 1c8ffa6 until 2026-08 and silently never ran. That
+// workflow was removed in 2026-12 and no workflow hooks another one today;
+// the check stays for the next one that does.
 //
 // A hand-rolled scan is deliberate: neither `yaml` nor `js-yaml` is a direct
 // dependency, and this test must keep working when the transitive tree moves.
@@ -97,11 +99,9 @@ test("workflow_run references resolve to an existing workflow name", () => {
   const names = new Set(
     files.map((file) => readWorkflowName(readFileSync(path.join(WORKFLOW_DIR, file), "utf8"))),
   );
-  let checked = 0;
   for (const file of files) {
     const yaml = readFileSync(path.join(WORKFLOW_DIR, file), "utf8");
     for (const ref of readWorkflowRunRefs(yaml)) {
-      checked += 1;
       assert.ok(
         names.has(ref),
         `${file} hooks workflow_run on "${ref}", but no workflow declares that name. ` +
@@ -109,19 +109,6 @@ test("workflow_run references resolve to an existing workflow name", () => {
       );
     }
   }
-  assert.ok(checked > 0, "expected at least one workflow_run reference to validate");
-});
-
-test("post-deploy visual check hooks the release workflow that exists today", () => {
-  // The one reference that actually broke; pinned by name so a future rename
-  // has to touch both sides.
-  const refs = readWorkflowRunRefs(
-    readFileSync(path.join(WORKFLOW_DIR, "post-deploy-visual-check.yml"), "utf8"),
-  );
-  const releaseName = readWorkflowName(
-    readFileSync(path.join(WORKFLOW_DIR, "release-from-dispatch.yml"), "utf8"),
-  );
-  assert.deepEqual(refs, [releaseName]);
 });
 
 test("parser reads both flow-style and block-style workflow lists", () => {

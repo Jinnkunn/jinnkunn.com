@@ -51,11 +51,9 @@ but each environment uses only its own already-published sources.
 - `.github/workflows/snapshot-staging-d1.yml` is manual-only. Dispatch it
   when staging D1 needs a git recovery/audit snapshot; the weekday
   schedule stays disabled to avoid routine Actions minutes.
-- `.github/workflows/post-deploy-visual-check.yml` runs on every
-  successful release-from-dispatch run and Playwright-compares
-  staging.jinkunchen.com to jinkunchen.com — catches a class of "deploy
-  succeeded but the result looks wrong" failures the dispatch path's
-  CI checks no longer cover.
+- A staging release compares staging.jinkunchen.com with jinkunchen.com in a
+  browser (`check:staging-visual`) before it is accepted. The fallback
+  workflow runs the same release command, so it gets the same check.
 
 ## Production D1 safety boundary
 
@@ -236,6 +234,6 @@ D1 Time Travel or from a [private backup](./production-backup.md), not from git.
 - `docs/runbooks/production-backup.md` — the weekly backup, and how to restore from it
 - `docs/runbooks/owner-alerts.md` — the emails about background jobs that stopped
 - `lib/server/promote-to-production-service.ts` — Cloudflare preflight +
-  GitHub fallback URL service used by the workspace's production promotion panel
+  GitHub fallback URL service behind `/api/site-admin/promote-to-production`
 - `scripts/content/dump-content-from-db.mjs` — the dump script (with `--diff-only`)
-- `tests/release-from-dispatch-contract.test.mjs` — workflow guardrails
+- `tests/release/release-from-dispatch-contract.test.mjs` — workflow guardrails

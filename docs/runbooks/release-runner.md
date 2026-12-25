@@ -9,7 +9,7 @@ unavailable.
 ## Shape
 
 ```text
-Tauri / mobile / web admin
+Web admin / iOS app
   -> /api/site-admin/release-jobs
   -> Cloudflare D1 queue
 Cloudflare Site Admin API
@@ -96,18 +96,11 @@ clients from `/api/site-admin/release-jobs`. If **Mac mini that publishes** says
 until the runner is back. After a failure, **Try again…** starts from a new
 review instead of repeating the old job.
 
-The iOS app and the desktop app use the same queue. The desktop app's **Release
-Center** is no longer the routine path, but it still has the controls the web
-page leaves out:
+The iOS app uses the same queue. To check the Mac mini path without starting a
+deploy, run `npm run verify:release-runner`; see
+[Mac mini LaunchAgent](#mac-mini-launchagent).
 
-- the runner's heartbeat and queue counts, and the job output;
-- **Run status check** and **Run self-test**, which verify the Mac mini path
-  without starting a deploy;
-- cancel and retry for remote jobs; and
-- the local desktop runner, under **Recovery / Advanced**, for emergency recovery
-  only.
-
-Cancel and retry are also available through the API
+Cancel and retry are available through the API
 (`/api/site-admin/release-jobs/:id/cancel` and `/retry`):
 
 - queued jobs are canceled before any runner picks them up;
@@ -257,9 +250,8 @@ asks for. Nothing has to be installed by hand after a dependency upgrade.
   publish builds the commit the live site runs, which can be older than `main`,
   and that build gets the packages of that commit.
 - **Where they are.** In `.cache/release/packages/` of the persistent clone, one
-  folder per lockfile: `root-<hash>-node<version>` for the site, and
-  `workspace-<hash>-node<version>` for `apps/workspace`, which content publishes
-  do without. `<hash>` is the start of `shasum -a 256 package-lock.json`.
+  folder per lockfile, named `root-<hash>-node<version>`. `<hash>` is the start
+  of `shasum -a 256 package-lock.json`.
 - **If a set is missing or damaged.** The job installs it with `npm ci` in a new
   folder, which gets its final name once it is complete. A set that a build may
   be using never changes.
@@ -267,10 +259,12 @@ asks for. Nothing has to be installed by hand after a dependency upgrade.
   reason and nothing is changed. It does not use other packages instead: such a
   publish reports success, but puts older frontend code back on the site. Retry
   the job once the cause is gone.
-- **What is kept.** The three sets of each kind that were used last, about 3.4 GB
-  at most. Jobs remove older sets and what an interrupted installation left
-  behind, and nothing else. The folder can be deleted while no job is running;
-  the next job installs what it needs.
+- **What is kept.** The three sets that were used last, a little under 1 GB
+  each. Jobs remove older sets and what an interrupted installation left
+  behind, and nothing else. A `workspace-<hash>-node<version>` folder is from
+  the desktop app, which is no longer part of this repository: no job uses or
+  removes it, so it can be deleted by hand. The whole folder can be deleted
+  while no job is running; the next job installs what it needs.
 
 The job output names the version of Next.js and the set:
 

@@ -5,11 +5,6 @@
 // Worse, half the steps were gated on `github.event_name == 'push'`, which can
 // never be true under workflow_dispatch, so the manual runs that *did* happen
 // went green while silently skipping the UI matrix.
-//
-// The release gate is the other half of the same hole: ci.yml's
-// `workspace-quality` job had never executed, and release-cloudflare.mjs
-// didn't run the workspace checks either, so the Tauri surface was unverified
-// on every path to production.
 
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
@@ -147,6 +142,24 @@ test("ci: lint runs and no job deploys on push", () => {
   assert.doesNotMatch(yaml, /wrangler (deploy|versions)/, "CI must not invoke wrangler deploys");
 });
 
+test("ci: the dead-code check runs on every event, in a job without secrets", () => {
+  const { jobs } = parse(read(".github/workflows/ci.yml"));
+  const job = jobs["dead-code"];
+  const step = job?.steps.find(({ run }) => run === "npm run check:dead-code");
+  assert.ok(step, "`npm run check:dead-code` is not part of CI");
+  assert.equal(job.if, undefined);
+  assert.equal(step.if, undefined);
+  // knip is fetched by npx and its dependencies are not in package-lock.json.
+  // Keep its version exact, and keep it out of the job that has the secrets:
+  // a step there could change what the later steps of that job run.
+  assert.match(JSON.parse(read("package.json")).scripts["check:dead-code"], /^npx --yes knip@\d+\.\d+\.\d+ /);
+  assert.doesNotMatch(JSON.stringify(job), /secrets\./);
+  assert.equal(job.env, undefined);
+  assert.deepEqual(job.permissions, { contents: "read" });
+  assert.equal(job.steps[0].with?.["persist-credentials"], false);
+  assert.doesNotMatch(JSON.stringify(jobs.build), /check:dead-code|knip/);
+});
+
 // The same hole as ci.yml: prod-smoke.yml was manual-only and had never run, so
 // dead links on the live site went unnoticed.
 test("production quality: runs every week, and one failed check does not hide the other", () => {
@@ -157,39 +170,9 @@ test("production quality: runs every week, and one failed check does not hide th
   assert.equal(steps[1].if, "${{ !cancelled() }}");
 });
 
-test("ci: workspace-quality job still runs tsc, vitest and cargo", () => {
-  const yaml = read(".github/workflows/ci.yml");
-  assert.match(yaml, /^\s{2}workspace-quality:/m, "workspace-quality job missing");
-  assert.match(yaml, /working-directory: apps\/workspace\s*\n\s*run: npm run typecheck/);
-  assert.match(yaml, /working-directory: apps\/workspace\s*\n\s*run: npm test/);
-  assert.match(yaml, /cargo test --lib/);
-  const workspace = yaml.slice(yaml.indexOf("  workspace-quality:"));
-  assert.match(workspace, /name: Install \(shared packages\)\s+run: npm ci/);
-  assert.ok(workspace.indexOf("Install (shared packages)") < workspace.indexOf("Type Check (workspace)"));
-});
-
-test("release gate includes the workspace typecheck and vitest run", () => {
+test("release gate: an earlier pass only counts when it covers every check of today", () => {
   const script = read("scripts/release/release-cloudflare.mjs");
-  assert.match(script, /\["workspace types", "npm", \["run", "typecheck"\], \{ cwd: WORKSPACE_DIR \}\]/);
-  assert.match(script, /\["workspace tests", "npm", \["run", "test"\], \{ cwd: WORKSPACE_DIR \}\]/);
-  // `git archive` ships tracked sources only, so the clean-snapshot path must
-  // link each sub-project's deps too or the check dies at `tsc: not found`.
-  assert.match(script, /dependencyRoots: \["", WORKSPACE_DIR\]/);
-  // A green CHECKS marker written before these checks existed must not let a
-  // release skip them.
+  // A green CHECKS marker written before a check was added must not let a
+  // release skip that check.
   assert.match(script, /CHECKS\.every\(\(\[name\]\) => \(marker\.checks \|\| \[\]\)\.includes\(name\)\)/);
-});
-
-test("release gate refuses a sub-project check before spending the root checks", () => {
-  const script = read("scripts/release/release-cloudflare.mjs");
-  // The missing-install error must be raised in a preflight pass, not from
-  // inside the run loop: discovering it after ~10 minutes of lint/test throws
-  // away the whole gate for a one-command fix.
-  const preflight = script.indexOf("node_modules is missing");
-  const runLoop = script.indexOf("console.log(`[release-cloudflare] running ${name}`)");
-  assert.ok(preflight > 0 && runLoop > 0, "expected both the guard and the CHECKS run loop");
-  assert.ok(
-    preflight < runLoop,
-    "the missing-node_modules guard must run before the first check is executed",
-  );
 });

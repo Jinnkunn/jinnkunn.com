@@ -1,7 +1,7 @@
 # Document repository
 
 `@jinnkunn/document-repository` defines the storage boundary shared by the Web
-app, Site Admin, Workspace, and remote clients. Implementations may use the
+app, Site Admin, and remote clients. Implementations may use the
 filesystem, D1, or the Site Admin API, but callers use the same contract.
 
 ## Path vocabulary

@@ -8,7 +8,7 @@ Code and content have separate release paths:
 
 ## Daily Content Flow
 
-1. Edit content in Site Admin, iOS, Tauri, or MCP.
+1. Edit content in Site Admin or the iOS app.
 2. Save writes a draft to the active environment's D1. Home, Now, announcements, documents, collections, moves, deletions, and history restores all follow this rule.
 3. In the web console, choose **Publish…**. In an editor it saves what is open first, and starts with that document or collection entry. On the **Publish** tab it starts with everything that is saved, including saves from other sessions. The title of the window names the site it goes to. Confirm only after checking the scope and affected routes.
 4. The review SHA is checked both before queueing and after the runner dumps D1. A changed snapshot must be reviewed again; newer drafts saved during the build remain pending.

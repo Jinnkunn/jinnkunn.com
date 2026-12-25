@@ -17,7 +17,7 @@ import { prepareSnapshotDependencies } from "./release-workspace.mjs";
 
 // main, staging and production can each need a different set.
 const SETS_TO_KEEP = 3;
-const SET_NAME = /^(root|workspace)-[0-9a-f]{16}-node\d+$/;
+const SET_NAME = /^root-[0-9a-f]{16}-node\d+$/;
 const UNFINISHED_PREFIX = "installing-";
 const UNFINISHED_MAX_AGE_MS = 60 * 60 * 1000;
 const INSTALL_LIMIT_SECONDS = 10 * 60;
@@ -51,43 +51,42 @@ export function packageCacheRoot(repoRoot) {
 }
 
 /**
- * Links the packages that `<sourceRoot>/<directory>/package-lock.json` asks for
- * into that directory, and installs them in the cache first if they are missing.
- * Throws when that is not possible; other packages are never used instead.
+ * Links the packages that `<sourceRoot>/package-lock.json` asks for into that
+ * tree, and installs them in the cache first if they are missing. Throws when
+ * that is not possible; other packages are never used instead.
  *
  * @param {object} options
  * @param {string} options.cacheRoot see packageCacheRoot()
- * @param {string} [options.directory] "" for the site, "apps/workspace" for Site Admin
  * @param {string} options.label the source the packages are for, as the log should name it
  * @param {(line: string) => void} options.log
  * @param {string} options.sourceRoot a tree without node_modules
  */
-export async function linkReleasePackages({ cacheRoot, directory = "", label, log, sourceRoot }) {
+export async function linkReleasePackages({ cacheRoot, label, log, sourceRoot }) {
   // prepareSnapshotDependencies() would keep them without a word.
-  if (fs.existsSync(path.join(sourceRoot, directory, "node_modules"))) {
-    throw new Error(`${path.join(sourceRoot, directory)} already has other npm packages`);
+  if (fs.existsSync(path.join(sourceRoot, "node_modules"))) {
+    throw new Error(`${sourceRoot} already has other npm packages`);
   }
-  const set = await ensureSet({ cacheRoot, directory, label, log, sourceRoot });
-  prepareSnapshotDependencies(set, sourceRoot, directory);
+  const set = await ensureSet({ cacheRoot, label, log, sourceRoot });
+  prepareSnapshotDependencies(set, sourceRoot);
 }
 
 /** Returns the folder of the set, which has the same layout as the repository. */
-async function ensureSet({ cacheRoot, directory, label, log, sourceRoot }) {
-  const lockfile = fs.readFileSync(path.join(sourceRoot, directory, "package-lock.json"), "utf8");
+async function ensureSet({ cacheRoot, label, log, sourceRoot }) {
+  const lockfile = fs.readFileSync(path.join(sourceRoot, "package-lock.json"), "utf8");
   const locked = JSON.parse(lockfile).packages;
   const nextVersion = locked["node_modules/next"]?.version;
-  const what = nextVersion ? `Next ${nextVersion}` : directory;
+  const what = nextVersion ? `Next ${nextVersion}` : "a lockfile without Next";
   const say = (message) => log(`npm packages for ${label}: ${message}`);
 
   // A package that is compiled during installation only works with that Node.
   const set = [
-    directory ? "workspace" : "root",
+    "root",
     createHash("sha256").update(lockfile).digest("hex").slice(0, 16),
     `node${process.versions.node.split(".")[0]}`,
   ].join("-");
   const root = path.join(cacheRoot, set);
 
-  if (isComplete(root, directory, nextVersion)) {
+  if (isComplete(root, nextVersion)) {
     say(`${what} from the package cache, set ${set}`);
   } else {
     if (fs.existsSync(root)) {
@@ -97,7 +96,7 @@ async function ensureSet({ cacheRoot, directory, label, log, sourceRoot }) {
     say(`${what} is not in the package cache yet, installing it`);
     const started = Date.now();
     try {
-      await installSet({ cacheRoot, directory, locked, nextVersion, root, say, sourceRoot });
+      await installSet({ cacheRoot, locked, nextVersion, root, say, sourceRoot });
     } catch (error) {
       throw new Error(`could not install the npm packages for ${label} (${what}): ${error.message}`);
     }
@@ -114,8 +113,8 @@ async function ensureSet({ cacheRoot, directory, label, log, sourceRoot }) {
   return root;
 }
 
-function isComplete(root, directory, nextVersion) {
-  const installed = path.join(root, directory, "node_modules");
+function isComplete(root, nextVersion) {
+  const installed = path.join(root, "node_modules");
   // npm writes this file at the end of an installation.
   if (!fs.existsSync(path.join(installed, ".package-lock.json"))) return false;
   if (!nextVersion) return true;
@@ -127,20 +126,20 @@ function isComplete(root, directory, nextVersion) {
   }
 }
 
-async function installSet({ cacheRoot, directory, locked, nextVersion, root, say, sourceRoot }) {
+async function installSet({ cacheRoot, locked, nextVersion, root, say, sourceRoot }) {
   fs.mkdirSync(cacheRoot, { recursive: true });
   const unfinished = fs.mkdtempSync(path.join(cacheRoot, UNFINISHED_PREFIX));
   try {
-    copyManifests({ directory, from: sourceRoot, locked, to: unfinished });
-    await runInstall(path.join(unfinished, directory), say);
-    if (!isComplete(unfinished, directory, nextVersion)) {
+    copyManifests({ from: sourceRoot, locked, to: unfinished });
+    await runInstall(unfinished, say);
+    if (!isComplete(unfinished, nextVersion)) {
       throw new Error("npm ci reported success, but packages are missing");
     }
     try {
       fs.renameSync(unfinished, root);
     } catch (error) {
       // Another process may have installed the same set in the meantime.
-      if (!isComplete(root, directory, nextVersion)) throw error;
+      if (!isComplete(root, nextVersion)) throw error;
     }
   } finally {
     // removeOldSets() tries again later.
@@ -149,14 +148,14 @@ async function installSet({ cacheRoot, directory, locked, nextVersion, root, say
 }
 
 /** npm ci only needs the manifests, including those of the local packages it links. */
-function copyManifests({ directory, from, locked, to }) {
+function copyManifests({ from, locked, to }) {
   const folders = Object.values(locked).filter((entry) => entry.link).map((entry) => entry.resolved);
   const files = [
     "package.json",
     "package-lock.json",
     ".npmrc",
     ...folders.map((folder) => path.join(folder, "package.json")),
-  ].map((file) => path.join(directory, file));
+  ];
   for (const file of files) {
     if (!fs.existsSync(path.join(from, file))) continue;
     fs.mkdirSync(path.dirname(path.join(to, file)), { recursive: true });
@@ -220,11 +219,10 @@ async function removeOldSets(cacheRoot, say) {
     .filter((entry) => entry.isDirectory())
     .map(({ name }) => ({ name, usedAt: fs.statSync(path.join(cacheRoot, name)).mtimeMs }))
     .sort((a, b) => b.usedAt - a.usedAt);
-  const kept = { root: 0, workspace: 0 };
+  let kept = 0;
   for (const { name, usedAt } of folders) {
-    const kind = SET_NAME.exec(name)?.[1];
-    const old = kind
-      ? ++kept[kind] > SETS_TO_KEEP
+    const old = SET_NAME.test(name)
+      ? ++kept > SETS_TO_KEEP
       : name.startsWith(UNFINISHED_PREFIX) && Date.now() - usedAt > UNFINISHED_MAX_AGE_MS;
     if (!old) continue;
     await remove(path.join(cacheRoot, name));

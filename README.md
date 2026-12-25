@@ -76,9 +76,8 @@ Optional:
 - `DEPLOY_HOOK_MAX_ATTEMPTS` (default `3`)
 - `DEPLOY_HOOK_RETRY_BASE_DELAY_MS` (default `350`)
 
-The GitHub workflows `CI`, `UI Smoke`, `UI Compare`, `Search Snapshots`, and
-`Production Quality` read `NEXTAUTH_SECRET` from the repository secret of the same
-name. If it is missing, they use a temporary value.
+The GitHub workflows `CI` and `Production Quality` read `NEXTAUTH_SECRET` from the
+repository secret of the same name. If it is missing, they use a temporary value.
 
 ## Deploy API (Signed POST)
 
@@ -113,19 +112,16 @@ curl -X POST "https://<your-site-domain>/api/deploy" \
 
 `wrangler.toml` defines the `staging` and `production` environments. `npm run build:cf` builds a Worker locally without activating it. `deploy:cf:*` only activates an already-uploaded matching version; it is not the normal release path. Do not run an unannotated `wrangler deploy` for a normal release.
 
-## Workspace App (Tauri)
+## App Sign-In
 
-Desktop app baseline is in `apps/workspace` and reuses `/api/site-admin/*`:
+Programs outside the browser, such as the iOS app in `apps/site-admin-ios` and
+Docs, sign in to `/api/site-admin/*` with an app token:
 
-```bash
-npm run workspace:tauri:dev
-```
-
-Desktop auth flow endpoint:
 - `GET /api/site-admin/app-auth/authorize?redirect_uri=http://127.0.0.1:<port>/callback&state=<nonce>`
 - `POST /api/site-admin/app-auth/renew` exchanges a valid app token for a new one; see [Keep Docs Signed In](docs/runbooks/calendar-observation-sync.md#keep-docs-signed-in)
 
-See `apps/workspace/README.md` for setup and scope.
+The Tauri desktop app that used to live in `apps/workspace` is no longer part of
+this repository. Its source is in the Git history, up to commit `a0bd2b23`.
 
 ## Site Admin Status
 
@@ -302,8 +298,9 @@ Set `CHECK_COMPARE=1` to also run `snapshot:compare`.
 
 ## GitHub Actions
 
-- `CI`: `npm ci` + `check:scripts` + `build` + `test` + **quick UI smoke** + **full-site axe a11y checks** + **performance budgets**.
-- `UI Smoke`: manual only (workflow_dispatch). Runs build + E2E smoke checks against a local dev server.
+- `CI`: `npm ci` + `check:scripts` + `build` + `test` + **quick UI smoke** + **full-site axe a11y checks** + **performance budgets**. A second job, `dead-code`, fails when a source file is no longer imported by anything (`npm run check:dead-code`).
 - `Production Quality`: every Monday, or manually. Runs Playwright smoke checks + sitemap/canonical/internal-link quality checks on the production origin.
-- `UI Compare`: manual, captures screenshots from orig vs clone.
-- `Search Snapshots`: manual, captures search overlay screenshots from a deployment.
+
+The full UI smoke checks, the screenshot comparison and the search screenshots
+have no workflow of their own. Run them on your own machine with `npm run smoke:ui`,
+`npm run snapshot:compare` and `npm run snapshot:search`.

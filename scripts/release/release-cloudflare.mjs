@@ -46,20 +46,11 @@ const RELEASE_HISTORY_PATH = path.join(
   "release-history.jsonl",
 );
 
-// The Tauri workspace has its own package.json/tsconfig, so neither
-// `next build` nor the root test run ever typechecks it. Its CI job
-// (ci.yml: workspace-quality) was unreachable for months, which means the
-// release gate was the only thing standing between a broken Site Admin
-// surface and a deploy — and it wasn't checking. Run those two checks here.
-const WORKSPACE_DIR = "apps/workspace";
-
 const CHECKS = [
   ["public web contracts", "npm", ["run", "check:public-web"]],
   ["tests", "npm", ["run", "test"]],
   ["lint", "npm", ["run", "lint"]],
   ["script syntax", "npm", ["run", "check:scripts"]],
-  ["workspace types", "npm", ["run", "typecheck"], { cwd: WORKSPACE_DIR }],
-  ["workspace tests", "npm", ["run", "test"], { cwd: WORKSPACE_DIR }],
 ];
 
 function parseArgs(argv = process.argv.slice(2)) {
@@ -602,7 +593,6 @@ async function main() {
     repoRoot: ROOT,
     sha: git.sha,
     environment: args.env,
-    dependencyRoots: ["", WORKSPACE_DIR],
     copyRootDependencies: true,
   });
   releaseSnapshotRoot = releaseRoot;
@@ -648,24 +638,9 @@ async function main() {
       );
       checksCached = true;
     } else {
-      // A sub-project check is only meaningful with its own deps present, so
-      // fail loudly rather than skip — a silent skip is how the workspace went
-      // unchecked in the first place. Preflight all of them before the first
-      // check runs; discovering a missing install after ~10 minutes of root
-      // lint/test costs the operator the whole gate.
-      for (const [name, , , options] of CHECKS) {
-        if (!options?.cwd) continue;
-        if (fs.existsSync(path.join(releaseRoot, options.cwd, "node_modules"))) continue;
-        throw new Error(
-          `${name} cannot run: ${options.cwd}/node_modules is missing. Run \`npm ci --prefix ${options.cwd}\` first.`,
-        );
-      }
-      for (const [name, command, commandArgs, options] of CHECKS) {
-        const checkCwd = options?.cwd
-          ? path.join(releaseRoot, options.cwd)
-          : releaseRoot;
+      for (const [name, command, commandArgs] of CHECKS) {
         console.log(`[release-cloudflare] running ${name}`);
-        run(command, commandArgs, { label: name, cwd: checkCwd, env: pinnedBuildEnv });
+        run(command, commandArgs, { label: name, cwd: releaseRoot, env: pinnedBuildEnv });
         checksRun.push(name);
       }
       // Only write the marker when we successfully ran the *full* CHECKS

@@ -1,9 +1,8 @@
 # Project Structure
 
-This repository is a single product workspace with four major surfaces:
+This repository is a single product workspace with three major surfaces:
 
 - Public website and Site Admin, served by Next.js and Cloudflare Workers.
-- Desktop Workspace, served by Tauri under `apps/workspace`.
 - Release platform, including Cloudflare deploy scripts, release jobs, and the Mac mini runner.
 - Content tooling, including D1-backed content and public calendar data.
 
@@ -18,7 +17,7 @@ and CI at the same time. Keep that as a later migration only after the release p
 | `app/` | Next.js App Router routes | Public routes live under `app/(classic)`. API routes live under `app/api`. |
 | `components/` | Website React components | Public-web components and Site Admin web components. |
 | `lib/` | Website/server shared logic | Route, SEO, search, Site Admin, D1, release status, public calendar, and shared TS/MJS facades. |
-| `apps/workspace/` | Tauri desktop app | Workspace UI, module registry, local-first surfaces, and Rust commands. |
+| `apps/site-admin-ios/` | iOS companion app | SwiftUI; talks to `/api/site-admin/*` only. |
 | `content/` | Content source and generated content | `content/pages` and `content/posts` are editable content; `content/generated` is generated output. |
 | `cloudflare/` | Worker entry and Cloudflare-only runtime glue | Keep public shell short-circuit logic here. |
 | `migrations/` | D1 migrations | Shared by Site Admin, release jobs, and public calendar persistence. |
@@ -34,8 +33,7 @@ and CI at the same time. Keep that as a later migration only after the release p
 | `scripts/build/` | Build-time helpers such as `prebuild` and static shell asset export. |
 | `scripts/content/` | D1 content dump, content publish, and DB migration. |
 | `scripts/release/` | Cloudflare deploy, release status, production promotion, release agent, and runner verification. |
-| `scripts/qa/` | Smoke tests, visual/a11y/perf checks, design-system checks, and workspace QA scripts. |
-| `scripts/workspace/` | Workspace-specific local tools such as the MCP server. |
+| `scripts/qa/` | Smoke tests, visual/a11y/perf checks, and design-system checks. |
 
 Default package scripts should point at these categorized paths. Avoid adding new executable scripts
 directly under `scripts/` unless they are short-lived migration helpers.
@@ -53,7 +51,6 @@ directly under `scripts/` unless they are short-lived migration helpers.
 | `tests/security/` | Auth, rate limiting, protected routes, and access-mode parsing. |
 | `tests/site-admin/` | Site Admin contracts, source store, preview, and sync service. |
 | `tests/shared/` | Small shared utilities and cross-runtime facades. |
-| `tests/workspace/` | Tauri/workspace engineering guardrails and MCP behavior. |
 
 New tests should live beside their domain rather than returning to a flat `tests/` root.
 

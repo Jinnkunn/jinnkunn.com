@@ -7,9 +7,9 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     // eslint-plugin-react-hooks 7.1 (pulled in by eslint-config-next 16.5)
-    // turned these React Compiler checks on as errors. Existing admin and
-    // workspace components predate them, so they report as warnings until
-    // those components are refactored; new violations still show in output.
+    // turned these React Compiler checks on as errors. Existing admin
+    // components predate them, so they report as warnings until those
+    // components are refactored; new violations still show in output.
     rules: {
       "react-hooks/set-state-in-effect": "warn",
       "react-hooks/refs": "warn",
@@ -30,11 +30,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Third-party vendored scripts; not maintained in this repo.
     "public/cdn-cgi/**",
-    // Tauri workspace app — `dist/` is the Vite build output and
-    // `src-tauri/target/**` is the Rust/Tauri build directory containing
-    // minified generated JS that would otherwise flood ESLint output.
-    "apps/workspace/dist/**",
-    "apps/workspace/src-tauri/target/**",
+    // The desktop app was removed from this repository. An older checkout can
+    // still hold its build output, with generated JS that is not source.
+    "apps/workspace/**",
     // Local Playwright CLI cache.
     ".playwright-cli/**",
     // Local release/build snapshots are generated artifacts, not source.

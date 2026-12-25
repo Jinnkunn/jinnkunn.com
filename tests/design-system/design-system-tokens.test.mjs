@@ -22,26 +22,6 @@ const CLASSIC_BRIDGE_CSS = fs.readFileSync(
   path.join(ROOT, "app/(classic)/design-system-bridge.css"),
   "utf8",
 );
-function readWorkspaceCssBundle() {
-  const stylesRoot = path.join(ROOT, "apps/workspace/src/styles");
-  const parts = [
-    fs.readFileSync(path.join(ROOT, "apps/workspace/src/index.css"), "utf8"),
-  ];
-  const walk = (dir) => {
-    if (!fs.existsSync(dir)) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const abs = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(abs);
-      else if (entry.isFile() && entry.name.endsWith(".css")) {
-        parts.push(fs.readFileSync(abs, "utf8"));
-      }
-    }
-  };
-  walk(stylesRoot);
-  return parts.join("\n");
-}
-
-const WORKSPACE_CSS = readWorkspaceCssBundle();
 
 test("design-system-tokens: each theme exposes foundation, semantic, and component sections", () => {
   assert.deepEqual([...DESIGN_THEMES], ["light", "dark"]);
@@ -139,21 +119,6 @@ test("design-system-tokens: the design system check rejects names nothing define
     assert.match(failed.stderr, /app\/page\.css:2 var\(--ds-missing\)/);
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
-  }
-});
-
-test("design-system-tokens: Tauri workspace exposes shared semantic aliases", () => {
-  const requiredAliases = [
-    "--ds-surface-page: var(--color-bg-window)",
-    "--ds-surface-panel: var(--color-bg-surface)",
-    "--ds-text-primary: var(--color-text-primary)",
-    "--ds-text-muted: var(--color-text-muted)",
-    "--ds-border-subtle: var(--color-border-subtle)",
-    "--ds-accent: var(--color-accent)",
-  ];
-
-  for (const alias of requiredAliases) {
-    assert.ok(WORKSPACE_CSS.includes(alias), `missing workspace alias ${alias}`);
   }
 });
 

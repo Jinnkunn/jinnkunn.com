@@ -71,7 +71,7 @@ const writeJson = (file, value) => {
 };
 
 /** Writes the manifests of the site at a commit. */
-function writeSource(root, { next, vite = "7.0.0" }) {
+function writeSource(root, { next }) {
   const local = { name: "@jinnkunn/content-core", version: "1.0.0" };
   writeJson(path.join(root, "package.json"), { dependencies: { next } });
   writeJson(path.join(root, "package-lock.json"), {
@@ -80,15 +80,6 @@ function writeSource(root, { next, vite = "7.0.0" }) {
       "node_modules/@jinnkunn/content-core": { link: true, resolved: "packages/content-core" },
       "node_modules/next": { version: next },
       "packages/content-core": local,
-    },
-  });
-  writeJson(path.join(root, "apps/workspace/package.json"), { dependencies: { vite } });
-  writeJson(path.join(root, "apps/workspace/package-lock.json"), {
-    lockfileVersion: 3,
-    packages: {
-      "../../packages/content-core": local,
-      "node_modules/@jinnkunn/content-core": { link: true, resolved: "../../packages/content-core" },
-      "node_modules/vite": { version: vite },
     },
   });
   writeJson(path.join(root, "packages/content-core/package.json"), local);
@@ -121,11 +112,11 @@ function setup(t) {
     folder,
     lines,
     /** Links the packages into a new source tree, as every job does, and returns both folders. */
-    async link(versions, directory = "") {
+    async link(versions) {
       const sourceRoot = writeSource(path.join(folder, `source-${(sources += 1)}`), versions);
-      await linkReleasePackages({ cacheRoot, directory, label: "main 0123456789ab", log: (line) => lines.push(line), sourceRoot });
-      const linked = path.join(directory, "node_modules", directory ? "vite" : "next");
-      const set = path.relative(cacheRoot, fs.realpathSync(path.join(sourceRoot, linked))).split(path.sep)[0];
+      await linkReleasePackages({ cacheRoot, label: "main 0123456789ab", log: (line) => lines.push(line), sourceRoot });
+      const linked = path.join(sourceRoot, "node_modules", "next");
+      const set = path.relative(cacheRoot, fs.realpathSync(linked)).split(path.sep)[0];
       return { set, sourceRoot };
     },
     npmWill: (outcome) => writeJson(path.join(bin, "outcome.json"), outcome),
@@ -161,17 +152,6 @@ test("release packages: every lockfile gets its own set, installed once", async 
     assert.match(path.relative(cacheRoot, cwd), /^installing-\w+$/);
   }
   assert.deepEqual(fs.readdirSync(cacheRoot).sort(), [live.set, main.set].sort());
-});
-
-test("release packages: Site Admin has a set of its own", async (t) => {
-  const { calls, lines, link } = setup(t);
-  const before = await link({ next: "16.5.3" }, "apps/workspace");
-  const after = await link({ next: "16.6.0" }, "apps/workspace");
-
-  assert.equal(after.set, before.set, "only its own lockfile counts");
-  assert.equal(calls().length, 1);
-  assert.equal(versionOf("vite", path.join(after.sourceRoot, "apps/workspace")), "7.0.0");
-  assert.match(lines.at(-1), /: apps\/workspace from the package cache, set workspace-[0-9a-f]{16}-node\d+$/);
 });
 
 test("release packages: a failed installation has a reason and leaves nothing behind", async (t) => {
@@ -277,6 +257,7 @@ test("release packages: keeps the three sets used last and nothing else is touch
   const other = (digit) => `root-${String(digit).repeat(16)}-node22`;
   for (const digit of [1, 2, 3]) usedAt(other(digit), digit);
   usedAt(set, 100);
+  // Older versions also kept sets under this name. They are left alone.
   usedAt("workspace-1111111111111111-node22", 200);
   usedAt("installing-now", 0.1);
   usedAt("installing-interrupted", 2);
@@ -318,22 +299,15 @@ test("release packages: a clone uses the cache the agent names", (t) => {
   assert.equal(packageCacheRoot("/work/site"), "/runner/packages");
 });
 
-test("release agent: a content publish does without the packages of Site Admin", async (t) => {
+test("release agent: a job's clone gets the cached packages and keeps its own local ones", async (t) => {
   const { cacheRoot, folder } = setup(t);
-  for (const [action, withWorkspace] of [["publish-content-production", false], ["deploy-staging-code", true]]) {
-    const executionRepo = writeSource(path.join(folder, action), { next: "16.5.3" });
-    await prepareJobPackages({ action, cacheRoot, executionRepo, label: "main 0123456789ab", onLine: () => undefined });
+  const executionRepo = writeSource(path.join(folder, "job"), { next: "16.5.3" });
+  await prepareJobPackages({ cacheRoot, executionRepo, label: "main 0123456789ab", onLine: () => undefined });
 
-    const linked = (rel) => path.relative(folder, fs.realpathSync(path.join(executionRepo, rel)));
-    assert.match(linked("node_modules/next"), /^cache\/root-[0-9a-f]{16}-node\d+\/node_modules\/next$/);
-    // Local packages belong to the source, not to the cache.
-    assert.equal(linked("node_modules/@jinnkunn/content-core"), `${action}/packages/content-core`);
-    assert.equal(fs.existsSync(path.join(executionRepo, "apps/workspace/node_modules")), withWorkspace, action);
-    if (withWorkspace) {
-      assert.match(linked("apps/workspace/node_modules/vite"), /^cache\/workspace-[0-9a-f]{16}-node\d+\/apps\/workspace\/node_modules\/vite$/);
-      assert.equal(linked("apps/workspace/node_modules/@jinnkunn/content-core"), `${action}/packages/content-core`);
-    }
-  }
+  const linked = (rel) => path.relative(folder, fs.realpathSync(path.join(executionRepo, rel)));
+  assert.match(linked("node_modules/next"), /^cache\/root-[0-9a-f]{16}-node\d+\/node_modules\/next$/);
+  // Local packages belong to the source, not to the cache.
+  assert.equal(linked("node_modules/@jinnkunn/content-core"), "job/packages/content-core");
 });
 
 test("release agent: a job never runs with other packages than main asks for", async (t) => {

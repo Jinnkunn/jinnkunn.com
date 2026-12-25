@@ -5,8 +5,8 @@
   // every build/QA/release script are launched by npm/wrangler, not imported.
   "entry": ["cloudflare/**/*.mjs", "scripts/**/*.mjs", "tests/**/*.test.mjs"],
 
-  // `apps/**` is a separate Tauri workspace with its own toolchain and entry
-  // points; analysing it from here only produces noise.
+  // `apps/**` holds the iOS app, which has its own toolchain and no
+  // JavaScript for knip to analyse.
   "project": [
     "app/**/*.{ts,tsx}",
     "components/**/*.{ts,tsx}",

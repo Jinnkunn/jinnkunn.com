@@ -1,5 +1,5 @@
 /**
- * Per-SHA release cache for the Tauri-driven local release path.
+ * Per-SHA release cache for the local release path.
  *
  * Markers live under `.cache/release/<bucket>/<SHA>.json`. Each marker
  * answers one question: "did <bucket> already pass for <SHA>, recently
@@ -18,7 +18,7 @@
  * TTL guard:
  *   We still cap each marker by wall-clock age. A staging-verify that
  *   passed 2 hours ago is no proof that staging is still healthy now —
- *   maybe a manual edit landed via the workspace UI in between. Per-
+ *   maybe a manual edit landed via Site Admin in between. Per-
  *   bucket TTLs are tuned in the call sites (see CHECKS_TTL_MS,
  *   STAGING_VERIFY_TTL_MS).
  */

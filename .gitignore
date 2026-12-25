@@ -52,8 +52,10 @@ node_modules/
 
 # production
 /build
-apps/workspace/dist/
-apps/workspace/src-tauri/target/
+
+# The desktop app was removed from this repository. An older checkout can still
+# hold its build output and packages.
+/apps/workspace/
 
 # misc
 .DS_Store

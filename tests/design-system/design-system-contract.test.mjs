@@ -80,6 +80,6 @@ test("design-system-contract: core primitives import the shared contract module"
 
 // The browser-based design-system gallery lived under
 // `app/(classic)/site-admin/design-system/` and was removed alongside
-// the rest of the webview admin in 2026-05. The Tauri workspace app's
-// shared primitives (under `lib/design-system/`) are still asserted
-// against by other tests in this suite.
+// the rest of the webview admin in 2026-05. The shared primitives (under
+// `lib/design-system/`) are still asserted against by other tests in this
+// suite.
