@@ -3,6 +3,9 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
+import { createD1Executor, type D1DatabaseLike } from "@/lib/server/d1-executor";
 import { logError, logWarn } from "@/lib/server/error-log";
 
 type SiteAdminAuditResult = "success" | "source_conflict" | "not_found" | "error";
@@ -61,24 +64,8 @@ export type SiteAdminAuditEvent = {
   metadata?: Record<string, unknown>;
 };
 
-type D1Config = {
-  accountId: string;
-  apiToken: string;
-  databaseId: string;
-};
-
 function asString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
-}
-
-function readD1Config(): D1Config | null {
-  const accountId = asString(process.env.CLOUDFLARE_ACCOUNT_ID || process.env.CF_ACCOUNT_ID);
-  const apiToken = asString(process.env.CLOUDFLARE_API_TOKEN || process.env.CF_API_TOKEN);
-  const databaseId = asString(
-    process.env.SITE_ADMIN_AUDIT_D1_DATABASE_ID || process.env.CLOUDFLARE_D1_DATABASE_ID,
-  );
-  if (!accountId || !apiToken || !databaseId) return null;
-  return { accountId, apiToken, databaseId };
 }
 
 function escapeMessage(value: string): string {
@@ -103,54 +90,47 @@ function normalizeEvent(input: SiteAdminAuditEvent): Required<SiteAdminAuditEven
   };
 }
 
-async function d1Query(config: D1Config, sql: string, params: unknown[]): Promise<void> {
-  const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
-    config.accountId,
-  )}/d1/database/${encodeURIComponent(config.databaseId)}/query`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${config.apiToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ sql, params }),
-    cache: "no-store",
-  }).catch(() => null);
-  if (!(res instanceof Response) || !res.ok) {
-    throw new Error("D1 query request failed");
-  }
-  const raw = (await res.json().catch(() => null)) as unknown;
-  const payload = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  if (payload.success !== true) {
-    throw new Error("D1 query returned success=false");
+/** Mirrored in migrations/016_site_admin_audit_logs.sql. */
+const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS site_admin_audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  result TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  method TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  code TEXT,
+  message TEXT,
+  metadata_json TEXT
+)`;
+const CREATE_INDEX_SQL =
+  "CREATE INDEX IF NOT EXISTS idx_site_admin_audit_logs_at ON site_admin_audit_logs (at)";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A calendar sync alone adds about a hundred rows a day, so rows do not stay for good. */
+export const AUDIT_RETENTION_DAYS = 365;
+
+/** The environment's own database, where the content is. Absent outside a Worker. */
+function siteDatabase(): D1DatabaseLike | null {
+  try {
+    const env = getCloudflareContext().env as unknown as { SITE_ADMIN_DB?: D1DatabaseLike };
+    return env.SITE_ADMIN_DB ?? null;
+  } catch {
+    return null;
   }
 }
 
-async function writeToD1(config: D1Config, event: ReturnType<typeof normalizeEvent>): Promise<void> {
-  await d1Query(
-    config,
-    `CREATE TABLE IF NOT EXISTS site_admin_audit_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      at TEXT NOT NULL,
-      actor TEXT NOT NULL,
-      action TEXT NOT NULL,
-      result TEXT NOT NULL,
-      endpoint TEXT NOT NULL,
-      method TEXT NOT NULL,
-      status INTEGER NOT NULL,
-      code TEXT,
-      message TEXT,
-      metadata_json TEXT
-    )`,
-    [],
-  );
+/** When each database is next due for a clean-up. A Worker holds one and keeps it. */
+const nextCleanUp = new WeakMap<D1DatabaseLike, number>();
 
-  await d1Query(
-    config,
-    `INSERT INTO site_admin_audit_logs (
+async function writeToDatabase(db: D1DatabaseLike, event: ReturnType<typeof normalizeEvent>): Promise<void> {
+  const store = createD1Executor(db);
+  const insert = {
+    sql: `INSERT INTO site_admin_audit_logs (
       at, actor, action, result, endpoint, method, status, code, message, metadata_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
+    args: [
       event.at,
       event.actor,
       event.action,
@@ -162,7 +142,29 @@ async function writeToD1(config: D1Config, event: ReturnType<typeof normalizeEve
       event.message || null,
       JSON.stringify(event.metadata || {}),
     ],
-  );
+  };
+  try {
+    await store.execute(insert);
+  } catch (error: unknown) {
+    // The first event in a database makes the table, so no release has to wait for a migration.
+    if (!String(error).includes("no such table")) throw error;
+    await store.execute({ sql: CREATE_TABLE_SQL });
+    await store.execute({ sql: CREATE_INDEX_SQL });
+    await store.execute(insert);
+  }
+
+  const now = Date.parse(event.at);
+  if (now < (nextCleanUp.get(db) ?? 0)) return;
+  nextCleanUp.set(db, now + DAY_MS);
+  try {
+    await store.execute({
+      sql: "DELETE FROM site_admin_audit_logs WHERE at < ?",
+      args: [new Date(now - AUDIT_RETENTION_DAYS * DAY_MS).toISOString()],
+    });
+  } catch (error: unknown) {
+    // The event itself is saved. Old rows get another chance tomorrow.
+    logWarn({ source: "site-admin-audit", message: "could not remove old audit events", detail: error });
+  }
 }
 
 function localAuditLogPath(): string {
@@ -199,18 +201,6 @@ export type SiteAdminAuditWriteResult =
   | { ok: true; sink: "d1" | "file" }
   | { ok: false; reason: "d1-write-failed" | "d1-unconfigured" | "file-write-failed" };
 
-let d1WriteFailed = false;
-
-/**
- * True when audit events are NOT reaching D1 — either because D1 is not
- * configured at all, or because the last write to it failed. The old
- * flag only flipped after a failure, so a completely unconfigured
- * deployment reported "no fallback in use" forever.
- */
-export function hasSiteAdminAuditD1Fallback(): boolean {
-  return !readD1Config() || d1WriteFailed;
-}
-
 function reportLostEvent(
   event: ReturnType<typeof normalizeEvent>,
   message: string,
@@ -233,33 +223,34 @@ function reportLostEvent(
   });
 }
 
+/**
+ * Keeps a record of who changed what. On a Worker it goes into the
+ * environment's own database, next to the content, so the backups hold it too.
+ * Anywhere else (local development, tests) it goes into a local file.
+ */
 export async function writeSiteAdminAuditLog(
   input: SiteAdminAuditEvent,
 ): Promise<SiteAdminAuditWriteResult> {
   const event = normalizeEvent(input);
-  const d1 = readD1Config();
-  if (d1) {
+  const db = siteDatabase();
+  if (db) {
     try {
-      await writeToD1(d1, event);
-      d1WriteFailed = false;
+      await writeToDatabase(db, event);
       return { ok: true, sink: "d1" };
     } catch (error: unknown) {
-      if (!d1WriteFailed) {
-        d1WriteFailed = true;
-        logWarn({
-          source: "site-admin-audit",
-          message: "D1 write failed, falling back to local file sink",
-          detail: error,
-          meta: { action: event.action, result: event.result },
-        });
-      }
       if (isWorkersRuntimeLike()) {
-        reportLostEvent(event, "audit event dropped: D1 write failed and workerd has no file sink", error);
+        reportLostEvent(event, "audit event dropped: the database write failed and workerd has no file sink", error);
         return { ok: false, reason: "d1-write-failed" };
       }
+      logWarn({
+        source: "site-admin-audit",
+        message: "database write failed, falling back to local file sink",
+        detail: error,
+        meta: { action: event.action, result: event.result },
+      });
     }
   } else if (isWorkersRuntimeLike()) {
-    reportLostEvent(event, "audit event dropped: D1 is not configured and workerd has no file sink");
+    reportLostEvent(event, "audit event dropped: the site database is not bound and workerd has no file sink");
     return { ok: false, reason: "d1-unconfigured" };
   }
 

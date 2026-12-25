@@ -82,9 +82,6 @@ async function isolatedCalendarRoutes(t, migrations = CALENDAR_MIGRATIONS) {
     SITE_ADMIN_AUTH_MODE: "legacy",
     SITE_ADMIN_EMAILS: "calendar-fixture@example.test",
     SITE_ADMIN_APP_TOKEN_SECRET: "local-fixture-secret-only",
-    CLOUDFLARE_API_TOKEN: "isolated-fixture",
-    CLOUDFLARE_ACCOUNT_ID: "isolated-fixture",
-    SITE_ADMIN_AUDIT_D1_DATABASE_ID: "isolated-fixture",
   };
   for (const [key, value] of Object.entries(keys)) {
     const original = process.env[key];
@@ -94,8 +91,8 @@ async function isolatedCalendarRoutes(t, migrations = CALENDAR_MIGRATIONS) {
       else process.env[key] = original;
     });
   }
-  // The audit sink is stubbed; no test request may reach a remote database.
-  t.mock.method(globalThis, "fetch", async () => Response.json({ success: true }));
+  // No test request may leave the machine.
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("A test request tried to leave the machine."); });
 
   const asD1 = (result) => ({
     results: result.rows, meta: { changes: result.rowsAffected }, success: true,

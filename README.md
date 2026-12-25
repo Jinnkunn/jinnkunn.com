@@ -71,7 +71,6 @@ Optional:
 - `DEPLOY_HOOK_URL` + `DEPLOY_TOKEN` (for signed deploy API / Site Admin deploy)
 - `SITE_ADMIN_APP_TOKEN_SECRET` (optional dedicated signer for desktop app bearer tokens; falls back to `NEXTAUTH_SECRET`)
 - `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_WORKER_NAME` (Cloudflare API deploy mode)
-- `SITE_ADMIN_AUDIT_D1_DATABASE_ID` (optional, writes admin save/deploy/conflict audit events to D1)
 - `DEPLOY_PROVIDER=cloudflare|generic` (optional override)
 - `DEPLOY_HOOK_TIMEOUT_MS` (default `10000`)
 - `DEPLOY_HOOK_MAX_ATTEMPTS` (default `3`)
@@ -134,7 +133,8 @@ In `/site-admin`, open **Publish**, then **Diagnostics and recovery**. It shows 
 running build, where the content is saved, whether the required settings are
 present, and whether every menu link leads to a page.
 
-Admin save/deploy/conflict audit logging can be enabled with D1 (`SITE_ADMIN_AUDIT_D1_DATABASE_ID`).
+Staging and production record who changed what in Site Admin in their own database; see
+`docs/runbooks/site-admin-audit-log.md`.
 
 ## UI Regression Snapshots
 

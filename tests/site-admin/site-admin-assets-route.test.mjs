@@ -3,6 +3,7 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 
 import { issueSiteAdminAppToken } from "../../lib/server/site-admin-app-token.ts";
+import { auditOnlyDatabase } from "../helpers/audit-database.mjs";
 import { registerServerModuleHooks } from "../helpers/server-module-hooks.mjs";
 
 registerServerModuleHooks();
@@ -27,9 +28,6 @@ function setup(t) {
     SITE_ADMIN_AUTH_MODE: "legacy",
     SITE_ADMIN_EMAILS: "assets-fixture@example.test",
     SITE_ADMIN_APP_TOKEN_SECRET: "local-fixture-secret-only",
-    CLOUDFLARE_API_TOKEN: "isolated-fixture",
-    CLOUDFLARE_ACCOUNT_ID: "isolated-fixture",
-    SITE_ADMIN_AUDIT_D1_DATABASE_ID: "isolated-fixture",
   };
   for (const [key, value] of Object.entries(env)) {
     const original = process.env[key];
@@ -39,8 +37,8 @@ function setup(t) {
       else process.env[key] = original;
     });
   }
-  // The audit sink is stubbed; no test request may reach a remote database.
-  t.mock.method(globalThis, "fetch", async () => Response.json({ success: true }));
+  // No test request may leave the machine.
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("A test request tried to leave the machine."); });
 
   const stored = new Map();
   const bucket = {
@@ -55,7 +53,7 @@ function setup(t) {
   };
   const context = Symbol.for("__cloudflare-context__");
   const previous = globalThis[context];
-  globalThis[context] = { env: { SITE_ASSETS: bucket } };
+  globalThis[context] = { env: { SITE_ADMIN_DB: auditOnlyDatabase().binding, SITE_ASSETS: bucket } };
   t.after(() => {
     if (previous === undefined) delete globalThis[context];
     else globalThis[context] = previous;

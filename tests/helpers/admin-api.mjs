@@ -21,16 +21,13 @@ registerHooks({
 
 export const ADMIN = "owner@example.test";
 Object.assign(process.env, {
-  CLOUDFLARE_ACCOUNT_ID: "fixture",
-  CLOUDFLARE_API_TOKEN: "fixture",
   SITE_ADMIN_APP_TOKEN_SECRET: "secret-for-tests",
-  SITE_ADMIN_AUDIT_D1_DATABASE_ID: "fixture",
   SITE_ADMIN_AUTH_MODE: "legacy",
   SITE_ADMIN_EMAILS: ADMIN,
   SITE_ADMIN_STORAGE: "db",
 });
-// The audit log is written over HTTP. No test request may leave the machine.
-mock.method(globalThis, "fetch", async () => Response.json({ success: true }));
+// No test request may leave the machine.
+mock.method(globalThis, "fetch", async () => { throw new Error("A test request tried to leave the machine."); });
 
 // One database for the whole file: the routes keep their binding once they have it.
 export const client = createClient({ url: ":memory:" });

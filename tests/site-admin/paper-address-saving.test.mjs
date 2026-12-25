@@ -23,16 +23,13 @@ registerHooks({
 
 const ADMIN = "owner@example.test";
 Object.assign(process.env, {
-  CLOUDFLARE_ACCOUNT_ID: "isolated-fixture",
-  CLOUDFLARE_API_TOKEN: "isolated-fixture",
   SITE_ADMIN_APP_TOKEN_SECRET: "secret-for-tests",
-  SITE_ADMIN_AUDIT_D1_DATABASE_ID: "isolated-fixture",
   SITE_ADMIN_AUTH_MODE: "legacy",
   SITE_ADMIN_EMAILS: ADMIN,
   SITE_ADMIN_STORAGE: "db",
 });
-// The audit log is stubbed: no test request may reach a remote database.
-globalThis.fetch = async () => Response.json({ success: true });
+// No test request may leave the machine.
+globalThis.fetch = async () => { throw new Error("A test request tried to leave the machine."); };
 const { token } = issueSiteAdminAppToken(ADMIN, { environment: "staging" });
 const { NextRequest } = await import("next/server");
 const components = await importServerModule("app/api/site-admin/components/[name]/route.ts");

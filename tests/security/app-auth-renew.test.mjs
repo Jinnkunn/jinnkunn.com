@@ -4,6 +4,7 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 
 import { createNextAuthSessionCookie } from "../../scripts/_lib/site-admin-auth-cookie.mjs";
+import { auditOnlyDatabase } from "../helpers/audit-database.mjs";
 import { importServerModule, registerServerModuleHooks } from "../helpers/server-module-hooks.mjs";
 
 registerServerModuleHooks();
@@ -48,9 +49,6 @@ function setup(t, env = {}) {
     SITE_ADMIN_EMAILS: LOGIN,
     SITE_ADMIN_GITHUB_USERS: "",
     SITE_ADMIN_APP_TOKEN_SECRET: SECRET,
-    CLOUDFLARE_API_TOKEN: "isolated-fixture",
-    CLOUDFLARE_ACCOUNT_ID: "isolated-fixture",
-    SITE_ADMIN_AUDIT_D1_DATABASE_ID: "isolated-fixture",
     ...env,
   };
   for (const [key, value] of Object.entries(values)) {
@@ -61,15 +59,16 @@ function setup(t, env = {}) {
       else process.env[key] = original;
     });
   }
-  const audit = [];
-  t.mock.method(globalThis, "fetch", async (_url, init) => {
-    const { sql, params } = JSON.parse(init.body);
-    if (/^INSERT INTO site_admin_audit_logs/.test(sql.trim())) {
-      const [, actor, action, result, endpoint, method, status, code, , metadata] = params;
-      audit.push({ actor, action, result, endpoint, method, status, code, metadata: JSON.parse(metadata) });
-    }
-    return Response.json({ success: true });
+  const { binding, events: audit } = auditOnlyDatabase();
+  const context = Symbol.for("__cloudflare-context__");
+  const previousContext = globalThis[context];
+  globalThis[context] = { env: { SITE_ADMIN_DB: binding } };
+  t.after(() => {
+    if (previousContext === undefined) delete globalThis[context];
+    else globalThis[context] = previousContext;
   });
+  // Nothing in these routes may reach the network.
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("A test request tried to leave the machine."); });
   t.mock.timers.enable({ apis: ["Date"], now: SIGNED_IN });
   resetRateLimitForTests();
   const goToDay = (days) => t.mock.timers.setTime(SIGNED_IN + days * DAY * 1000);
@@ -119,7 +118,7 @@ test("renew: a valid token is exchanged for one with the same login, audience, a
 
   assert.deepEqual(audit[0], {
     actor: LOGIN, action: "app-auth.token.renew", result: "success",
-    endpoint: "/api/site-admin/app-auth/renew", method: "POST", status: 200, code: null,
+    endpoint: "/api/site-admin/app-auth/renew", method: "POST", status: 200, code: null, message: null,
     metadata: { environment: "staging", expiresAt: iso(50), sessionExpiresAt: iso(180) },
   });
 });
