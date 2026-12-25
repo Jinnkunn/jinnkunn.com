@@ -159,6 +159,15 @@ a[data-link-style="icon"][href="/blog.rss"].notion-link.link:before {
   box-shadow: none;
 }
 
+/* The feed mark is one flat orange shape. It reads on the dark page as it is,
+   and the light plate the logos need would only box it in. */
+html.theme-dark span[data-link-style="icon"] > a[href="/rss.xml"].notion-link.link:before,
+html.theme-dark a[data-link-style="icon"][href="/rss.xml"].notion-link.link:before,
+html.theme-dark span[data-link-style="icon"] > a[href="/blog.rss"].notion-link.link:before,
+html.theme-dark a[data-link-style="icon"][href="/blog.rss"].notion-link.link:before {
+  background-color: transparent;
+}
+
 span[data-link-style="icon"] > a[href="https://www.linkedin.com/in/jinkun-chen/"].notion-link.link:before,
 a[data-link-style="icon"][href="https://www.linkedin.com/in/jinkun-chen/"].notion-link.link:before {
   background-image: url(/web_image/linkedin-blue.svg);

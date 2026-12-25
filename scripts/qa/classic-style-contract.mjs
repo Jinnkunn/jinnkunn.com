@@ -727,6 +727,23 @@ async function assertSharedContentLinkBaseline(page, baseURL) {
   }
 }
 
+/** On a dark page a logo keeps its light plate. The feed mark is one flat colour and has none. */
+async function assertDarkIconPlates(page, baseURL) {
+  const plateOf = async (item) => {
+    await gotoWithFallback(page, `${baseURL}${item.path}?theme=dark`, { waitUntil: "networkidle" });
+    return await page.evaluate((selector) => {
+      const node = document.querySelector(selector);
+      return node ? window.getComputedStyle(node, "::before").backgroundColor : null;
+    }, item.selector);
+  };
+  const clear = (color) => color === "transparent" || /^rgba\(.*,\s*0\)$/.test(String(color));
+  const feed = await plateOf(BLOG_RSS_LINK_BASELINE);
+  assert(clear(feed), "Blog RSS icon sits on a plate in dark mode", { plate: feed });
+  const logo = CONTENT_LINK_STYLE_SAMPLES.find((item) => item.name === "Home Dalhousie icon link");
+  const kept = await plateOf(logo);
+  assert(kept && !clear(kept), "Home Dalhousie icon lost its plate in dark mode", { plate: kept });
+}
+
 async function runContracts(baseURL, options = {}) {
   const targets = routeTargets(options);
   const browser = await launchBrowser();
@@ -766,6 +783,7 @@ async function runContracts(baseURL, options = {}) {
       }
     }
     await assertSharedContentLinkBaseline(desktopPage, baseURL);
+    await assertDarkIconPlates(desktopPage, baseURL);
     await desktop.close();
 
     const mobile = await browser.newContext({
