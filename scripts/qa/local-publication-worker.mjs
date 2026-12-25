@@ -273,9 +273,11 @@ async function main() {
       assert.equal(result.status, 200);
       return (await result.json()).data.livePublication;
     }
-    assert.deepEqual(await liveReceipt(), { workerVersionId, snapshotSha: old.baseline.sha, verifiedAt: null });
+    // The status record of the fixture names the code, but no branch.
+    const live = { workerVersionId, snapshotSha: old.baseline.sha, codeSha: code.sha };
+    assert.deepEqual(await liveReceipt(), { ...live, verifiedAt: null });
     await record("verified-pair", workerVersionId, old.baseline.sha, recordedAt);
-    assert.deepEqual(await liveReceipt(), { workerVersionId, snapshotSha: old.baseline.sha, verifiedAt: new Date(recordedAt).toISOString() });
+    assert.deepEqual(await liveReceipt(), { ...live, verifiedAt: new Date(recordedAt).toISOString() });
 
     assert.match(await (await request(guidePath)).text(), /Public guide before the rule is published/);
     const stored = await db.prepare("SELECT hex(body) AS body_hex FROM content_files WHERE rel_path = ?")

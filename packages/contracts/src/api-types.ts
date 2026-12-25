@@ -179,6 +179,9 @@ export type SiteAdminStatusPayload = {
     workerVersionId: string;
     snapshotSha: string | null;
     verifiedAt: string | null;
+    /** The commit and branch the running code was built from, when its release recorded them. */
+    codeSha?: string;
+    branch?: string;
   };
   preflight?: {
     generatedFiles: {
