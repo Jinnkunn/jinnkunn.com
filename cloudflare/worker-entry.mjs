@@ -502,6 +502,16 @@ async function respondAtEdge(request, env) {
   ) {
     return handleMobileSummaryRequest(request, env);
   }
+  // A page is only read. None takes a form: the password form posts to
+  // /api/site-auth. Next.js refuses other methods on a page that has a route of
+  // its own, but renders a page of a [slug] route again. Rendering MDX needs
+  // `new Function`, which a Worker forbids, so that request ended in a 500.
+  if (method !== "GET" && method !== "HEAD" && !shouldBypassStatic(normalizePathname(url.pathname))) {
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { allow: "GET, HEAD", "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" },
+    });
+  }
   if (
     (method === "GET" || method === "HEAD") &&
     normalizePathname(url.pathname).startsWith("/_next/static/")

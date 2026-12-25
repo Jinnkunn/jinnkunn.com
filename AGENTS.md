@@ -113,6 +113,8 @@ path for public pages, and it is what keeps saved drafts out of them.
     link with a plain `<a>`, not `next/link`, to avoid such requests.
 - Without that setting, the HTML comes from the build's own `/__static/*` assets
   through `env.ASSETS.fetch()`, with header `x-static-shell: 1`.
+- A public page answers `GET` and `HEAD` only. The Worker answers any other
+  method with `405`, before the Next.js runtime sees the request.
 - `/cv` has no HTML. The Worker reads the CV file chosen in Settings from the same
   publication, applies the access rules, and redirects to it. See
   `docs/runbooks/media-assets-r2.md`.
