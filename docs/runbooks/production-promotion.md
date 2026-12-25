@@ -14,8 +14,7 @@ static baseline/version ids in this document; always read live status from the
   from the web Site Admin and release code with the CLI commands below; keep
   GitHub Actions as an explicit fallback only.
 - `main` is protected by GitHub branch protection:
-  - required checks: `build`. If GitHub still lists `workspace-quality` there,
-    remove it: that job belonged to the desktop app and no longer runs.
+  - required checks: `build` and `dead-code`
   - strict status checks: enabled
   - force pushes and branch deletion: disabled
 - Production content is reviewed and published in the web Site Admin. It is
