@@ -52,10 +52,26 @@ const EXCLUDED_EXACT = new Set<string>(["/auth", "/site-admin", "/blog/list", "/
 const EXCLUDED_PREFIXES = ["/_next", "/api/", "/site-admin/", "/auth/", "/blog/list/", "/list/"];
 const EXTRA_ROUTES = ["/blog", "/calendar", "/sitemap"];
 
-type ContentRoute = {
+/** A public page. `lastmodMs` is 0 when nothing says when it last changed. */
+export type SitemapPage = {
   routePath: string;
   title: string;
   lastmodMs: number;
+};
+
+/**
+ * What a sitemap is made from: the public pages, and the settings that leave
+ * some of them out. The build has one copy, compiled into the Worker. Every
+ * publication has its own (`lib/server/published-sitemap.ts`).
+ */
+export type SitemapSource = {
+  /** Neither drafts nor pages behind a password. */
+  pages: SitemapPage[];
+  protectedRules: ProtectedRoute[];
+  /** `content.sitemapExcludes` of the site settings. */
+  sitemapExcludes: unknown;
+  /** `content.sitemapAutoExclude` of the site settings. */
+  sitemapAutoExclude: unknown;
 };
 
 // Build-time facts for every `content/pages/**.mdx` + `content/posts/**.mdx`
@@ -159,8 +175,8 @@ function contentRouteLastmodMs(lastmod: string | null): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
-function collectContentRoutes(): ContentRoute[] {
-  const out = new Map<string, ContentRoute>();
+function collectContentRoutes(): SitemapPage[] {
+  const out = new Map<string, SitemapPage>();
   for (const row of readGeneratedContentRoutes()) {
     if (row.draft) continue;
     // A password-gated route returns the unlock form to a crawler, so listing it
@@ -276,9 +292,19 @@ function normalizeManualExcludePaths(paths: string[]): string[] {
   return out;
 }
 
-function createSitemapExclusionContext(items: RouteManifestItem[]): SitemapExclusionContext {
+/** The pages and settings that this build was made from. */
+export function bundledSitemapSource(): SitemapSource {
   const cfg = getSiteConfig();
-  const rawManual = parseSitemapExcludeEntries(cfg.content?.sitemapExcludes || []);
+  return {
+    pages: collectContentRoutes(),
+    protectedRules: getProtectedRoutes(),
+    sitemapExcludes: cfg.content?.sitemapExcludes,
+    sitemapAutoExclude: cfg.content?.sitemapAutoExclude,
+  };
+}
+
+function createSitemapExclusionContext(items: RouteManifestItem[], source: SitemapSource): SitemapExclusionContext {
+  const rawManual = parseSitemapExcludeEntries(source.sitemapExcludes || []);
   const manualPathPrefixes: string[] = [];
   const manualPageIds = new Set<string>();
 
@@ -294,10 +320,10 @@ function createSitemapExclusionContext(items: RouteManifestItem[]): SitemapExclu
   return {
     routesMap: buildRoutesMap(items),
     parentByPageId: buildParentByPageIdMap(items),
-    protectedRules: getProtectedRoutes(),
+    protectedRules: source.protectedRules,
     manualPathPrefixes: normalizeManualExcludePaths(manualPathPrefixes),
     manualPageIds,
-    autoExclude: normalizeSitemapAutoExclude(cfg.content?.sitemapAutoExclude),
+    autoExclude: normalizeSitemapAutoExclude(source.sitemapAutoExclude),
   };
 }
 
@@ -337,15 +363,7 @@ function isExcludedFromSitemap(routePath: string, ctx: SitemapExclusionContext):
   return false;
 }
 
-/** Those of the given routes that a sitemap may list, each once and in order. */
-export function listedSitemapRoutes(routePaths: string[]): string[] {
-  const ctx = createSitemapExclusionContext(getRoutesManifest());
-  return [...new Set(routePaths)]
-    .filter((routePath) => isPublicSitemapRoute(routePath) && !isExcludedFromSitemap(routePath, ctx))
-    .sort(compareRoutePath);
-}
-
-function collectRouteSources(ctx: SitemapExclusionContext): RouteSources {
+function collectRouteSources(ctx: SitemapExclusionContext, pages: SitemapPage[]): RouteSources {
   const routeMtimeMs = new Map<string, number>();
   const routeTitles = new Map<string, string>();
   const tryAdd = (rawRoute: string, mtimeMs = 0, title = "") => {
@@ -365,7 +383,7 @@ function collectRouteSources(ctx: SitemapExclusionContext): RouteSources {
 
   // The list of posts changes when its newest post does.
   let newestPostMs = 0;
-  for (const route of collectContentRoutes()) {
+  for (const route of pages) {
     tryAdd(route.routePath, route.lastmodMs, route.title);
     if (route.routePath.startsWith("/blog/")) newestPostMs = Math.max(newestPostMs, route.lastmodMs);
   }
@@ -375,10 +393,18 @@ function collectRouteSources(ctx: SitemapExclusionContext): RouteSources {
   return { routeMtimeMs, routeTitles };
 }
 
-export function collectSitemapSnapshot(): SitemapSnapshot {
+/**
+ * The pages a sitemap lists and how they nest. Without a source it is the list
+ * of this build, which is right for a page that is itself built, like /sitemap.
+ * A sitemap rendered for a request passes the source of the active publication.
+ */
+export function collectSitemapSnapshot(source: SitemapSource = bundledSitemapSource()): SitemapSnapshot {
+  // Names the pages, nests them, and resolves the old rules that know a page by
+  // its id. It is a file of the repository, the same in every build of a commit,
+  // so a publication does not bring its own.
   const manifest = getRoutesManifest();
-  const exclusionCtx = createSitemapExclusionContext(manifest);
-  const { routeMtimeMs, routeTitles } = collectRouteSources(exclusionCtx);
+  const exclusionCtx = createSitemapExclusionContext(manifest, source);
+  const { routeMtimeMs, routeTitles } = collectRouteSources(exclusionCtx, source.pages);
   const routes = new Set(routeMtimeMs.keys());
   const manifestByRoute = pickManifestByCanonicalRoute(manifest);
   const nodes = new Map<string, SitemapNode>();

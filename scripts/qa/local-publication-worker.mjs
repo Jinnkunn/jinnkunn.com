@@ -8,6 +8,7 @@ import { convertV4MiniflareOptions, Log, LogLevel, Miniflare } from "miniflare";
 import { toContentDocumentPath } from "@jinnkunn/document-repository/path";
 import { ASSET_FILENAME_HEADER, MAX_PDF_BYTES, PDF_MIME_TYPE } from "../../lib/shared/pdf-assets.ts";
 import { PUBLICATION_BASELINE_PATH, publicationSearchSnapshot, publicationSnapshot } from "../../lib/shared/publication-snapshot.mjs";
+import { publicationPageDates } from "../../lib/shared/publication-sitemap.ts";
 import { PAGE_ACCESS_SOURCE } from "../../lib/shared/protected-route.ts";
 import { BASELINE_SECURITY_HEADERS } from "../../lib/shared/security-headers.mjs";
 import { privatePasswordShellPath, STATIC_POLICY_PATH } from "../../lib/shared/static-release.ts";
@@ -27,6 +28,7 @@ const guidePassword = "isolated-test-password";
 const privateGuide = "Private guide from the active publication";
 const rssPostPath = "posts/release-qa-feed.mdx";
 const unpublishedHeadline = "Saved article with no publication";
+const sitemapDates = { page: "2026-11-05T12:00:00.000Z", post: "2026-11-09T12:00:00.000Z" };
 const localEnv = { ...process.env, SITE_ADMIN_STORAGE: "local", CONTENT_SYNC_MODE: "stubs", SKIP_SYNC: "0", WRANGLER_SEND_METRICS: "false" };
 
 function run(command, args, env = localEnv) {
@@ -55,14 +57,27 @@ function fixture(announcement, text, {
   const baseline = publicationSnapshot(sources);
   const name = text.toLowerCase().replace(/[^a-z]+/g, "-");
   const paperRoute = `/publications/${name}`;
+  // A page, an article and a course that only this publication has. No build lists them.
+  const pageRoute = `/published-${name}`;
+  const postRoute = `/blog/${name}`;
+  const courseRoute = `/teaching/${name}`;
   const index = [
     { id: "fixture", routePath: "/news", title: text, kind: "page" },
     { id: "papers", routePath: "/publications", title: "Publications", kind: "page", publications: [{ title: text, route: paperRoute }] },
+    { id: "page", routePath: pageRoute, title: text, kind: "page" },
+    { id: "post", routePath: postRoute, title: text, kind: "post" },
+    { id: "course", routePath: courseRoute, title: text, kind: "page" },
   ];
+  // What a publisher stores after it gave the content files their save times.
+  // Nothing dates /news, as when no save of its file is on record.
+  const dated = (routePath, lastmod) => ({ routePath, kind: "page", draft: false, protected: false, lastmod });
+  const pageDates = publicationPageDates(baseline, [dated(pageRoute, sitemapDates.page), dated(postRoute, sitemapDates.post), dated("/news", null)]);
   const assetPath = `/_next/static/${name}.js`;
+  const sitemapPage = `<h1>Sitemap</h1><a href="${pageRoute}">${text}</a>`;
   const assets = [
     ["/__static/index.html", `<h1>${text}</h1><script src="${assetPath}"></script>`, "text/html"],
     ["/__static/news.html", `<h1>${text}</h1>`, "text/html"],
+    ["/__static/sitemap.html", sitemapPage, "text/html"],
     [assetPath, `/* ${text} */`, "text/javascript"],
     passwordRule
       ? [privatePasswordShellPath(guidePath), `<h1>${privateGuide}</h1>`, "text/html"]
@@ -71,11 +86,12 @@ function fixture(announcement, text, {
   ];
   const rows = [
     ...assets,
-    [PUBLICATION_BASELINE_PATH, JSON.stringify({ ...baseline, search: publicationSearchSnapshot(baseline, index) }), "application/json"],
+    [PUBLICATION_BASELINE_PATH, JSON.stringify({ ...baseline, search: publicationSearchSnapshot(baseline, index), sitemap: pageDates }), "application/json"],
     ["/__static/content-overlay-status.json", JSON.stringify({ ok: true, env, workerCodeSha: code.sha, fileCount: assets.length,
       snapshotSha: "b".repeat(40), publicationSnapshotSha: baseline.sha }), "application/json"],
   ].map(([asset_path, body, content_type]) => ({ asset_path, body, content_type, updated_at: Date.now(), content_sha: createHash("sha1").update(body).digest("hex") }));
-  return { rows, baseline, assetPath, paperRoute, rssTitle: text, status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
+  return { rows, baseline, assetPath, paperRoute, pageRoute, postRoute, courseRoute, sitemapPage, rssTitle: text,
+    status: validateOverlayCandidate(rows, { env, workerCodeSha: code.sha, publicationSha: baseline.sha }) };
 }
 
 async function waitUntil(time) {
@@ -88,6 +104,9 @@ async function main() {
   try {
     if (!process.argv.includes("--skip-build")) run("npm", ["run", "build:cf"]);
     assertPackagedReleaseAssets();
+    // Every build makes the /sitemap page from its own pages, and a publication
+    // stores the copy of its build.
+    assert.ok(fs.existsSync(".open-next/assets/__static/sitemap.html"), "The build did not export the /sitemap page.");
     run(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "versions", "upload", "--env", "staging", "--dry-run", "--outdir", tmp], {
       ...localEnv, WRANGLER_LOG_PATH: path.join(tmp, "wrangler.log"),
     });
@@ -223,11 +242,29 @@ async function main() {
         assert.ok(body.includes(`<title>${expected.rssTitle}</title>`), path);
         assert.ok(!body.includes(unpublishedHeadline), path);
       }
-      const sitemap = await request("/sitemap-publications.xml");
-      assert.equal(sitemap.status, 200);
-      assert.equal(sitemap.headers.get("x-publication-snapshot"), expected.baseline.sha);
-      assert.deepEqual([...(await sitemap.text()).matchAll(/<loc>([^<]+)</g)].map(([, url]) => new URL(url).pathname),
-        ["/publications", expected.paperRoute], "The sitemap has the papers of the active publication only.");
+      // Each sitemap lists the pages of the active publication, with the dates
+      // stored with it. The pages this build was made from are not among them.
+      for (const [path, listed] of Object.entries({
+        "/sitemap-publications.xml": [["/publications", null], [expected.paperRoute, null]],
+        "/sitemap-pages.xml": [["/", null], ["/calendar", null], ["/news", null], [expected.pageRoute, sitemapDates.page], ["/sitemap", null]],
+        // The list of posts is as new as its newest post.
+        "/sitemap-blog.xml": [["/blog", sitemapDates.post], [expected.postRoute, sitemapDates.post]],
+        "/sitemap-teaching.xml": [[expected.courseRoute, null]],
+      })) {
+        const sitemap = await request(path);
+        assert.equal(sitemap.status, 200, path);
+        assert.equal(sitemap.headers.get("x-publication-snapshot"), expected.baseline.sha, path);
+        assert.equal(sitemap.headers.get("content-type"), "application/xml; charset=utf-8", path);
+        const urls = [...(await sitemap.text()).matchAll(/<url>(.*?)<\/url>/gs)].map(([, url]) => [
+          new URL(/<loc>([^<]+)</.exec(url)[1]).pathname, /<lastmod>([^<]+)</.exec(url)?.[1] ?? null,
+        ]);
+        assert.deepEqual(urls.sort(([a], [b]) => a.localeCompare(b)), listed.sort(([a], [b]) => a.localeCompare(b)),
+          `${path} has the pages of the active publication only.`);
+      }
+      const sitemapPage = await request("/sitemap");
+      assert.equal(sitemapPage.status, 200);
+      assert.equal(sitemapPage.headers.get("x-publication-snapshot"), expected.baseline.sha);
+      assert.equal(await sitemapPage.text(), expected.sitemapPage, "The /sitemap page is the one stored with the active publication.");
     }
     assert.equal((await (await request("/api/site-announcement")).json()).announcement, null);
     await assertLive(old);
@@ -396,7 +433,7 @@ async function main() {
     assert.equal(storedPdf.httpMetadata.contentType, PDF_MIME_TYPE);
     assert.ok(pdf.equals(Buffer.from(await storedPdf.arrayBuffer())), "The stored PDF differs from the uploaded one.");
     assert.equal((await uploadPdf(Buffer.concat([pdf, Buffer.of(0)]))).status, 413);
-    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, paper sitemap, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
+    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, sitemaps, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });
