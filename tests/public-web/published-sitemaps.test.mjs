@@ -15,6 +15,7 @@ import { datePublishedFiles, materializePublicationSnapshot } from "../../script
 import { buildContentIndexes } from "../../scripts/build/prebuild.mjs";
 import { ORIGIN, SECTIONS, nextServer, paths, sitemapPath, urls, useEdgeCache, useSite } from "../helpers/published-sitemap.mjs";
 import { importServerModule } from "../helpers/server-module-hooks.mjs";
+import { signInToStaging } from "../helpers/staging-visitor.mjs";
 
 const REPO = new URL("../../", import.meta.url);
 /** What this checkout would compile into a Worker: the pages of the last release. */
@@ -284,6 +285,60 @@ test("published sitemaps: a new publication replaces the stored copy at once", a
     globalThis.nextServer = nextServer;
     assert.deepEqual(await visit(), { cache: "MISS", has: [before, after].sort() }, section);
   }
+});
+
+test("published sitemaps: staging lists its pages for a signed-in visitor only", async (t) => {
+  const site = useSite(t);
+  useEdgeCache(t);
+  // Pages that staging has published and production has not.
+  site.publish({ index: [item("/bio"), item("/blog/first", "post"), item("/teaching"), item("/publications")] });
+  const asked = [];
+  globalThis.nextServer = (request) => {
+    asked.push(new URL(request.url).pathname);
+    return nextServer(request);
+  };
+  const addresses = ["/sitemap.xml", ...SECTIONS.map(sitemapPath)];
+
+  // Without the staging setting this is production: everyone reads them, and
+  // the Worker keeps a copy.
+  for (const section of SECTIONS) {
+    const first = await site.visit(sitemapPath(section));
+    assert.equal(first.status, 200, section);
+    assert.equal(first.headers.get("cache-control"), "public, max-age=3600, stale-while-revalidate=86400", section);
+    assert.equal(first.headers.get("x-edge-cache"), "MISS", section);
+    assert.ok((await paths(first)).length > 0, section);
+    assert.equal((await site.visit(sitemapPath(section))).headers.get("x-edge-cache"), "HIT", section);
+  }
+  assert.ok((await paths(await site.visit("/sitemap-pages.xml"))).includes("/bio"));
+
+  const cookie = await signInToStaging(site.env);
+  asked.length = 0;
+  for (const method of ["GET", "HEAD"]) {
+    for (const address of [...addresses, "/%73itemap-pages.xml", "/api/auth/%2e%2e/%2e%2e/sitemap-pages.xml"]) {
+      const response = await site.visit(address, { method });
+      assert.equal(response.status, 302, `${method} ${address}`);
+      const signIn = new URL(response.headers.get("location"));
+      assert.equal(signIn.origin + signIn.pathname, `${ORIGIN}/api/auth/signin`, address);
+      assert.equal(response.headers.get("cache-control"), "private, no-store", address);
+      // Neither the list nor the copy that the Worker kept.
+      assert.equal(response.headers.get("x-edge-cache"), null, address);
+      assert.equal(response.headers.get("x-publication-snapshot"), null, address);
+      assert.equal(await response.text(), "", address);
+    }
+  }
+  assert.equal(new URL((await site.visit("/sitemap-pages.xml")).headers.get("location")).searchParams.get("callbackUrl"), "/sitemap-pages.xml");
+  assert.deepEqual(asked, [], "Next.js is not asked for a visitor who is not signed in.");
+
+  // Signed in, a sitemap is what it was before: the list, for this visitor only.
+  for (const section of SECTIONS) {
+    const response = await site.visit(sitemapPath(section), { headers: { cookie } });
+    assert.equal(response.status, 200, section);
+    assert.equal(response.headers.get("content-type"), "application/xml; charset=utf-8", section);
+    assert.equal(response.headers.get("cache-control"), "private, no-store", section);
+    assert.equal(response.headers.get("x-edge-cache"), null, section);
+    assert.deepEqual(await paths(response), await paths(await site.render(section)), section);
+  }
+  assert.deepEqual(asked, SECTIONS.map(sitemapPath));
 });
 
 test("published sitemaps: the /sitemap page is the one stored with the active publication", async (t) => {

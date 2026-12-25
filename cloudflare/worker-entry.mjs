@@ -18,9 +18,11 @@ import {
   EDGE_CACHED_FEED_PATHS,
   PUBLISHED_FEED_PATHS,
   edgeFeedCacheKey,
+  isApiPath,
   isEdgeCacheableFeedResponse,
   isInternalStaticAssetPath,
   isNotModified,
+  isOpenOnStaging,
   isRscRequest,
   normalizePathname,
   shouldBypassStatic,
@@ -53,6 +55,23 @@ const RSC_VARY = "RSC, Next-Router-Prefetch, Next-Router-State-Tree";
 
 function stagingGateEnabled(env) {
   return String(env?.STAGING_GATE || "") === "1";
+}
+
+// Whether a request to staging comes with the session of a site admin.
+function signedInToStaging(request, env) {
+  return isStagingStaticShellAuthorized(request, env).catch(() => false);
+}
+
+// What staging gives a visitor who is not signed in, at an address that is not
+// open: nothing of the site. A script reads the status, and a browser is taken
+// to the sign-in and back, as the Next.js middleware does for a page.
+function refuseSignedOut(request) {
+  const url = new URL(request.url);
+  const headers = { "cache-control": "private, no-store" };
+  if (isApiPath(url.pathname)) return new Response(null, { status: 401, headers });
+  const signIn = new URL("/api/auth/signin", url);
+  signIn.searchParams.set("callbackUrl", `${normalizePathname(url.pathname)}${url.search}`);
+  return new Response(null, { status: 302, headers: { ...headers, location: signIn.toString() } });
 }
 
 function staticOverlayEnabled(env) {
@@ -495,6 +514,14 @@ async function respondAtEdge(request, env) {
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
   }
+  // Staging keeps content private until it is published on production. The
+  // Next.js middleware asks for the sign-in on pages only: it lets `/api/*`,
+  // the sitemaps and `/auth` through. A list of addresses to refuse would not
+  // hold either, because Next.js decodes an address before it picks the route.
+  // So the sign-in is decided here, for every address and before anything is
+  // read, and only the addresses of `isOpenOnStaging` answer without it.
+  const signedIn = stagingGateEnabled(env) && (await signedInToStaging(request, env));
+  if (stagingGateEnabled(env) && !signedIn && !isOpenOnStaging(url.pathname)) return refuseSignedOut(request);
   const authorization = String(request.headers.get("authorization") || "").trim();
   if (
     normalizePathname(url.pathname) === "/api/site-admin/mobile/summary" &&
@@ -519,13 +546,11 @@ async function respondAtEdge(request, env) {
     const staticAsset = await tryServeNextStaticAsset(request, env);
     if (staticAsset) return staticAsset;
   }
-  // When `STAGING_GATE=1`, skip the static-asset shortcut so every
-  // anonymous request flows through OpenNext and hits the Next.js
-  // middleware. Authenticated public-page requests may still use the
-  // static shell, which skips the OpenNext runtime.
+  // On staging only a signed-in visitor gets a page or a picture of the
+  // publication. None of the addresses that stay open is a page.
   if (method === "GET" || method === "HEAD") {
     try {
-      if (!stagingGateEnabled(env) || (await isStagingStaticShellAuthorized(request, env))) {
+      if (!stagingGateEnabled(env) || signedIn) {
         const sharePicture = sharePictureAssetPath(url.pathname);
         if (sharePicture) return await serveSharePicture(request, env, overlayKey, sharePicture);
         const staticRes = overlayKey
@@ -548,11 +573,9 @@ async function feedPublicationFor(request, env) {
   if (!EDGE_CACHED_FEED_PATHS.includes(pathname)) return null;
   const workerVersion = workerOverlayKey(env);
   if (!workerVersion) return null;
+  // On staging only a signed-in visitor gets this far, see `respondAtEdge`.
   const stagingGate = stagingGateEnabled(env);
   try {
-    if (stagingGate && !(await isStagingStaticShellAuthorized(request, env))) {
-      return { requiresPrivateResponse: true };
-    }
     const row = await staticOverlayDb(env).prepare(`SELECT policy.body AS policy,
         json_extract(status.body, '$.publicationSnapshotSha') AS publication_sha
       FROM static_shell_overlay_active a
@@ -600,6 +623,16 @@ async function renderWithOpenNext(request, env, ctx) {
     }
   }
   const rendered = await openNextWorker.fetch(request, env, ctx);
+  // An open address of staging with no route behind it gets the site's "Page
+  // not found" page, which shows the menu and the published announcement.
+  if (
+    rendered.status === 404 && stagingGateEnabled(env) &&
+    /^text\/html\b/i.test(rendered.headers.get("content-type") || "") &&
+    !(await signedInToStaging(request, env))
+  ) {
+    rendered.body?.cancel().catch(() => {});
+    return withBaselineSecurityHeaders(new Response(null, { status: 404, headers: { "cache-control": "private, no-store" } }));
+  }
   if (feed?.requiresPrivateResponse) {
     const response = new Response(rendered.body, rendered);
     response.headers.set("cache-control", "private, no-store");

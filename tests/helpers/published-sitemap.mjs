@@ -105,9 +105,9 @@ export function useSite(t) {
   /** What Next.js renders for a sitemap. */
   const render = (section) => routes.get(sitemapPath(section))(new Request(`${ORIGIN}${sitemapPath(section)}`));
   /** What a visitor gets, through the Worker and what it has stored. */
-  const visit = async (path) => {
+  const visit = async (path, init) => {
     const waiting = [];
-    const response = await worker.fetch(new Request(`${ORIGIN}${path}`), env, { waitUntil: (promise) => waiting.push(promise) });
+    const response = await worker.fetch(new Request(`${ORIGIN}${path}`, init), env, { waitUntil: (promise) => waiting.push(promise) });
     await Promise.all(waiting);
     return response;
   };

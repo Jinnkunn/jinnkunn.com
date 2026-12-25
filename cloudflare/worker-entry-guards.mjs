@@ -31,6 +31,46 @@ export function isInternalStaticAssetPath(pathname) {
   return p === "/__static" || p.startsWith("/__static/");
 }
 
+// With `STAGING_GATE=1` the staging site is private, so that what is published
+// there stays unseen until it is published on production. A visitor who is not
+// signed in reaches these addresses only: the sign-in itself, the admin API
+// (each route checks its own caller, and the apps send a token, not a cookie),
+// the password form, the deploy hook, and the files that browsers and crawlers
+// ask for without cookies. Everything else is refused, whatever it would serve.
+const STAGING_OPEN_PREFIXES = ["/api/auth/", "/api/site-admin/"];
+const STAGING_OPEN_PATHS = new Set([
+  "/api/site-auth",
+  "/api/deploy",
+  "/robots.txt",
+  "/favicon.ico",
+  "/apple-touch-icon.png",
+  "/apple-touch-icon-precomposed.png",
+  "/site.webmanifest",
+  "/manifest.json",
+  "/browserconfig.xml",
+  "/safari-pinned-tab.svg",
+]);
+
+export function isApiPath(pathname) {
+  const p = normalizePathname(pathname);
+  return p === "/api" || p.startsWith("/api/");
+}
+
+/**
+ * Whether staging answers this address without a sign-in. `pathname` is the
+ * one `new URL()` gives, where `..` segments are resolved already, also when
+ * they came as `%2e%2e`.
+ */
+export function isOpenOnStaging(pathname) {
+  const raw = String(pathname || "");
+  // Next.js decodes an address before it picks the route, so `/%61pi/search`
+  // is the search. An open address needs no encoded dot, slash, backslash or
+  // percent sign, and one of those could name a route outside its prefix.
+  if (/%(?:2e|2f|5c|25)/i.test(raw) || raw.includes("\\") || raw.includes("//")) return false;
+  const p = normalizePathname(raw);
+  return STAGING_OPEN_PATHS.has(p) || STAGING_OPEN_PREFIXES.some((prefix) => p.startsWith(prefix));
+}
+
 // React Server Component payload requests share the page's pathname and are
 // distinguished only by the `RSC` header / `_rsc` query param. Answering them
 // with the prerendered HTML shell would make every <Link> prefetch download a

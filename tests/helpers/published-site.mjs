@@ -8,9 +8,10 @@ import { STATIC_POLICY_PATH } from "../../lib/shared/static-release.ts";
 import { registerServerModuleHooks } from "./server-module-hooks.mjs";
 
 // The built Next.js server, which the Worker calls for everything it does not
-// answer itself. Here it only reports that it was reached.
+// answer itself. Here it only reports that it was reached, unless a test says
+// what Next.js answers.
 const NEXT_SERVER = `data:text/javascript,export default {
-  fetch: async () => new Response("Next.js", { status: 404 }),
+  fetch: async (request) => (globalThis.nextServer || (() => new Response("Next.js", { status: 404 })))(request),
 };`;
 
 registerServerModuleHooks();
@@ -32,10 +33,17 @@ export const SECRET = "fixture-secret";
 
 export const reachedNext = async (response) => response.status === 404 && (await response.text()) === "Next.js";
 
-/** A site with one publication, and what a visitor gets from it. */
-export function publishedSite(t, { sources = {}, rules = [], bundledRules = [], workerVersion = "worker" } = {}) {
+/**
+ * A site with one publication, and what a visitor gets from it. `next` is what
+ * Next.js answers a request with, where a test needs more than "it was reached".
+ */
+export function publishedSite(t, { sources = {}, rules = [], bundledRules = [], workerVersion = "worker", next } = {}) {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
+  if (next) {
+    globalThis.nextServer = next;
+    t.after(() => delete globalThis.nextServer);
+  }
   for (const file of ["001_content_files.sql", "004_static_shell_overlays.sql", "010_static_shell_overlay_active.sql"]) {
     db.exec(readFileSync(new URL(`../../migrations/${file}`, import.meta.url), "utf8"));
   }

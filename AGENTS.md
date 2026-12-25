@@ -128,7 +128,22 @@ path for public pages, and it is what keeps saved drafts out of them.
   that page, or where a GitHub rule covers it. That table is the only saved
   content that public pages depend on without a publication.
 - The OpenNext runtime handles the rest: pages with no prerendered HTML, pages
-  behind GitHub sign-in, and signed-out requests to staging.
+  behind GitHub sign-in, and the API.
+- Staging (`STAGING_GATE=1`) is private, so that what is published there stays
+  unseen until it is published on production. The Worker asks for the sign-in
+  itself, before it reads anything. A request without the session of a site admin
+  gets `401` at `/api/*` and a redirect to `/api/auth/signin` everywhere else, both
+  `private, no-store`, whatever the address would serve.
+  - Only the addresses of `isOpenOnStaging` in `cloudflare/worker-entry-guards.mjs`
+    answer without a session: `/api/auth/*`, `/api/site-admin/*` (each route checks
+    its own caller), `/api/site-auth`, `/api/deploy`, `/robots.txt`, and the icon and
+    manifest files. A script or an app that reads anything else on staging has to
+    send the session cookie (`scripts/_lib/site-admin-auth-cookie.mjs`).
+  - It is a list of what is open, not of what is closed: Next.js decodes an address
+    before it picks the route, so `/%61pi/search` is the search.
+  - Files of the build (`/_next/static/*`, `/assets/*`, the icons) are served by
+    Cloudflare's asset server before the Worker runs, on staging as on production,
+    so they need no session.
 - Every answer from staging carries `x-robots-tag: noindex, nofollow`, which keeps
   its address out of search results.
 - `scripts/build/export-static-shell-assets.mjs` exports the HTML from the Next build

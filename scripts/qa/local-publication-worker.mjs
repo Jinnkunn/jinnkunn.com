@@ -266,8 +266,53 @@ async function main() {
       assert.equal(sitemapPage.headers.get("x-publication-snapshot"), expected.baseline.sha);
       assert.equal(await sitemapPage.text(), expected.sitemapPage, "The /sitemap page is the one stored with the active publication.");
     }
+    // Staging keeps what it publishes for visitors who signed in. Without a
+    // session there is no search, list, calendar or sitemap, however the
+    // address is written, and no page of the site either.
+    async function assertSignInRequired() {
+      const refused = async (path, method, status) => {
+        const response = await request(path, false, {}, method);
+        assert.equal(response.status, status, `${method} ${path} without a session`);
+        assert.equal(response.headers.get("cache-control"), "private, no-store", path);
+        assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow", path);
+        assert.equal(await response.text(), "", path);
+        return response;
+      };
+      const data = ["/api/search?q=news", "/api/publications", "/api/public/now", "/api/public/calendar", "/api/public/calendar/calendar.ics"];
+      const files = ["/sitemap.xml", "/sitemap-pages.xml", "/sitemap-blog.xml", "/sitemap-teaching.xml", "/sitemap-publications.xml", "/rss.xml", "/llms.txt"];
+      for (const method of ["GET", "HEAD"]) {
+        for (const path of [...data, "/api/auth/%2e%2e/search?q=news", "/api/site-admin/..%2fsearch?q=news"]) await refused(path, method, 401);
+        for (const path of [...files, "/%61pi/search?q=news", "/%73itemap.xml", `/auth?next=${encodeURIComponent(guidePath)}&rid=rule`]) {
+          const signIn = new URL((await refused(path, method, 302)).headers.get("location"));
+          assert.equal(signIn.origin + signIn.pathname, `${origin}/api/auth/signin`, path);
+          assert.equal(signIn.searchParams.get("callbackUrl"), path);
+        }
+      }
+      // The same addresses have something to give a visitor who signed in.
+      for (const path of [...data, ...files]) assert.equal((await request(path)).status, 200, path);
+
+      // Signing in, the admin API and what browsers fetch without cookies answer as before.
+      const session = await request("/api/auth/session", false);
+      assert.equal(session.status, 200);
+      assert.deepEqual(await session.json(), {});
+      const signInPage = await request("/api/auth/signin?callbackUrl=%2F", false);
+      assert.equal(signInPage.status, 200);
+      assert.match(await signInPage.text(), /<form action="[^"]*\/api\/auth\/signin\//);
+      const adminStatus = await request("/api/site-admin/status", false);
+      assert.equal(adminStatus.status, 401);
+      assert.equal((await adminStatus.json()).ok, false, "The admin API refuses in its own words.");
+      for (const path of ["/robots.txt", "/site.webmanifest"]) assert.equal((await request(path, false)).status, 200, path);
+      // An open address with no route gets the site's "Page not found" page,
+      // which shows the menu and the published announcement.
+      const missing = "/api/site-admin/no-such-route";
+      const page = await request(missing);
+      assert.equal(page.status, 404);
+      assert.match(await page.text(), /<title>Page not found/);
+      await refused(missing, "GET", 404);
+    }
     assert.equal((await (await request("/api/site-announcement")).json()).announcement, null);
     await assertLive(old);
+    await assertSignInRequired();
     const accessReview = await adminPayload("/api/site-admin/publication-review");
     const accessChange = accessReview.changes.find((change) => change.title === "Page access");
     assert.ok(accessChange?.details.routes.includes(guidePath));
@@ -433,7 +478,7 @@ async function main() {
     assert.equal(storedPdf.httpMetadata.contentType, PDF_MIME_TYPE);
     assert.ok(pdf.equals(Buffer.from(await storedPdf.arrayBuffer())), "The stored PDF differs from the uploaded one.");
     assert.equal((await uploadPdf(Buffer.concat([pdf, Buffer.of(0)]))).status, 413);
-    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, sitemaps, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
+    console.log("Local Worker QA passed: HTML validators, assets, search, RSS, sitemaps, the staging sign-in, rollback, calendar, announcements, password pages, CV, and PDF uploads.");
   } finally {
     await worker?.dispose();
     fs.rmSync(tmp, { recursive: true, force: true });

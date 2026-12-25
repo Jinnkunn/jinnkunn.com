@@ -15,6 +15,7 @@ import { sharePictureAssetPath } from "../../lib/shared/static-release.ts";
 import { escapeHtml } from "../../lib/shared/text-utils.mjs";
 import { drawSharePicture } from "../../scripts/build/share-pictures.mjs";
 import { ORIGIN, publishedSite, reachedNext } from "../helpers/published-site.mjs";
+import { signInToStaging } from "../helpers/staging-visitor.mjs";
 
 const cfg = {
   siteName: "Ada Example.",
@@ -168,8 +169,12 @@ test("the portrait stands in for a picture that is gone or was not drawn", async
 test("a picture is as unavailable as its publication, and signed-out visitors of staging get none", async (t) => {
   const { env, publish, visit } = publishedSite(t);
   publish("with-picture", {}, undefined, STORED);
-  env.STAGING_GATE = "1";
-  assert.ok(await reachedNext(await visit(ADDRESS)));
+  const cookie = await signInToStaging(env);
+  const refused = await visit(ADDRESS);
+  assert.equal(refused.status, 302);
+  assert.equal(new URL(refused.headers.get("location")).pathname, "/api/auth/signin");
+  assert.equal(await refused.text(), "");
+  assert.equal((await visit(ADDRESS, { headers: { cookie } })).headers.get("content-type"), "image/jpeg");
   delete env.STAGING_GATE;
   env.SITE_WORKER_VERSION = { id: "another-worker" };
   assert.equal((await visit(ADDRESS)).status, 503);
