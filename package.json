@@ -30,7 +30,6 @@
     "check:staging-visual": "node scripts/qa/production-style-regression.mjs --skip-build --candidate-origin=https://staging.jinkunchen.com --candidate-auth",
     "check:public-web": "npm run check:classic-css && npm run check:design-system && npm run check:classic-style && npm run check:production-style -- --skip-build",
     "smoke:site-admin": "node scripts/qa/site-admin-smoke.mjs",
-    "smoke:site-admin:editor": "node scripts/qa/site-admin-editor-interaction.mjs",
     "smoke:site-admin:collections": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/qa/site-admin-collections-workflow.mjs",
     "smoke:site-admin:drafts": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/qa/site-admin-priority-workflow.mjs",
     "smoke:site-admin:followup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/qa/site-admin-followup-workflow.mjs",
