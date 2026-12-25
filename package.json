@@ -89,6 +89,7 @@
     "verify:static-shell": "node scripts/release/verify-cloudflare-deployment.mjs --env=production",
     "verify:staging:authenticated": "node scripts/qa/staging-authenticated-qa.mjs",
     "verify:release:local": "node scripts/qa/local-publication-worker.mjs",
+    "qa:site-admin:local": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/qa/site-admin-local.mjs",
     "smoke:prod": "node scripts/qa/smoke-prod.mjs",
     "check:quality:prod": "node scripts/qa/quality-prod.mjs",
     "check:a11y": "node scripts/qa/a11y-check.mjs",
