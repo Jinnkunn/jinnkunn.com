@@ -687,6 +687,14 @@ const worker = {
     // Search engines found the staging address and kept its sign-in page.
     const unlisted = new Response(response.body, response);
     unlisted.headers.set("x-robots-tag", "noindex, nofollow");
+    if (microsite?.unlisted && microsite.kind === "page" && (response.ok || response.status === 304)) {
+      // Keep the reviewed document intact. Cloudflare otherwise injects its
+      // analytics beacon and prefetches download links as page navigations.
+      if (stagingGateEnabled(env)) unlisted.headers.set("cache-control", "private, no-store");
+      unlisted.headers.append("cache-control", "no-transform");
+      // An explicit empty ruleset ({}) overrides Speed Brain without a fetch.
+      unlisted.headers.set("speculation-rules", '"data:application/speculationrules+json,%7B%7D"');
+    }
     return unlisted;
   },
 
