@@ -75,6 +75,9 @@ test("only the teaser is open, and companion files follow staging and the active
     const res = await visit(route);
     assert.equal(res.headers.get("x-static-overlay"), "1");
     assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.match(res.headers.get("cache-control"), /\bno-transform\b/);
+    const rules = JSON.parse(res.headers.get("speculation-rules"));
+    assert.equal(decodeURIComponent(rules), "data:application/speculationrules+json,{}");
     assert.equal(await res.text(), html);
   }
   for (const route of ["/www2027", "/www2027/", "/www2027/labs", page + "/index.html", "/__static" + css]) {
@@ -84,7 +87,11 @@ test("only the teaser is open, and companion files follow staging and the active
   assert.equal(await (await visit(css)).text(), "/* teaser */");
   const cookie = await signInToStaging(env);
   for (const route of [page, css, movie]) assert.equal((await visit(route)).status, 302);
+  const signedIn = await visit(page, { headers: { cookie } });
+  assert.equal(signedIn.headers.get("cache-control"), "private, no-store, no-transform");
+  assert.ok(signedIn.headers.has("speculation-rules"));
   const asset = await visit(css, { headers: { cookie } });
+  assert.equal(asset.headers.has("speculation-rules"), false);
   assert.equal(asset.headers.get("cache-control"), "private, no-store");
   assert.equal(await asset.text(), "/* teaser */");
   publish("without-teaser", {});

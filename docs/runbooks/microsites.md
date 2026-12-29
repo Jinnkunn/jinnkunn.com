@@ -22,6 +22,9 @@ adding the tutorial later.
 4. For an unlisted page, set `unlisted: true` and include
    `<meta name="robots" content="noindex, nofollow">` in its HTML.
    The Worker also sends this directive on the page and its companion files.
+   For unlisted HTML it sends `Cache-Control: no-transform` to keep Cloudflare
+   from injecting analytics, and an empty `Speculation-Rules` ruleset so
+   Speed Brain does not prefetch the media or transcript as navigations.
    Anyone with the URL can view them on production. A direct CDN URL is public
    even while a staging page requires sign-in.
 
