@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40" fill="none" stroke="#26221d" stroke-linecap="round" stroke-linejoin="round">
+  <title>Projector</title>
+  <path fill="#fde9b5" stroke="none" d="M28 17 62 2l-.5 32L28 21Z"/>
+  <g stroke-width="2.6">
+    <path d="m10 29-1.7 5M36 29l1.7 5"/>
+    <path fill="#fff" d="M8 7.6Q21 7 38 7.5q5 .1 5.2 5.1l-.1 12.1q-.3 4.5-4.8 4.7l-29.4.2q-5.7 0-5.7-5.1L3 13q0-5.4 5-5.4Z"/>
+    <path fill="#f2b233" d="M37.6 18.1c.1 7.8-12 8.3-12 .3-.1-7.6 11.7-7.9 12-.3Z"/>
+  </g>
+  <path d="m9 15 9.6-.1m-9.6 6 9.5.1" stroke-width="2"/>
+</svg>

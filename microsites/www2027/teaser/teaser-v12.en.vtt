@@ -1,0 +1,230 @@
+WEBVTT
+
+00:00:00.400 --> 00:00:02.433
+A librarian asks her AI agent
+
+00:00:02.433 --> 00:00:04.567
+to pick a room and post the notice.
+
+00:00:04.567 --> 00:00:07.200
+Twelve volunteers. A working projector.
+
+00:00:07.200 --> 00:00:09.667
+The library website now says… Maple.
+
+00:00:09.667 --> 00:00:11.200
+The server says OK.
+
+00:00:11.200 --> 00:00:13.200
+The agent says: done.
+
+00:00:13.200 --> 00:00:15.333
+So the volunteers go.
+
+00:00:15.600 --> 00:00:17.133
+They walk into Maple.
+
+00:00:17.133 --> 00:00:18.567
+Plenty of seats.
+
+00:00:18.567 --> 00:00:20.167
+But the projector…
+
+00:00:20.167 --> 00:00:21.333
+won't turn on.
+
+00:00:21.333 --> 00:00:22.567
+No errors.
+
+00:00:22.567 --> 00:00:24.633
+Just twelve wasted trips.
+
+00:00:24.633 --> 00:00:25.900
+In our browser lab,
+
+00:00:25.900 --> 00:00:28.200
+you’ll trace three identical notices
+
+00:00:28.200 --> 00:00:30.700
+back to three different mistakes.
+
+00:00:30.933 --> 00:00:33.133
+All three notices say Maple.
+
+00:00:33.133 --> 00:00:36.700
+But in one of them, the agent actually chose the right room…
+
+00:00:36.700 --> 00:00:38.667
+and the notice still said Maple.
+
+00:00:38.667 --> 00:00:39.533
+Which one?
+
+00:00:39.533 --> 00:00:41.433
+The notice can't tell you.
+
+00:00:41.433 --> 00:00:43.967
+You and a partner trace what the agent saw,
+
+00:00:43.967 --> 00:00:46.467
+which room it chose, what the publisher sent,
+
+00:00:46.467 --> 00:00:48.433
+and what the site saved.
+
+00:00:48.433 --> 00:00:50.900
+Now fix just the publisher.
+
+00:00:50.900 --> 00:00:52.733
+Which notice will change?
+
+00:00:53.400 --> 00:00:55.633
+Predict first, then hit replay.
+
+00:00:55.633 --> 00:00:57.000
+No peeking.
+
+00:00:57.000 --> 00:00:59.933
+Next, the librarian approves a new notice:
+
+00:00:59.933 --> 00:01:01.900
+Cedar, courtyard entrance.
+
+00:01:01.900 --> 00:01:04.467
+Before it goes live, a colleague updates the page
+
+00:01:04.467 --> 00:01:06.033
+to say “East entrance.”
+
+00:01:06.033 --> 00:01:08.633
+The agent sends exactly what she approved…
+
+00:01:08.633 --> 00:01:10.600
+and the website refuses.
+
+00:01:10.600 --> 00:01:12.167
+Rude, but right:
+
+00:01:12.167 --> 00:01:14.400
+the page changed after she approved it,
+
+00:01:14.400 --> 00:01:17.100
+and posting her copy would've undone that edit.
+
+00:01:17.100 --> 00:01:18.833
+Don't take our word for it.
+
+00:01:18.833 --> 00:01:20.600
+Open the Network panel:
+
+00:01:20.733 --> 00:01:23.233
+the request says revision one.
+
+00:01:23.233 --> 00:01:25.200
+The page says two.
+
+00:01:26.433 --> 00:01:28.333
+Now, a recorded run.
+
+00:01:28.333 --> 00:01:31.800
+We asked a small model to look up a deadline and cite the page.
+
+00:01:31.800 --> 00:01:35.067
+It gave a date, the wrong one, and cited a page.
+
+00:01:35.067 --> 00:01:38.367
+Pages it actually opened: zero.
+
+00:01:39.500 --> 00:01:42.267
+So what did the model really receive?
+
+00:01:42.267 --> 00:01:44.767
+The path was already in the prompt.
+
+00:01:44.867 --> 00:01:47.467
+And this one comes from a public benchmark.
+
+00:01:47.467 --> 00:01:50.600
+The task: buy the cheapest qualifying cereal.
+
+00:01:50.600 --> 00:01:52.633
+The agent says it's in the cart.
+
+00:01:52.633 --> 00:01:54.667
+Would you mark it complete?
+
+00:01:54.900 --> 00:01:56.200
+Make your call…
+
+00:01:56.200 --> 00:01:58.100
+then check the record.
+
+00:01:58.367 --> 00:02:00.533
+Last, an agent's test score.
+
+00:02:00.533 --> 00:02:02.700
+Six jobs, six passes.
+
+00:02:02.700 --> 00:02:04.433
+Then job seven:
+
+00:02:04.433 --> 00:02:05.867
+a room is approved…
+
+00:02:05.867 --> 00:02:07.100
+then it closes.
+
+00:02:07.833 --> 00:02:09.333
+The notice hasn't changed,
+
+00:02:09.333 --> 00:02:11.567
+so the version check passes.
+
+00:02:11.567 --> 00:02:14.400
+The agent still tells people to meet there.
+
+00:02:14.733 --> 00:02:17.767
+Would our scoring rule even catch that mistake?
+
+00:02:18.033 --> 00:02:21.667
+You leave with five questions for any agent that says “done.”
+
+00:02:21.667 --> 00:02:22.933
+What did it receive?
+
+00:02:22.933 --> 00:02:24.367
+What did it request?
+
+00:02:24.367 --> 00:02:25.967
+What did the user approve?
+
+00:02:25.967 --> 00:02:28.333
+What did the website actually change?
+
+00:02:28.333 --> 00:02:30.467
+And is it all still true…
+
+00:02:30.467 --> 00:02:32.067
+when you check again?
+
+00:02:32.067 --> 00:02:34.500
+When a Web Agent Says “Done.”
+
+00:02:34.500 --> 00:02:38.967
+A hands-on tutorial, proposed for The Web Conference 2027.
+
+00:02:38.967 --> 00:02:42.867
+Three hours, in pairs, one laptop, no model to run.
+
+00:02:42.867 --> 00:02:46.067
+If you can read a URL and a bit of JSON, you're in.
+
+00:02:46.067 --> 00:02:48.867
+Let's find out what “done” really means.
+
+00:02:48.867 --> 00:02:50.000
+And yes…
+
+00:02:50.000 --> 00:02:52.700
+we'll check the projector first.
+

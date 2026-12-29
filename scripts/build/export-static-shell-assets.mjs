@@ -8,6 +8,7 @@ import { pickStaticProtectedRule } from "../../cloudflare/static-shell-protectio
 import { BASELINE_SECURITY_HEADERS } from "../../lib/shared/security-headers.mjs";
 import { staticAssetCacheHeadersFile } from "../../lib/shared/static-asset-cache.mjs";
 import { privatePasswordShellPath } from "../../lib/shared/static-release.ts";
+import { micrositeRoutes } from "../../lib/shared/microsites.ts";
 
 const cwd = process.cwd();
 const appHtmlRoot = path.join(cwd, ".next", "server", "app");
@@ -156,11 +157,28 @@ export function publishableProtectedPolicy(policy) {
   return { ...policy, rules: stripRuleVerifiers(policy.rules) };
 }
 
+// Next saves a prerendered route handler as .body, even for HTML. Give each
+// document the same path as a Next page before the normal publication and
+// protection passes. Companion files stay inside the Worker's private assets.
+export function exportMicrosites(appRoot, assets, routes = micrositeRoutes) {
+  for (const file of routes.values()) {
+    if (file.kind === "media") continue;
+    const source = path.join(appRoot, `${file.route}.body`);
+    const destination = file.kind === "page"
+      ? path.join(appRoot, `${file.route}.html`)
+      : path.join(assets, file.route);
+    if (!fs.statSync(source).size) throw new Error(`Empty microsite file: ${file.route}`);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(source, destination);
+  }
+}
+
 async function main() {
   if (!fs.existsSync(appHtmlRoot)) {
     throw new Error(`Missing Next app html root: ${appHtmlRoot}`);
   }
   ensureCleanDir(outRoot);
+  if (fs.existsSync(path.join(cwd, "microsites"))) exportMicrosites(appHtmlRoot, outRoot);
 
   const policy = buildProtectedPolicy();
   const routes = [];

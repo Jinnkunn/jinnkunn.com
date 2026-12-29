@@ -1,0 +1,35 @@
+When a Web Agent Says “Done” · Credits and terms
+
+TUTORIAL
+By Jinkun Chen and Vlado Keselj, Dalhousie University. Proposed for The Web Conference 2027.
+Original tutorial material © 2026 Jinkun Chen, CC BY-SA 4.0.
+Library characters and artwork adapted from When an AI Agent Says “Done” v0.1,
+© 2026 Jinkun Chen and Vlado Keselj, CC BY-SA 4.0.
+https://docs.jinkunchen.com/s/when-an-ai-agent-says-done
+https://creativecommons.org/licenses/by-sa/4.0/
+
+RECORDINGS
+The deadline look-up is a recorded session of Qwen2.5-1.5B-Instruct (Q4_K_M).
+The browser pictures are screen captures of the tutorial’s lab. The laptop, the pointer and the
+highlighting are drawn on top of them.
+
+SHOPPING RUN
+A Claude 3.7 Sonnet run of AgentRewardBench task 843, a VisualWebArena shopping task. The film shows
+the task in the dataset’s words and the agent’s report in ours.
+Lù et al., AgentRewardBench, COLM 2025: https://arxiv.org/abs/2504.08942v2
+Dataset, revision b6d17e646009:
+https://huggingface.co/datasets/McGill-NLP/agent-reward-bench/tree/b6d17e646009d6cb63d5dd7be78807b680693f61
+This material keeps the dataset’s own terms, which derivatives must include:
+
+## Terms of Use
+
+By downloading this Dataset, you agree to comply with the following terms of use:
+- Restrictions: You agree not to use the Dataset in any way that is unlawful or would infringe upon the rights of others.
+- Acknowledgment: By using the Dataset, you acknowledge that the Dataset may contain data derived from third-party sources, and you agree to abide by any additional terms and conditions that may apply to such third-party data.
+- Fair Use Declaration: The Dataset may be used for research if it constitutes "fair use" under copyright laws within your jurisdiction. You are responsible for ensuring your use complies with applicable laws.
+
+Derivatives must also include the terms of use above.
+
+VOICE AND SOUND
+The narration is a synthetic voice made with ElevenLabs. Some sound effects were made with
+ElevenLabs; the others were synthesised for this film.
