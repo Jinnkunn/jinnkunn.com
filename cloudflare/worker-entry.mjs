@@ -13,6 +13,8 @@ import { CV_PATH, SITE_CONFIG_SOURCE, cvUrlFromSiteConfig } from "../lib/shared/
 import { PUBLICATION_BASELINE_PATH } from "../lib/shared/publication-snapshot.mjs";
 import { privatePasswordShellPath, sharePictureAssetPath, workerOverlayKey, STATIC_POLICY_PATH } from "../lib/shared/static-release.ts";
 import { withBaselineSecurityHeaders } from "../lib/shared/security-headers.mjs";
+import { micrositeAt, micrositeRoutes } from "../lib/shared/microsites.ts";
+import { micrositeFileResponse } from "./microsite-files.mjs";
 import { PUBLIC_ASSET_CACHE } from "../lib/shared/static-asset-cache.mjs";
 import {
   EDGE_CACHED_FEED_PATHS,
@@ -397,9 +399,7 @@ async function tryServeVersionedShell(request, env, key, pathname) {
   return overlayShellResponse(request, row, Boolean(rule));
 }
 
-async function tryServeStaticShell(request, env) {
-  const url = new URL(request.url);
-  const pathname = normalizePathname(url.pathname);
+async function tryServeStaticShell(request, env, pathname = normalizePathname(new URL(request.url).pathname)) {
   if (shouldBypassStatic(pathname)) return null;
   // An RSC payload request shares the page pathname; serving the HTML shell
   // here breaks client-side navigation.
@@ -522,6 +522,11 @@ async function respondAtEdge(request, env) {
   // read, and only the addresses of `isOpenOnStaging` answer without it.
   const signedIn = stagingGateEnabled(env) && (await signedInToStaging(request, env));
   if (stagingGateEnabled(env) && !signedIn && !isOpenOnStaging(url.pathname)) return refuseSignedOut(request);
+  const pathname = normalizePathname(url.pathname);
+  const microsite = micrositeRoutes.get(pathname);
+  if (!microsite && micrositeAt(pathname)) {
+    return new Response("Not Found", { status: 404, headers: { "cache-control": "no-store" } });
+  }
   const authorization = String(request.headers.get("authorization") || "").trim();
   if (
     normalizePathname(url.pathname) === "/api/site-admin/mobile/summary" &&
@@ -533,7 +538,7 @@ async function respondAtEdge(request, env) {
   // /api/site-auth. Next.js refuses other methods on a page that has a route of
   // its own, but renders a page of a [slug] route again. Rendering MDX needs
   // `new Function`, which a Worker forbids, so that request ended in a 500.
-  if (method !== "GET" && method !== "HEAD" && !shouldBypassStatic(normalizePathname(url.pathname))) {
+  if (method !== "GET" && method !== "HEAD" && (microsite || !shouldBypassStatic(pathname))) {
     return new Response("Method Not Allowed", {
       status: 405,
       headers: { allow: "GET, HEAD", "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" },
@@ -553,9 +558,25 @@ async function respondAtEdge(request, env) {
       if (!stagingGateEnabled(env) || signedIn) {
         const sharePicture = sharePictureAssetPath(url.pathname);
         if (sharePicture) return await serveSharePicture(request, env, overlayKey, sharePicture);
+        // Assets inherit the page's access rules and disappear with it. A
+        // validator or Range for a video must never be applied to the HTML.
+        const file = microsite && microsite.kind !== "page" ? microsite : null;
+        const pageRequest = file ? new Request(request.url, {
+          method: "HEAD", headers: { cookie: request.headers.get("cookie") || "" },
+        }) : request;
+        const page = file?.page ?? pathname;
         const staticRes = overlayKey
-          ? await tryServeVersionedShell(request, env, overlayKey, normalizePathname(url.pathname))
-          : await tryServeStaticShell(request, env);
+          ? await tryServeVersionedShell(pageRequest, env, overlayKey, page)
+          : await tryServeStaticShell(pageRequest, env, page);
+        if (file) {
+          if (!staticRes) return new Response(null, { status: 404 });
+          if (staticRes.status !== 200) return staticRes;
+          const asset = await micrositeFileResponse(request, env, file);
+          if (stagingGateEnabled(env) || staticRes.headers.get("cache-control")?.includes("private")) {
+            asset.headers.set("cache-control", "private, no-store");
+          }
+          return asset;
+        }
         if (staticRes) return staticRes;
       }
     } catch {
@@ -661,7 +682,8 @@ async function answer(request, env, ctx) {
 const worker = {
   async fetch(request, env, ctx) {
     const response = await answer(request, env, ctx);
-    if (!stagingGateEnabled(env)) return response;
+    const microsite = micrositeRoutes.get(normalizePathname(new URL(request.url).pathname));
+    if (!stagingGateEnabled(env) && !microsite?.unlisted) return response;
     // Search engines found the staging address and kept its sign-in page.
     const unlisted = new Response(response.body, response);
     unlisted.headers.set("x-robots-tag", "noindex, nofollow");

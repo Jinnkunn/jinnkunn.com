@@ -4,6 +4,7 @@
 // Maximum 4 levels deep so file paths and URLs stay sane.
 
 import { CV_PATH } from "../shared/cv-link.ts";
+import { micrositeAt } from "../shared/microsites.ts";
 
 const SEGMENT_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 export const MAX_DEPTH = 4;
@@ -34,6 +35,8 @@ export function assertPageSlugAvailable(slug: string): void {
   if (`/${slug}` === CV_PATH) {
     throw new Error("/cv leads to the CV chosen in Settings. Use a different address for this page.");
   }
+  const site = micrositeAt(`/${slug}`);
+  if (site) throw new Error(`/${site.slug} is reserved for a microsite. Use a different address for this page.`);
 }
 
 /** Parent slug for a hierarchical page slug, or null when at the root.

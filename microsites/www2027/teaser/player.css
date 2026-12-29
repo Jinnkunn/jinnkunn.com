@@ -1,0 +1,886 @@
+@font-face {
+  font-family: Newsreader;
+  src: url("fonts/Newsreader.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Newsreader;
+  src: url("fonts/Newsreader-Italic.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: Plex;
+  src: url("fonts/IBMPlexSans.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Plex Mono";
+  src: url("fonts/IBMPlexMono.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+:root {
+  --paper: #fbf9f3;
+  --ink: #29241f;
+  --slate: #645f57;
+  --blue: #3d379b;
+  --red: #ab412f;
+  --hair: #d9d3c7;
+  --night: #1f1b18;
+  --mono: "Plex Mono", Consolas, monospace;
+  --cover-width: min(91vw, clamp(730px, calc(142svh - 306px), 990px));
+  --controls-height: 48px;
+  --cue-size: clamp(14px, 3.9vw, 17px);
+  --cue-height: calc(4.8 * var(--cue-size));
+  --caption-strip: 6.42%;
+  font:
+    400 16px/1.5 Plex,
+    "Helvetica Neue",
+    sans-serif;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(
+      ellipse 72% 86% at 50% 46%,
+      var(--paper) 22%,
+      rgba(251, 249, 243, 0.85) 54%,
+      transparent 100%
+    ),
+    radial-gradient(#dcd6c9 0.85px, transparent 1.1px);
+  background-size:
+    100% 100vh,
+    24px 24px;
+  background-repeat: no-repeat, repeat;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+h1,
+h2,
+h3,
+p,
+ol,
+body {
+  margin: 0;
+}
+button,
+a,
+input {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+a {
+  color: var(--blue);
+  text-underline-offset: 0.22em;
+}
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+button svg,
+nav svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+main {
+  width: min(94vw, 1440px);
+  margin-inline: auto;
+}
+.screening {
+  position: relative;
+  margin-inline: auto;
+  width: var(--cover-width);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: min(100svh, 1100px);
+  padding: clamp(26px, 4vh, 54px) 0 clamp(18px, 3.2vh, 42px);
+}
+header {
+  container-type: inline-size;
+  text-align: center;
+  margin-bottom: clamp(26px, 4.2vh, 46px);
+}
+/* Keep one layout through pause, seeking, the end card and replay.
+   The heading stays in the accessibility tree when the screen expands. */
+.watching .screening {
+  width: min(100%, (100svh - 160px) * 16 / 9);
+  min-height: 100svh;
+  padding-block: 30px 12px;
+}
+.watching header {
+  position: absolute;
+  width: var(--cover-width);
+  align-self: center;
+  top: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.watching header > * {
+  opacity: 0;
+}
+.watching nav {
+  margin-top: clamp(18px, 2.6svh, 26px);
+}
+.event {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  font-weight: 600;
+  color: var(--blue);
+  text-transform: uppercase;
+  font-size: clamp(12px, 1.03vw, 14px);
+  letter-spacing: 0.132em;
+}
+.event img {
+  width: 3.25em;
+  height: auto;
+}
+.teaser-separator {
+  margin-inline: 0.32em;
+}
+h1,
+h2 {
+  font-family: Newsreader, Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.034em;
+}
+h1 {
+  font-size: min(6.16vw, 7.2svh, 73px);
+  font-size: 7.35cqw;
+  line-height: 1.05;
+  margin-block: clamp(12px, 2vh, 21px) 9px;
+}
+.ending,
+h1 em {
+  white-space: nowrap;
+}
+h1 em {
+  color: var(--blue);
+  position: relative;
+}
+h1 em svg {
+  width: 103%;
+  height: 0.14em;
+  position: absolute;
+  left: -0.035em;
+  bottom: 0.048em;
+  color: var(--red);
+}
+.authors {
+  font-size: clamp(16px, 1.32vw, 19px);
+  color: var(--slate);
+}
+.authors strong {
+  font-weight: 550;
+  color: var(--ink);
+}
+.authors .teaser-separator {
+  color: #9f9486;
+}
+
+/* The small projector in the opening scene and its pull-down screen. */
+.screen {
+  position: relative;
+  background: #fffefb;
+  border-inline: 2px solid var(--ink);
+  box-shadow: 4px 5px 0 #e6e1d6;
+}
+.screen::before,
+.screen::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset-inline: -1.12%;
+  height: clamp(6px, 0.78vw, 10px);
+  border: 2px solid var(--ink);
+  background: #f0ede4;
+  border-radius: 6px 8px 5px 6px / 7px 6px 5px 8px;
+  z-index: 1;
+}
+.screen::before {
+  bottom: calc(100% - 1px);
+  transform: rotate(-0.085deg);
+}
+.screen::after {
+  top: calc(100% - 1px);
+  height: clamp(4px, 0.53vw, 7px);
+  transform: rotate(0.06deg);
+}
+.picture {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+.captions {
+  display: none;
+}
+.cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cover:focus-visible {
+  outline: none;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.62em;
+  position: absolute;
+  bottom: 16.1%;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  color: white;
+  background: var(--blue);
+  border: 1.5px solid #272263;
+  border-radius: 1.62em 1.8em 1.68em 1.77em / 1.7em 1.57em 1.75em 1.64em;
+  padding: 0.7em 1.28em 0.72em 1.25em;
+  box-shadow: 0 1px 0 #272263;
+  font-size: clamp(16px, 1.4vw, 19px);
+  line-height: 1.3;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    transform 0.16s ease,
+    background-color 0.16s ease;
+}
+/* A second pen stroke along the uneven edge of the button. */
+.cta::before {
+  content: "";
+  position: absolute;
+  inset: -1px -1.5px -0.5px;
+  border: 1px solid #272263;
+  border-radius: 1.8em 1.58em 1.75em 1.64em / 1.56em 1.72em 1.6em 1.78em;
+  transform: rotate(-0.38deg);
+}
+.cta svg {
+  width: 0.98em;
+  height: 0.98em;
+  stroke: none;
+}
+.length {
+  font: 500 0.84em/1.2 var(--mono);
+  margin-left: 0.22em;
+  padding-left: 0.95em;
+  border-left: 1px solid #9692d4;
+}
+.cover:focus-visible .cta {
+  outline: 3px solid var(--blue);
+  outline-offset: 6px;
+}
+@media (hover: hover) {
+  .cover:hover .cta {
+    background-color: #4941b2;
+    transform: translate(-50%, calc(50% - 1px));
+  }
+}
+.cover:active .cta {
+  transform: translate(-50%, calc(50% + 1px));
+  box-shadow: none;
+}
+
+/* Keep the film's open captions clear even while the controls are in use. */
+.controls {
+  min-height: var(--controls-height);
+  color: var(--paper);
+  background: var(--night);
+  display: flex;
+  align-items: center;
+  padding: 0 8px 3px;
+  border-top: 1px solid #3a342e;
+}
+.controls button,
+.close {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+.controls button:hover {
+  color: #fde9b5;
+}
+.controls :focus-visible {
+  outline: 2px solid #fde9b5;
+  outline-offset: -3px;
+}
+.controls .pause,
+.playing .play,
+.muted .waves,
+.controls .cross,
+.controls .leave,
+.fullscreen .enter {
+  display: none;
+}
+.playing .pause,
+.muted .cross,
+.fullscreen .leave {
+  display: block;
+}
+.time {
+  font: 500 14px var(--mono);
+  white-space: nowrap;
+  color: #c5bbae;
+}
+#elapsed {
+  color: white;
+}
+.seek {
+  appearance: none;
+  flex: 1;
+  min-width: 44px;
+  height: 40px;
+  margin: 0 10px 0 18px;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(
+      to right,
+      #fde9b5 var(--position, 0%),
+      #756e65 var(--position, 0%)
+    )
+    left center / 100% 4px no-repeat;
+}
+.seek::-webkit-slider-thumb {
+  appearance: none;
+  height: 14px;
+  width: 14px;
+  border-radius: 100%;
+  background: var(--paper);
+}
+.seek::-moz-range-thumb {
+  height: 14px;
+  width: 14px;
+  border-radius: 100%;
+  background: var(--paper);
+  border: none;
+}
+.screen.fullscreen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: var(--night);
+  border: 0;
+  box-shadow: none;
+}
+.fullscreen .picture {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+.fullscreen::before,
+.fullscreen::after {
+  display: none;
+}
+.warning {
+  text-align: center;
+  margin-top: 24px;
+}
+
+nav {
+  margin-top: clamp(21px, 3.1vh, 32px);
+  display: flex;
+  justify-content: center;
+  gap: clamp(25px, 3.4vw, 54px);
+}
+nav a {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.2;
+  gap: 0.5em;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--slate);
+}
+nav svg {
+  width: 1.23em;
+  height: 1.23em;
+}
+.download .open,
+.download.local .save {
+  display: none;
+}
+.download.local .open {
+  display: inline;
+}
+nav a:hover,
+nav a[aria-expanded="true"],
+.close:hover {
+  color: var(--blue);
+}
+nav a:hover,
+nav a[aria-expanded="true"] {
+  text-decoration: underline;
+}
+.extra {
+  --panel-head: clamp(68px, 10svh, 84px);
+  max-width: 760px;
+  margin-inline: auto;
+  background: var(--paper);
+  box-shadow: 0 0 44px 30px var(--paper);
+  border-top: 1px solid var(--hair);
+  padding: 18px 0 80px;
+  font-size: 18px;
+  line-height: 1.65;
+  scroll-margin-top: 90px;
+}
+.panel-title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--paper);
+  min-height: var(--panel-head);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+h2 {
+  font-size: clamp(36px, 4vw, 48px);
+  line-height: 1;
+}
+h2:focus {
+  outline: 0;
+}
+.close {
+  border-radius: 50%;
+  color: var(--slate);
+}
+.close:hover {
+  background: #ecebf8;
+}
+.files {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 16px;
+  color: var(--slate);
+  margin-top: 12px;
+}
+ol {
+  list-style: none;
+  padding: 0;
+}
+.scene {
+  margin-top: 30px;
+  padding-left: 84px;
+}
+.scene a {
+  position: relative;
+  scroll-margin-top: calc(var(--panel-head) + 14px);
+  display: inline-flex;
+  align-items: center;
+  margin-left: -84px;
+  min-height: 44px;
+  text-decoration: none;
+  font-weight: 600;
+}
+.scene a:hover {
+  text-decoration: underline;
+}
+.scene a[aria-current] {
+  color: var(--red);
+}
+.scene a[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: -17px;
+  width: 6px;
+  height: 30px;
+  background: currentColor;
+  clip-path: polygon(25% 0, 75% 4%, 65% 41%, 96% 95%, 45% 100%, 7% 62%);
+}
+.scene time {
+  width: 84px;
+  flex-shrink: 0;
+  font: 500 16px var(--mono);
+}
+.visual-note {
+  margin-top: 0.65em;
+  border-left: 3px solid #e8c266;
+  padding-left: 0.9em;
+  color: var(--slate);
+  font-size: max(0.92em, 16px);
+  line-height: 1.55;
+}
+.visual-note strong {
+  font-weight: 600;
+  color: var(--ink);
+  margin-right: 0.4em;
+}
+.visual-note code {
+  font: 500 0.92em var(--mono);
+  color: var(--ink);
+  white-space: nowrap;
+}
+#credits h3 {
+  color: var(--blue);
+  margin: 1.5em 0 0.3em;
+  font-size: 1.08em;
+}
+#credits p + p,
+#credits ul {
+  margin-top: 0.8em;
+}
+#credits a {
+  overflow-wrap: anywhere;
+}
+#credits li + li {
+  margin-top: 0.5em;
+}
+#credits .files {
+  margin-top: 2em;
+}
+@media (max-width: 810px), (max-height: 600px) {
+  /* The open captions occupy the last 124 of 1080 pixels of the 16:9 film. */
+  .screen:not(.fullscreen) .captions {
+    position: relative;
+    margin-top: calc(-1 * var(--caption-strip));
+    display: grid;
+    place-items: center;
+    min-height: var(--cue-height);
+    padding: 0.45em 0.85em;
+    text-align: center;
+    text-wrap: balance;
+    background: var(--night);
+    color: #f3eee4;
+    font-size: var(--cue-size);
+    line-height: 1.3;
+  }
+  .watching .screening {
+    width: min(100%, (100svh - var(--cue-height) - 160px) * 2);
+  }
+}
+@media (max-width: 740px) {
+  .screening {
+    min-height: min(95svh, 830px);
+  }
+  h1 {
+    font-size: 6.3vw;
+  }
+  .event {
+    font-size: 11px;
+    gap: 7px;
+  }
+  .authors {
+    font-size: 15px;
+  }
+  .cta {
+    font-size: 15px;
+    padding-block: 0.61em;
+  }
+  .screen::before,
+  .screen::after {
+    inset-inline: -1.7%;
+  }
+  nav {
+    gap: 5vw;
+  }
+  nav a {
+    font-size: 14px;
+  }
+  .extra {
+    padding-inline: 6px;
+    font-size: 16px;
+  }
+}
+@media (max-width: 560px) {
+  :root {
+    --cover-width: 92vw;
+  }
+  .screening {
+    min-height: min(94svh, 850px);
+    padding: 34px 0 24px;
+  }
+  header {
+    margin-bottom: clamp(30px, 5svh, 46px);
+  }
+  .event {
+    font-size: clamp(10px, 2.8vw, 13px);
+    line-height: 1.6;
+    gap: 9px;
+  }
+  .event img {
+    width: 3.9em;
+  }
+  .conference,
+  .ending,
+  .school {
+    display: block;
+  }
+  .teaser-separator {
+    display: none;
+  }
+  h1 {
+    font-size: 10.85vw;
+    line-height: 1.09;
+    margin: 24px 0 16px;
+  }
+  .authors {
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  .school {
+    font-size: 14px;
+  }
+  .cta {
+    font-size: clamp(14px, 3.9vw, 16px);
+    padding: 0.61em 1.1em;
+  }
+  .screen {
+    border-width: 1.65px;
+  }
+  .screen::before,
+  .screen::after {
+    border-width: 1.65px;
+  }
+  .controls {
+    padding-inline: 0;
+  }
+  .controls svg {
+    width: 18px;
+    height: 18px;
+  }
+  .controls button {
+    width: 39px;
+  }
+  .seek {
+    margin-inline: 9px 1px;
+  }
+  .time {
+    font-size: 11px;
+  }
+  nav {
+    gap: 0;
+    justify-content: space-around;
+  }
+  nav a {
+    gap: 0.36em;
+    font-size: clamp(13px, 3.65vw, 16px);
+  }
+  nav .type {
+    display: none;
+  }
+  .extra {
+    padding: 12px 10px 70px;
+  }
+  .scene a[aria-current]::before {
+    left: -12px;
+  }
+  .scene {
+    padding: 0;
+    margin-top: 22px;
+  }
+  .scene a {
+    margin: 0;
+  }
+  .scene time {
+    width: 66px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  /* Give the drawing the exact space the timed cues and controls will need.
+     Only the poster is enlarged. The film keeps its native aspect. */
+  .screening,
+  .watching .screening {
+    width: var(--cover-width);
+    min-height: 95svh;
+    padding: clamp(16px, 3.5svh, 36px) 0 18px;
+  }
+  .picture:has(.cover:not([hidden])) {
+    box-sizing: content-box;
+    padding-bottom: calc(
+      var(--controls-height) + var(--cue-height) - var(--caption-strip)
+    );
+  }
+  .cover {
+    background: #fffefb url("poster.svg") center 25% / 130% auto no-repeat;
+  }
+  .cta {
+    bottom: 19%;
+  }
+  header,
+  .watching header {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: clamp(26px, 4.1svh, 40px);
+    position: relative;
+    width: 100%;
+  }
+  h1 {
+    margin-block: clamp(10px, 2.3svh, 22px) clamp(8px, 1.5svh, 16px);
+  }
+  .watching .event {
+    order: 1;
+    opacity: 1;
+  }
+  nav,
+  .watching nav {
+    margin-top: clamp(18px, 3svh, 28px);
+  }
+}
+/* In a short portrait window, fit the title on one line before first play.
+   This keeps the whole screen visible without shifting it to fit controls. */
+@media (max-width: 560px) and (orientation: portrait) and (min-aspect-ratio: 13/20) {
+  .screening,
+  .watching .screening {
+    padding-block: 12px 8px;
+  }
+  header,
+  .watching header {
+    margin-bottom: 20px;
+  }
+  .event {
+    font-size: clamp(9.5px, 2.6vw, 11px);
+  }
+  h1 {
+    font-size: 6.6vw;
+    margin-block: 10px 7px;
+  }
+  .ending {
+    display: inline;
+  }
+  .authors {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .school {
+    font-size: 13px;
+  }
+}
+@media (min-width: 405px) and (max-width: 560px) and (orientation: portrait) and (min-aspect-ratio: 13/20) {
+  .authors .teaser-separator,
+  .school {
+    display: inline;
+  }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  :root {
+    --cover-width: min(93vw, 195svh, 1120px);
+    --cue-size: clamp(13px, 3.85svh, 17px);
+    --cue-height: calc(3.1 * var(--cue-size));
+  }
+  .screening {
+    display: grid;
+    grid-template-columns: 35% 60%;
+    gap: 0 5%;
+    align-content: center;
+    align-items: center;
+    min-height: 100svh;
+    padding-block: 16px;
+  }
+  header {
+    grid-row: 1 / 3;
+    margin-bottom: 0;
+  }
+  .event {
+    flex-direction: column;
+    font-size: clamp(9px, 1.28vw, 12px);
+  }
+  .conference,
+  .ending,
+  .school {
+    display: block;
+  }
+  .teaser-separator {
+    display: none;
+  }
+  h1 {
+    font-size: 11.89cqw;
+    margin: 15px 0;
+  }
+  .authors {
+    font-size: clamp(12px, 1.8vw, 16px);
+  }
+  .screen {
+    grid-column: 2;
+  }
+  nav {
+    grid-column: 2;
+    margin-top: 13px;
+    justify-content: space-around;
+    gap: 0;
+  }
+  nav a {
+    font-size: clamp(12px, 1.75vw, 15px);
+    gap: 0.34em;
+  }
+  .type {
+    display: none;
+  }
+  .cta {
+    font-size: 14px;
+    padding-block: 0.5em;
+  }
+  /* Fit the picture above the caption strip (956 / 1920), cues and controls.
+     The resource links follow just below the viewing area. */
+  .watching .screening {
+    display: flex;
+    width: min(
+      100%,
+      max(
+        280px,
+        (100svh - var(--cue-height) - var(--controls-height) - 26px) * 2
+      )
+    );
+    align-items: stretch;
+    justify-content: start;
+    padding-block: 14px 0;
+  }
+  .watching header {
+    width: calc(var(--cover-width) * 0.35);
+  }
+  .screen:not(.fullscreen) .captions {
+    line-height: 1.27;
+    padding: 0.2em 0.55em;
+  }
+  .watching nav {
+    margin: 16px auto 8px;
+    width: min(100%, 480px);
+    flex-wrap: wrap;
+  }
+  .extra {
+    --panel-head: 56px;
+    scroll-margin-top: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cta {
+    transition: none;
+  }
+}
