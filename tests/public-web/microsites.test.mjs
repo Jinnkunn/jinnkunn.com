@@ -12,7 +12,7 @@ import { signInToStaging } from "../helpers/staging-visitor.mjs";
 
 const { generateStaticParams, GET } = await importServerModule("app/www2027/[[...file]]/route.ts");
 const page = "/www2027/teaser";
-const movie = `${page}/teaser-v12.mp4`;
+const movie = `${page}/teaser-v13.mp4`;
 const shell = `/__static${page}.html`;
 const html = fs.readFileSync("microsites/www2027/teaser/index.html", "utf8");
 
@@ -29,7 +29,7 @@ test("the teaser is a standalone document, not an indexed CMS page", () => {
   assert.doesNotMatch(html, /googletagmanager|google-analytics|\/_next\//);
   assert.match(html, /<video controls playsinline preload="metadata"/);
   assert.equal(html.match(/class="scene"/g).length, 11);
-  const vtt = fs.readFileSync("microsites/www2027/teaser/teaser-v12.en.vtt");
+  const vtt = fs.readFileSync("microsites/www2027/teaser/teaser-v13.en.vtt");
   assert.ok(html.includes(`data:text/vtt;base64,${vtt.toString("base64")}`));
   for (const [, ref] of html.matchAll(/(?:src|href|poster)="(?!https:|data:|\/)([^"#]+)/g)) {
     assert.ok(micrositeRoutes.has(`${page}/${ref}`), ref);
@@ -45,7 +45,7 @@ test("Next renders only listed files, the export preserves bytes and leaves vide
     const route = "/www2027/" + params.file.join("/");
     const res = await GET(new Request(ORIGIN + route), { params: Promise.resolve(params) });
     if (route === movie) {
-      assert.equal(res.headers.get("location"), "https://cdn.jinkunchen.com/tutorials/www2027/teaser-v12.mp4");
+      assert.equal(res.headers.get("location"), "https://cdn.jinkunchen.com/tutorials/www2027/teaser-v13.mp4");
       continue;
     }
     assert.equal(res.status, 200, route);
@@ -127,18 +127,18 @@ test("seeking and HEAD use the registered movie without sending credentials to t
   const { publish, visit } = publishedSite(t);
   publish("teaser", {}, undefined, { [shell]: html });
   const cdn = t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(url, "https://cdn.jinkunchen.com/tutorials/www2027/teaser-v12.mp4");
+    assert.equal(url, "https://cdn.jinkunchen.com/tutorials/www2027/teaser-v13.mp4");
     assert.equal(options.headers.has("cookie"), false);
     assert.equal(options.headers.has("authorization"), false);
-    if (options.method === "HEAD") return new Response(null, { headers: { "content-length": "29949672" } });
+    if (options.method === "HEAD") return new Response(null, { headers: { "content-length": "30761329" } });
     assert.equal(options.headers.get("range"), "bytes=4-5");
-    return new Response("ef", { status: 206, headers: { "content-range": "bytes 4-5/29949672" } });
+    return new Response("ef", { status: 206, headers: { "content-range": "bytes 4-5/30761329" } });
   });
   const head = await visit(movie, { method: "HEAD" });
-  assert.equal(head.headers.get("content-length"), "29949672");
+  assert.equal(head.headers.get("content-length"), "30761329");
   const res = await visit(movie + "?ignored=1", { headers: { range: "bytes=4-5", cookie: "session=test", authorization: "Bearer test" } });
   assert.equal(res.status, 206);
-  assert.equal(res.headers.get("content-range"), "bytes 4-5/29949672");
+  assert.equal(res.headers.get("content-range"), "bytes 4-5/30761329");
   assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.equal(await res.text(), "ef");
   assert.equal(cdn.mock.callCount(), 2);

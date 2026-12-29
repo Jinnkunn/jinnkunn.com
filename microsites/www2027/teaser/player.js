@@ -189,7 +189,10 @@
   });
   toggle.addEventListener("click", togglePlayback);
   seek.addEventListener("input", () => {
-    film.currentTime = Number(seek.value);
+    // The last seek step can be a fraction of a second before the final frame.
+    const requested = seek.valueAsNumber;
+    const lastStep = requested + Number(seek.step) > Number(seek.max) + 1e-6;
+    film.currentTime = lastStep ? film.duration : requested;
     updateTime();
   });
   mute.addEventListener("click", () => {
