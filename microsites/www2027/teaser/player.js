@@ -12,13 +12,13 @@
   const seek = $(".seek");
   const mute = $(".mute");
   const expand = $(".expand");
+  const collapse = $(".collapse");
   const elapsed = $("#elapsed");
   const captions = $(".captions");
   const track = film.querySelector("track");
   const scenes = [...document.querySelectorAll(".scene a")];
   const panels = [...document.querySelectorAll("nav [aria-controls]")];
   let currentScene;
-  let started = false;
 
   // Browsers can ignore "download" between local files. Keep the screening
   // open when the viewer opens the adjacent originals from a file: preview.
@@ -99,7 +99,7 @@
   // At phone widths the embedded lettering would be about 7 px. The same
   // cues can instead fill that strip at reading size, without a second line.
   function showCaption() {
-    captions.hidden = !started || film.controls || track.readyState !== 2;
+    captions.hidden = controls.hidden || film.controls || track.readyState !== 2;
     captions.textContent = track.track.activeCues?.[0]?.text || "";
   }
   track.addEventListener("load", showCaption);
@@ -107,14 +107,15 @@
   track.track.mode = "hidden";
 
   // Settle the layout before animating. No new measurements on pause or replay.
-  function revealFilm() {
+  function setWatching(watching) {
     const animate =
       screen.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const items = animate ? [$(".event"), $("h1"), $(".authors"), screen] : [];
     const before = items.map((item) => item.getBoundingClientRect());
-    page.classList.add("watching");
-    cover.hidden = true;
-    controls.hidden = false;
+    const opacity = items.map((item) => window.getComputedStyle(item).opacity);
+    page.classList.toggle("watching", watching);
+    cover.hidden = watching;
+    controls.hidden = !watching;
     showCaption();
 
     const after = items.map((item) => item.getBoundingClientRect());
@@ -122,17 +123,18 @@
       const dx = before[i].left - after[i].left;
       const dy = before[i].top - after[i].top;
       const scale = before[i].width / after[i].width;
-      const fading = window.getComputedStyle(item).opacity === "0";
-      if (!fading && !dx && !dy && scale === 1) return;
+      const targetOpacity = window.getComputedStyle(item).opacity;
+      const fading = targetOpacity === "0";
+      if (opacity[i] === targetOpacity && !dx && !dy && scale === 1) return;
       item.animate(
         [
           {
-            opacity: 1,
+            opacity: opacity[i],
             transformOrigin: "top left",
             transform: `translate(${dx}px, ${dy}px) scale(${scale})`,
           },
           {
-            opacity: fading ? 0 : 1,
+            opacity: targetOpacity,
             transformOrigin: "top left",
             transform: fading ? `translate(${dx}px, ${dy - 10}px)` : "none",
           },
@@ -149,13 +151,27 @@
     }
   }
 
+  function collapsePlayer() {
+    if (controls.hidden || document.fullscreenElement || film.webkitDisplayingFullscreen) return;
+    film.pause();
+    const ended = atEnd();
+    const resume = !ended && film.currentTime > 0;
+    const action = ended ? "Replay teaser" : resume ? "Resume" : "Play teaser";
+    const time = clock(resume ? film.currentTime : Number(seek.max));
+    $(".cta .action").textContent = action;
+    $(".cta .length").textContent = time;
+    cover.setAttribute("aria-label", resume ? "Resume teaser at " + time : action + ", " + time);
+    setWatching(false);
+    cover.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
   film.addEventListener("error", fallback);
   film.addEventListener("play", () => {
     updateState();
-    if (started || film.controls) return;
-    started = true;
+    if (!controls.hidden || film.controls || film.paused) return;
     const keyboard = cover.matches(":focus-visible");
-    revealFilm();
+    setWatching(true);
     if (keyboard) toggle.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   });
@@ -166,7 +182,8 @@
   film.addEventListener("loadedmetadata", () => {
     seek.max = film.duration;
   });
-  cover.addEventListener("click", () => play());
+  cover.addEventListener("click", () => play(atEnd() ? 0 : undefined));
+  collapse.addEventListener("click", collapsePlayer);
   film.addEventListener("click", () => {
     if (!film.controls) togglePlayback();
   });
@@ -204,7 +221,7 @@
   // Space and the arrow keys work after a mouse click as well as from the keyboard.
   document.addEventListener("keydown", (event) => {
     if (
-      !started ||
+      controls.hidden ||
       film.controls ||
       event.metaKey ||
       event.altKey ||
@@ -212,7 +229,9 @@
       (event.target !== document.body && !screen.contains(event.target))
     )
       return;
-    if (event.key === " " && !event.target.closest("button, input")) {
+    if (event.key === "Escape") {
+      collapsePlayer();
+    } else if (event.key === " " && !event.target.closest("button, input")) {
       event.preventDefault();
       togglePlayback();
     } else if (event.target !== seek && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
