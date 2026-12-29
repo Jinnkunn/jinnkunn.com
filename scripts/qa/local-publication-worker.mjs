@@ -446,6 +446,22 @@ async function main() {
     assert.equal(publicFeed.status, 200);
     assert.ok(!(await publicFeed.text()).includes(restricted.rssTitle));
 
+    // Compare the rendered content. Next embeds the requested path outside
+    // the main element, so the whole document differs between addresses.
+    async function notFoundContent(path) {
+      const response = await request(path);
+      assert.equal(response.status, 404, path);
+      assert.match(response.headers.get("content-type"), /^text\/html/, path);
+      const html = await response.text();
+      const content = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/)?.[0];
+      assert.ok(content, path);
+      return content;
+    }
+    const site404 = await notFoundContent("/no-such-page");
+    for (const path of ["/www2027", "/www2027/", "/www2027/missing/"]) {
+      assert.equal(await notFoundContent(path), site404, path);
+    }
+
     const cvFile = (digit) => `https://cdn.jinkunchen.com/uploads/2026/12/${digit.repeat(64)}.pdf`;
     const savedSettings = JSON.stringify({ cvUrl: cvFile("a") });
     await db.prepare(`INSERT INTO content_files (rel_path, body, sha, size, updated_at)

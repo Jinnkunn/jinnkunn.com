@@ -64,6 +64,33 @@ test("Next renders only listed files, the export preserves bytes and leaves vide
   assert.equal(unknown.status, 404);
 });
 
+test("unopened microsite paths use the site 404 after staging sign-in, without resolving the requested path", async (t) => {
+  const missing = "<main><h1>Page not found</h1></main>";
+  const { env, visit } = publishedSite(t, {
+    next(request) {
+      assert.equal(request.url, ORIGIN + "/_not-found");
+      return new Response(request.method === "HEAD" ? null : missing, {
+        status: 404, headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    },
+  });
+  for (const path of ["/www2027", "/www2027/", "/www2027/labs/?ref=paper", page + "/index.html"]) {
+    const response = await visit(path);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.has("location"), false, path);
+    assert.match(response.headers.get("content-type"), /^text\/html/, path);
+    assert.equal(await response.text(), missing, path);
+  }
+  const head = await visit("/www2027/", { method: "HEAD" });
+  assert.equal(head.status, 404);
+  assert.equal(await head.text(), "");
+  const cookie = await signInToStaging(env);
+  assert.equal((await visit("/www2027")).status, 302);
+  const signedIn = await visit("/www2027", { headers: { cookie } });
+  assert.equal(signedIn.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.equal(await signedIn.text(), missing);
+});
+
 test("only the teaser is open, and companion files follow staging and the active publication", async (t) => {
   const { env, publish, visit } = publishedSite(t);
   publish("teaser", {}, undefined, { [shell]: html });
@@ -80,9 +107,7 @@ test("only the teaser is open, and companion files follow staging and the active
     assert.equal(decodeURIComponent(rules), "data:application/speculationrules+json,{}");
     assert.equal(await res.text(), html);
   }
-  for (const route of ["/www2027", "/www2027/", "/www2027/labs", page + "/index.html", "/__static" + css]) {
-    assert.equal((await visit(route)).status, 404, route);
-  }
+  assert.equal((await visit("/__static" + css)).status, 404);
   assert.equal((await visit(movie, { method: "POST" })).status, 405);
   assert.equal(await (await visit(css)).text(), "/* teaser */");
   const cookie = await signInToStaging(env);
