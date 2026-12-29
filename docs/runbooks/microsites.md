@@ -52,8 +52,8 @@ keeps its own published content. Verify the following on the deployed Worker.
   pause and return to the cover. Resume continues from the displayed time
   in this tab, and Replay starts from the beginning after the film ends.
   The university logo below the resources links back to the site homepage.
-- For v12, the MP4 is 29,949,672 bytes. Its SHA-256 is
-  `a4fc73b7ff2479b8b77a43f21acd67c9d1d3029c05d61d9ad0a3beab52e19d73`.
+- For v13, the MP4 is 30,761,329 bytes. Its SHA-256 is
+  `9912dbc1b294d4f3627c9ddfdd853c48c2c9528790194b4a80569a3b69f76f99`.
 - Confirm no unlisted entry appears in site search, navigation, feeds or sitemaps.
 
 ## After acceptance

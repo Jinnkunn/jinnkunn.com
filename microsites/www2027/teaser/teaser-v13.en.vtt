@@ -141,90 +141,99 @@ So what did the model really receive?
 00:01:42.267 --> 00:01:44.767
 The path was already in the prompt.
 
-00:01:44.867 --> 00:01:47.467
-And this one comes from a public benchmark.
+00:01:44.867 --> 00:01:47.000
+You've been checking the agent's work.
 
-00:01:47.467 --> 00:01:50.600
-The task: buy the cheapest qualifying cereal.
+00:01:47.000 --> 00:01:48.500
+Now you're the judge.
 
-00:01:50.600 --> 00:01:52.633
+00:01:48.500 --> 00:01:50.000
+In this public benchmark,
+
+00:01:50.000 --> 00:01:53.000
+the agent has to buy the cheapest qualifying cereal.
+
+00:01:53.000 --> 00:01:55.033
 The agent says it's in the cart.
 
-00:01:52.633 --> 00:01:54.667
+00:01:55.033 --> 00:01:57.067
 Would you mark it complete?
 
-00:01:54.900 --> 00:01:56.200
+00:01:57.300 --> 00:01:58.600
 Make your call…
 
-00:01:56.200 --> 00:01:58.100
+00:01:58.600 --> 00:02:00.500
 then check the record.
 
-00:01:58.367 --> 00:02:00.533
-Last, an agent's test score.
+00:02:00.733 --> 00:02:02.100
+Back at the library,
 
-00:02:00.533 --> 00:02:02.700
+00:02:02.100 --> 00:02:04.600
+let's put the scoring rule itself to the test.
+
+00:02:04.600 --> 00:02:06.767
 Six jobs, six passes.
 
-00:02:02.700 --> 00:02:04.433
+00:02:06.767 --> 00:02:08.500
 Then job seven:
 
-00:02:04.433 --> 00:02:05.867
+00:02:08.500 --> 00:02:09.933
 a room is approved…
 
-00:02:05.867 --> 00:02:07.100
+00:02:09.933 --> 00:02:11.167
 then it closes.
 
-00:02:07.833 --> 00:02:09.333
+00:02:11.900 --> 00:02:13.400
 The notice hasn't changed,
 
-00:02:09.333 --> 00:02:11.567
+00:02:13.400 --> 00:02:15.633
 so the version check passes.
 
-00:02:11.567 --> 00:02:14.400
+00:02:15.633 --> 00:02:18.467
 The agent still tells people to meet there.
 
-00:02:14.733 --> 00:02:17.767
+00:02:18.800 --> 00:02:21.833
 Would our scoring rule even catch that mistake?
 
-00:02:18.033 --> 00:02:21.667
+00:02:22.100 --> 00:02:25.733
 You leave with five questions for any agent that says “done.”
 
-00:02:21.667 --> 00:02:22.933
+00:02:25.733 --> 00:02:27.000
 What did it receive?
 
-00:02:22.933 --> 00:02:24.367
+00:02:27.000 --> 00:02:28.433
 What did it request?
 
-00:02:24.367 --> 00:02:25.967
+00:02:28.433 --> 00:02:30.033
 What did the user approve?
 
-00:02:25.967 --> 00:02:28.333
+00:02:30.033 --> 00:02:32.400
 What did the website actually change?
 
-00:02:28.333 --> 00:02:30.467
+00:02:32.400 --> 00:02:34.533
 And is it all still true…
 
-00:02:30.467 --> 00:02:32.067
+00:02:34.533 --> 00:02:36.133
 when you check again?
 
-00:02:32.067 --> 00:02:34.500
+00:02:36.133 --> 00:02:38.567
 When a Web Agent Says “Done.”
 
-00:02:34.500 --> 00:02:38.967
+00:02:38.567 --> 00:02:43.033
 A hands-on tutorial, proposed for The Web Conference 2027.
 
-00:02:38.967 --> 00:02:42.867
+00:02:43.033 --> 00:02:46.933
 Three hours, in pairs, one laptop, no model to run.
 
-00:02:42.867 --> 00:02:46.067
+00:02:46.933 --> 00:02:50.133
 If you can read a URL and a bit of JSON, you're in.
 
-00:02:46.067 --> 00:02:48.867
+00:02:50.133 --> 00:02:52.933
 Let's find out what “done” really means.
 
-00:02:48.867 --> 00:02:50.000
+00:02:52.933 --> 00:02:54.067
 And yes…
 
-00:02:50.000 --> 00:02:52.700
+00:02:54.067 --> 00:02:56.767
 we'll check the projector first.
 

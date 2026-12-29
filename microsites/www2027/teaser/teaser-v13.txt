@@ -34,21 +34,21 @@ Now, a recorded run. We asked a small model to look up a deadline and cite the p
 
 1:45  The shopping decision
 
-And this one comes from a public benchmark. The task: buy the cheapest qualifying cereal. The agent says it's in the cart. Would you mark it complete? Make your call… then check the record.
+You've been checking the agent's work. Now you're the judge. In this public benchmark, the agent has to buy the cheapest qualifying cereal. The agent says it's in the cart. Would you mark it complete? Make your call… then check the record.
 
-[On screen] AgentRewardBench task 843 calls for a product in the Cereals category with a graphic character on the box.
+[On screen] The reader turns a magnifying glass into a voting paddle. AgentRewardBench task 843 calls for a product in the Cereals category with a graphic character on the box.
 
-1:58  The seventh job
+2:01  The seventh job
 
-Last, an agent's test score. Six jobs, six passes. Then job seven: a room is approved… then it closes. The notice hasn't changed, so the version check passes. The agent still tells people to meet there. Would our scoring rule even catch that mistake?
+Back at the library, let's put the scoring rule itself to the test. Six jobs, six passes. Then job seven: a room is approved… then it closes. The notice hasn't changed, so the version check passes. The agent still tells people to meet there. Would our scoring rule even catch that mistake?
 
-[On screen] The notice still has ETag: "r1", matching If-Match: "r1". A CLOSED sign hangs on the door of Cedar Hall.
+[On screen] The same reader turns the paddle back over to inspect the scores. The notice still has ETag: "r1", matching If-Match: "r1". A CLOSED sign hangs on the door of Cedar Hall.
 
-2:18  The five questions
+2:22  The five questions
 
 You leave with five questions for any agent that says “done.” What did it receive? What did it request? What did the user approve? What did the website actually change? And is it all still true… when you check again?
 
-2:32  What to bring
+2:36  What to bring
 
 When a Web Agent Says “Done.” A hands-on tutorial, proposed for The Web Conference 2027. Three hours, in pairs, one laptop, no model to run. If you can read a URL and a bit of JSON, you're in. Let's find out what “done” really means. And yes… we'll check the projector first.
 
