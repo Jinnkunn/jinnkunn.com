@@ -2,7 +2,8 @@
 
 The Web Conference 2027 proposal has one address, `/www2027/teaser/`.
 The version with no trailing slash serves the same HTML. The project's root
-and every unregistered path return 404. Keep the teaser address stable when
+and every unregistered path show the site's standard 404 page at the requested
+URL, with or without a trailing slash. Keep the teaser address stable when
 adding the tutorial later.
 
 ## Add a page

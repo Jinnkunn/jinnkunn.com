@@ -525,7 +525,7 @@ async function respondAtEdge(request, env) {
   const pathname = normalizePathname(url.pathname);
   const microsite = micrositeRoutes.get(pathname);
   if (!microsite && micrositeAt(pathname)) {
-    return new Response("Not Found", { status: 404, headers: { "cache-control": "no-store" } });
+    return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
   }
   const authorization = String(request.headers.get("authorization") || "").trim();
   if (
@@ -670,6 +670,21 @@ async function renderWithOpenNext(request, env, ctx) {
 
 async function answer(request, env, ctx) {
   const edgeResponse = await respondAtEdge(request, env);
+  if (
+    edgeResponse?.status === 404 &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    micrositeAt(normalizePathname(new URL(request.url).pathname))
+  ) {
+    // Use the same Next entry as any missing page. Resolve it internally so
+    // a trailing slash doesn't redirect and an unknown path can never select
+    // a bundled route. The staging gate has already checked the original URL.
+    edgeResponse.body?.cancel().catch(() => {});
+    const missing = new Request(new URL("/_not-found", request.url), {
+      method: request.method,
+      headers: { cookie: request.headers.get("cookie") || "" },
+    });
+    return renderWithOpenNext(missing, env, ctx);
+  }
   // Responses built here never pass through next.config.mjs `headers()`, and
   // overlay HTML does not come from the asset server's `_headers` either, so
   // production public pages shipped with no HSTS/nosniff/Referrer-Policy/
