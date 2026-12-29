@@ -48,6 +48,10 @@ keeps its own published content. Verify the following on the deployed Worker.
 - Check both URL spellings, the project root, subtitles, seeking via the
   transcript, credits, and the download on desktop and mobile. A video
   request for `bytes=0-1` should return 206 and two bytes.
+- Check that Pause keeps the large player open. Collapse or Escape should
+  pause and return to the cover. Resume continues from the displayed time
+  in this tab, and Replay starts from the beginning after the film ends.
+  The university logo below the resources links back to the site homepage.
 - For v12, the MP4 is 29,949,672 bytes. Its SHA-256 is
   `a4fc73b7ff2479b8b77a43f21acd67c9d1d3029c05d61d9ad0a3beab52e19d73`.
 - Confirm no unlisted entry appears in site search, navigation, feeds or sitemaps.
