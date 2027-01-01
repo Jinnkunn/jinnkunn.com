@@ -1,7 +1,7 @@
 When a Web Agent Says “Done” · Credits and terms
 
 TUTORIAL
-By Jinkun Chen and Vlado Keselj, Dalhousie University. Proposed for The Web Conference 2027.
+By Jinkun Chen, Xuemin Yu, and Vlado Keselj, Dalhousie University. Proposed for The Web Conference 2027.
 Original tutorial material © 2026 Jinkun Chen, CC BY-SA 4.0.
 Library characters and artwork adapted from When an AI Agent Says “Done” v0.1,
 © 2026 Jinkun Chen and Vlado Keselj, CC BY-SA 4.0.
