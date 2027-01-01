@@ -17,12 +17,12 @@ export const webConf2027: Microsite = {
     unlisted: true,
     assets: [
       "player.css", "player.js", "projector.svg", "poster.svg", "CREDITS.txt",
-      "teaser-v13.txt", "teaser-v13.en.srt", "teaser-v13.en.vtt",
+      "teaser-v14.txt", "teaser-v14.en.srt", "teaser-v14.en.vtt",
       "fonts/IBMPlexMono.woff2", "fonts/IBMPlexSans.woff2",
       "fonts/Newsreader.woff2", "fonts/Newsreader-Italic.woff2",
       "fonts/IBMPlex-OFL.txt", "fonts/Newsreader-OFL.txt", "fonts/ComicNeue-OFL.txt",
     ],
-    media: { "teaser-v13.mp4": "tutorials/www2027/teaser-v13.mp4" },
+    media: { "teaser-v14.mp4": "tutorials/www2027/teaser-v14.mp4" },
   }],
 };
 

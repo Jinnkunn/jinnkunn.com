@@ -215,6 +215,9 @@ h1 em svg {
   font-weight: 550;
   color: var(--ink);
 }
+.authors .last-author {
+  white-space: nowrap;
+}
 .authors .teaser-separator {
   color: #9f9486;
 }
